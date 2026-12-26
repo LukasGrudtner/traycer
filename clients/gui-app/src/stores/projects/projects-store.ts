@@ -47,8 +47,9 @@ import {
 } from "@/lib/projects/project-transfer";
 
 /**
- * Each action answers `false` when storage refused the change, which the person
- * has then been told and the store no longer holds.
+ * Each action answers `false` when storage refused the change, which the store
+ * then no longer holds. The person is told, except by `renameFiledTask`: it
+ * follows a task's title, which is not a change they made.
  */
 interface ProjectsStoreState extends ProjectsState {
   readonly createProject: (input: CreateProjectInput) => boolean;
@@ -100,7 +101,7 @@ export const useProjectsStore = create<ProjectsStoreState>()(
     (set, get, api) => {
       // Every change comes through here. One that changes nothing must not
       // reach storage.
-      const apply = <Input>(
+      const write = <Input>(
         operation: (state: ProjectsState, input: Input) => ProjectsState,
         input: Input,
       ): boolean => {
@@ -117,13 +118,22 @@ export const useProjectsStore = create<ProjectsStoreState>()(
           // The store takes a change before writing it: read back what is
           // stored.
           void api.persist.rehydrate();
+          return false;
+        }
+      };
+      const apply = <Input>(
+        operation: (state: ProjectsState, input: Input) => ProjectsState,
+        input: Input,
+      ): boolean => {
+        const saved = write(operation, input);
+        if (!saved) {
           toast.error("Couldn't save your project changes.", {
             id: WRITE_REFUSED_TOAST_ID,
             description:
               "Traycer's storage on this device is full. Delete notes or projects you no longer need, then try again.",
           });
-          return false;
         }
+        return saved;
       };
       return {
         projects: [],
@@ -141,7 +151,7 @@ export const useProjectsStore = create<ProjectsStoreState>()(
         setProjectDefaults: (input) => apply(setProjectDefaults, input),
         fileTask: (input) => apply(fileTask, input),
         unfileTask: (input) => apply(unfileTask, input),
-        renameFiledTask: (input) => apply(renameFiledTask, input),
+        renameFiledTask: (input) => write(renameFiledTask, input),
       };
     },
     {

@@ -83,13 +83,15 @@ describe("CommandPalette project commands", () => {
     });
   });
 
-  it("offers creating a project and opening every one, archived ones marked", async () => {
+  it("offers opening every project, and a new task for active ones only", async () => {
     openPalette();
 
     expect(await screen.findByText("Open project: Alpha")).toBeTruthy();
+    expect(screen.getByText("New task in Alpha")).toBeTruthy();
     expect(screen.getByText("New project")).toBeTruthy();
     expect(screen.getByText("Open project: Shelved (archived)")).toBeTruthy();
     expect(screen.queryByText("Open project: Shelved")).toBeNull();
+    expect(screen.queryByText("New task in Shelved")).toBeNull();
   });
 
   it("asks for the create dialog, with no task to file, from New project", async () => {
@@ -131,6 +133,18 @@ describe("CommandPalette project commands", () => {
         tab: "settings",
         noteId: null,
       });
+    });
+  });
+
+  it("requests a task in the project from New task in", async () => {
+    openPalette();
+
+    await select("New task in Alpha");
+
+    await waitFor(() => {
+      const request = useProjectSurfaceStore.getState().newTaskRequest;
+      expect(request?.projectId).toBe("alpha");
+      expect(request?.requestId.length).toBeGreaterThan(0);
     });
   });
 });

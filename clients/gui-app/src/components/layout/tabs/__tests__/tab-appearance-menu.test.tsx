@@ -356,6 +356,7 @@ describe("tab appearance and grouping controls", () => {
       name: /Couldn't load task organization\. Retry/i,
     });
     expect(screen.queryByRole("menuitem", { name: "Labels" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Project" })).toBeTruthy();
     expect(screen.queryByText("Tab appearance")).toBeNull();
 
     fireEvent.click(retry);

@@ -6,6 +6,7 @@ import {
 import { ProjectDraftActions } from "@/components/projects/project-draft-actions";
 import { ProjectExportControl } from "@/components/projects/project-export-control";
 import { ProjectFields } from "@/components/projects/project-fields";
+import { ProjectTaskDefaultsGroup } from "@/components/projects/project-task-defaults-group";
 import { Button } from "@/components/ui/button";
 import {
   normalizeProjectName,
@@ -57,6 +58,7 @@ export function ProjectSettingsTab(props: {
           onDiscard={() => props.onDraftChange(null)}
         />
       )}
+      <ProjectTaskDefaultsGroup project={project} />
       <div className="flex flex-wrap gap-2 border-t border-border/60 pt-4">
         <Button
           type="button"

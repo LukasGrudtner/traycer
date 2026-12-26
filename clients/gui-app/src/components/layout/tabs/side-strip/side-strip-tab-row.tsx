@@ -244,13 +244,19 @@ function fullCardOf(input: {
       </div>
     );
   }
+  const epicId = tab.kind === "epic" ? tab.epicId : null;
   const railRow =
     input.variant === "collapsed" ? twoLineRowOf(input.row) : null;
-  if (railRow !== null) return <RailSectionCard title={title} row={railRow} />;
+  if (railRow !== null) {
+    return (
+      <RailSectionCard title={title} projectTaskId={epicId} row={railRow} />
+    );
+  }
   return (
     <SideTabHoverCardBody
       title={title}
-      epicId={tab.kind === "epic" ? tab.epicId : null}
+      epicId={epicId}
+      projectTaskId={epicId}
       badge={input.badge}
       agents={input.agents}
     />

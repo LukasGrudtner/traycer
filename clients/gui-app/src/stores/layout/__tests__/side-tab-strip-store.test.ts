@@ -27,6 +27,7 @@ beforeEach(() => {
   useSideTabStripStore.setState({
     widthPx: SIDE_STRIP_DEFAULT_WIDTH_PX,
     collapsed: false,
+    projectsFolded: false,
     dragCollapsed: null,
   });
 });
@@ -134,6 +135,13 @@ describe("rehydrate", () => {
       widthPx: SIDE_STRIP_DEFAULT_WIDTH_PX,
       collapsed: false,
     });
+  });
+
+  it("reads anything but a stored true as Projects unfolded", async () => {
+    useSideTabStripStore.setState({ projectsFolded: true });
+    writeRecord({ widthPx: 280, collapsed: false, projectsFolded: "yes" });
+    await useSideTabStripStore.persist.rehydrate();
+    expect(useSideTabStripStore.getState().projectsFolded).toBe(false);
   });
 
   it("picks up another window's write from a storage event", async () => {

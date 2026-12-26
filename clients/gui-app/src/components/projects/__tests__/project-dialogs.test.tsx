@@ -7,6 +7,7 @@ import type {
   TaskContextResult,
 } from "@traycer/protocol/host/epic/unary-schemas";
 import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
+import { HostRuntimeTestProvider } from "@/lib/host/__tests__/host-runtime-test-provider";
 import { projectsKey } from "@/lib/persist";
 import { __resetTabNavigationControllerForTesting } from "@/lib/tab-navigation";
 import {
@@ -14,6 +15,11 @@ import {
   projectFixture,
 } from "@/lib/projects/__tests__/project-fixtures";
 import type { Project } from "@/lib/projects/project-model";
+import {
+  landingDraftProjectBinding,
+  useLandingDraftStore,
+} from "@/stores/home/landing-draft-store";
+import { setLandingDraftProject } from "@/stores/projects/landing-project-store";
 import {
   useProjectSurfaceStore,
   type ProjectPageTab,
@@ -43,13 +49,6 @@ vi.mock(
     }),
   }),
 );
-
-// The one hook of the Repositories tab that throws without a host runtime. The
-// folder actions take a `null` client.
-vi.mock("@/lib/host", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/host")>()),
-  useHostClient: () => null,
-}));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -103,9 +102,11 @@ function answeredTask(id: string, title: string): ListTaskLight {
 
 function renderHost(): void {
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ProjectDialogHost />
-    </QueryClientProvider>,
+    <HostRuntimeTestProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectDialogHost />
+      </QueryClientProvider>
+    </HostRuntimeTestProvider>,
   );
 }
 
@@ -157,6 +158,7 @@ function resetStores(): void {
     deleteDialog: null,
     newTaskRequest: null,
   });
+  useLandingDraftStore.setState(useLandingDraftStore.getInitialState(), true);
   // After the reset, which is itself written.
   window.localStorage.clear();
 }
@@ -413,5 +415,69 @@ describe("project dialogs", () => {
     await user.click(button("Delete project"));
     await user.click(confirmation().getByRole("button", { name: "Delete" }));
     expect(useProjectsStore.getState().projects).toEqual([]);
+  });
+
+  it.each([
+    { where: "page header", withinName: null },
+    { where: "empty task list", withinName: "tabpanel" },
+  ])(
+    "asks for a new task in the project from the $where and closes the page",
+    async ({ withinName }) => {
+      const user = userEvent.setup();
+      openPage(projectFixture({}), "tasks");
+      const panel = screen.getByRole("tabpanel");
+      const buttons = screen.getAllByRole("button", { name: "New task" });
+      // One in the header and one in the empty list.
+      expect(buttons).toHaveLength(2);
+      const pressed = buttons.filter(
+        (entry) => panel.contains(entry) === (withinName !== null),
+      );
+
+      await user.click(pressed[0]);
+
+      expect(useProjectSurfaceStore.getState().newTaskRequest?.projectId).toBe(
+        "project-a",
+      );
+      expect(useProjectSurfaceStore.getState().page).toBeNull();
+    },
+  );
+
+  it("binds the draft it was opened from to the new project and opens no page", async () => {
+    const user = userEvent.setup();
+    const draftId = useLandingDraftStore.getState().createDraft(null);
+    useProjectSurfaceStore.getState().openCreateProject({
+      fileTaskId: null,
+      fileTaskTitle: null,
+      bindDraftId: draftId,
+    });
+    renderHost();
+
+    await user.type(textbox("Name"), "Billing");
+    await user.click(button("Create project"));
+
+    const [created] = useProjectsStore.getState().projects;
+    expect(
+      landingDraftProjectBinding(useLandingDraftStore.getState(), draftId)
+        ?.projectId,
+    ).toBe(created.id);
+    expect(useProjectSurfaceStore.getState().createDialog).toBeNull();
+    expect(useProjectSurfaceStore.getState().page).toBeNull();
+  });
+
+  it("takes a deleted project off the drafts that are for it", async () => {
+    const user = userEvent.setup();
+    useProjectsStore.setState({ projects: [projectFixture({})] });
+    const draftId = useLandingDraftStore.getState().createDraft(null);
+    setLandingDraftProject(draftId, "project-a");
+    renderHost();
+
+    act(() => {
+      useProjectSurfaceStore.getState().openDeleteProject("project-a");
+    });
+    await user.click(confirmation().getByRole("button", { name: "Delete" }));
+
+    expect(
+      landingDraftProjectBinding(useLandingDraftStore.getState(), draftId),
+    ).toBeNull();
   });
 });

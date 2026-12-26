@@ -257,12 +257,15 @@ function isSourceValid(
  *    against disk (its own `isPrimary` carries over) - reopening an epic
  *    restores it, but a stale branch/worktree self-heals to the default rather
  *    than staging a doomed pick that only fails at `worktree.create`.
+ *  - project choice: what the draft's project sets for this folder, validated
+ *    against disk.
  *  - per-folder memory: the last choice for this folder, validated against disk.
  *  - default: a new worktree off the working tree.
  */
 export function seedEntryForFolder(input: {
   readonly seedFolderIntent: WorktreeFolderIntent | null;
   readonly epicIntentEntry: WorktreeFolderIntent | null;
+  readonly projectChoice: WorktreeFolderIntent | null;
   readonly rememberedFolderIntent: WorktreeFolderIntent | null;
   readonly branches: ReadonlyArray<WorktreeBranch> | null;
   readonly folder: SeedFolderContext;
@@ -287,6 +290,12 @@ export function seedEntryForFolder(input: {
     });
     return replayedEpic ?? defaultFolderIntent(input.folder);
   }
+  const chosen = resolveRememberedFolderIntent({
+    remembered: input.projectChoice,
+    branches: input.branches,
+    folder: input.folder,
+  });
+  if (chosen !== null) return chosen;
   const replayed = resolveRememberedFolderIntent({
     remembered: input.rememberedFolderIntent,
     branches: input.branches,

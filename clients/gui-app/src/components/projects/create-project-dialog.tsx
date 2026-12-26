@@ -22,6 +22,7 @@ import {
   selectProject,
   useProjectsStore,
 } from "@/stores/projects/projects-store";
+import { setLandingDraftProject } from "@/stores/projects/landing-project-store";
 import { TAB_COLORS } from "@/stores/tabs/tab-groups";
 
 export function CreateProjectDialog(props: {
@@ -35,6 +36,9 @@ export function CreateProjectDialog(props: {
   const openProjectPage = useProjectSurfaceStore(
     (state) => state.openProjectPage,
   );
+  const bindDraftId = useProjectSurfaceStore(
+    (state) => state.createDialog?.bindDraftId ?? null,
+  );
   const [fields, setFields] = useState<ProjectFieldsValue>({
     name: "",
     color: TAB_COLORS[1].value,
@@ -46,16 +50,23 @@ export function CreateProjectDialog(props: {
 
   /** What the dialog was opened for, once there is a project to do it with. */
   function finish(projectId: string) {
-    if (props.fileTaskId !== null) {
+    const filed =
+      props.fileTaskId === null ||
       useProjectsStore.getState().fileTask({
         projectId,
         taskId: props.fileTaskId,
         title: props.fileTaskTitle ?? "",
         now: Date.now(),
       });
-    }
     closeCreateProject();
-    openProjectPage(projectId, "knowledge");
+    // Made from a Start page's picker, the project is that draft's and the
+    // composer stays up.
+    if (bindDraftId === null) {
+      // Storage refused the filing: the task list shows the task is not in it.
+      openProjectPage(projectId, filed ? "knowledge" : "tasks");
+    } else {
+      setLandingDraftProject(bindDraftId, projectId);
+    }
   }
 
   function create() {

@@ -10,6 +10,7 @@ import { userEvent } from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+import type { HistoryItem } from "@/components/home/data/home-page.data";
 import type {
   OrganizationAction,
   OrganizationView,
@@ -20,12 +21,14 @@ import type {
 } from "@traycer/protocol/host/organization/schemas";
 import { TaskAppearancePicker } from "@/components/organization/task-appearance-picker";
 import {
+  HistoryTaskOrganizationMenu,
   TaskOrganizationDropdown,
   TaskOrganizationMenu,
 } from "@/components/organization/task-organization-menu";
 import {
   ContextMenu,
   ContextMenuContent,
+  ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
@@ -132,6 +135,29 @@ vi.mock("@/components/layout/tabs/tab-appearance-menu", () => ({
     </div>
   ),
 }));
+
+function historyItem(overrides: Partial<HistoryItem>): HistoryItem {
+  return {
+    id: "history-task-1",
+    epicId: "task-1",
+    taskType: "epic",
+    title: "Task",
+    initialUserPrompt: "",
+    updatedAtMs: 0,
+    updatedLabel: "now",
+    updatedBucket: "today",
+    linkedRepos: [],
+    linkedWorkspaces: [],
+    chatHostIds: null,
+    pullRequestNumbers: [],
+    worktreeBranches: [],
+    worktreePaths: [],
+    ownership: "mine",
+    permissionRole: "owner",
+    isPinned: false,
+    ...overrides,
+  };
+}
 
 function label(input: {
   readonly ownerId: string;
@@ -257,7 +283,7 @@ describe("organization Revision 2", () => {
     state.organization.view.groups = {
       version: "0",
       groups: [
-        { groupId: "group-1", name: "Project", color: "#445566", position: 0 },
+        { groupId: "group-1", name: "Delivery", color: "#445566", position: 0 },
       ],
       memberships: [
         { taskId: "closed-member", groupId: "group-1", position: 0 },
@@ -279,8 +305,8 @@ describe("organization Revision 2", () => {
       screen.getByRole("button", { name: "Organize Closed task" }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Add to group" }));
-    const firstProjectItem = screen.getByRole("menuitem", { name: "Project" });
-    firstProjectItem.focus();
+    const firstGroupItem = screen.getByRole("menuitem", { name: "Delivery" });
+    firstGroupItem.focus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(state.command).toHaveBeenCalledOnce());
     expect(useEpicCanvasStore.getState().openTabOrder).toEqual([]);
@@ -323,10 +349,10 @@ describe("organization Revision 2", () => {
       screen.getByRole("button", { name: "Organize Closed again" }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Add to group" }));
-    const secondProjectItem = screen.getByRole("menuitem", {
-      name: "Project",
+    const secondGroupItem = screen.getByRole("menuitem", {
+      name: "Delivery",
     });
-    secondProjectItem.focus();
+    secondGroupItem.focus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(state.command).toHaveBeenCalledOnce());
     await waitFor(() =>
@@ -344,6 +370,8 @@ describe("organization Revision 2", () => {
     const launcher = screen.getByRole("button", { name: "Organize Task" });
     launcher.focus();
     await user.keyboard("{Enter}");
+    // Past Labels and Project.
+    await user.keyboard("{ArrowDown}");
     await user.keyboard("{ArrowDown}");
     await user.keyboard("{ArrowRight}");
 
@@ -936,12 +964,36 @@ describe("TaskOrganizationMenu while the host connection is not ready", () => {
     expect(screen.queryByRole("menuitem", { name: "Add to group" })).toBeNull();
   });
 
-  it("offers nothing, and no update prompt, before the host has answered", () => {
+  it("offers only Project, and no update prompt, before the host has answered", () => {
     contextOverride({ view: undefined, supported: false, hostSupport: null });
 
     renderTaskMenu();
 
-    expect(screen.queryAllByRole("menuitem")).toEqual([]);
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual(["Project"]);
+  });
+
+  it.each<readonly [string, Partial<HistoryItem>]>([
+    ["kept only on this computer", { isLocalHome: true }],
+    ["that is a phase", { taskType: "phase" }],
+  ])("offers no Project on a task %s", (_case, overrides) => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <button type="button">Task row</button>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <HistoryTaskOrganizationMenu item={historyItem(overrides)} canEdit />
+          <ContextMenuItem>Open in background</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Task row" }));
+
+    expect(
+      screen.getAllByRole("menuitem").map((entry) => entry.textContent),
+    ).toEqual(["Open in background"]);
   });
 
   it("lists the account's cached groups but disables every command when the host is not ready to take them", async () => {

@@ -18,6 +18,7 @@ import { useBindingForAction } from "@/stores/settings/keybinding-store";
 import { TalkControl } from "@/components/layout/voice/talk-control";
 import { useVoiceSessionStore } from "@/stores/voice/voice-session-store";
 import { UNRELEASED_FEATURES_ENABLED } from "@/unreleased-features";
+import { ProjectsSection } from "./projects-section";
 import { SideHomeRow } from "./side-home-row";
 import { SideTracyRow } from "./side-tracy-row";
 import type { TracyStripEntry } from "../tab-strip-controller";
@@ -56,15 +57,16 @@ export interface SideStripTopBlockProps {
 /**
  * What leads in the header, in the strip (S-03). Expanded: history back and
  * forward beside the collapse toggle, the Notifications and All tasks nav rows (D6),
- * Home, New Task as the primary last row (F7), then the "Tasks" label over the
- * rows (the Activity view's section headers replace it). On macOS with the
- * strip at the left the first row is the title bar: a drag row that reserves
- * the traffic lights and puts the arrows right of them (S-04).
+ * Home, New Task as the primary last row (F7), Projects, then the "Tasks"
+ * label over the rows (the Activity view's section headers replace it). On
+ * macOS with the strip at the left the first row is the title bar: a drag row
+ * that reserves the traffic lights and puts the arrows right of them (S-04).
  *
  * Collapsed, one centred column (F1): the title bar's lights, the expand
  * toggle, Notifications, All tasks and New Task as 32px tiles 4px apart, a divider,
  * then Home as the first tile of the rail's 8px rhythm the task tiles
- * continue. The arrows are not drawn; their shortcuts still work.
+ * continue, with the Projects tile after it. The arrows are not drawn; their
+ * shortcuts still work.
  */
 export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
   const collapsed = props.variant === "collapsed";
@@ -140,21 +142,30 @@ export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
             />
           )}
           {home}
+          <ProjectsSection variant={props.variant} />
         </>
       ) : (
-        <div
-          className={cn(
-            "flex flex-col gap-1",
-            SIDE_STRIP_INSET_CLASS,
-            !props.ownsTitleBar && "pt-2",
+        <>
+          <div
+            className={cn(
+              "flex flex-col gap-1",
+              SIDE_STRIP_INSET_CLASS,
+              !props.ownsTitleBar && "pt-2",
+            )}
+          >
+            {props.ownsTitleBar ? null : <FirstRow toggle={toggle} />}
+            <SideStripNavRows variant={props.variant} />
+            {home}
+            {newTask}
+          </div>
+          {/* Its divider spans the strip, so it sits outside the inset. */}
+          <ProjectsSection variant={props.variant} />
+          {sectioned ? null : (
+            <div className={SIDE_STRIP_INSET_CLASS}>
+              <SideStripTasksLabel count={props.taskCount} />
+            </div>
           )}
-        >
-          {props.ownsTitleBar ? null : <FirstRow toggle={toggle} />}
-          <SideStripNavRows variant={props.variant} />
-          {home}
-          {newTask}
-          {sectioned ? null : <SideStripTasksLabel count={props.taskCount} />}
-        </div>
+        </>
       )}
     </div>
   );

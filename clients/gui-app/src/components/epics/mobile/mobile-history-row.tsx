@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "@tanstack/react-router";
+import { ProjectChip } from "@/components/projects/project-chip";
+import { useKeepFiledTaskTitle } from "@/components/projects/use-keep-filed-task-title";
 import {
   historyRowDeletingAttributes,
   historyRowDeletingLinkProps,
@@ -123,6 +125,7 @@ export const MobileHistoryRow = memo(function MobileHistoryRow(
   } = props;
 
   const displayTitle = historyItemDisplayTitle(item);
+  useKeepFiledTaskTitle(item.epicId, item.title);
   const cloudAuthorized = useAuthStore((state) =>
     authorizesCloudCapability(state.status),
   );
@@ -351,6 +354,7 @@ export const MobileHistoryRow = memo(function MobileHistoryRow(
             item={item}
             canEdit={canRename}
             organizationVisible={!selectionMode}
+            isDeleting={isDeleteInFlight}
             displayTitle={displayTitle}
             updatedLabel={props.timeLabel}
             isPinned={item.isPinned}
@@ -444,6 +448,7 @@ function RowTitleBlock(props: {
   readonly item: HistoryItem;
   readonly canEdit: boolean;
   readonly organizationVisible: boolean;
+  readonly isDeleting: boolean;
   readonly displayTitle: string;
   readonly updatedLabel: string;
   readonly isPinned: boolean;
@@ -487,6 +492,14 @@ function RowTitleBlock(props: {
           is the part that must not, so it is a non-shrinking sibling rather
           than a tail on the same truncating text. */}
       <span className="flex min-w-0 items-center gap-1 text-ui-xs text-muted-foreground">
+        {props.organizationVisible ? (
+          <ProjectChip
+            taskId={props.item.epicId}
+            inert={props.isDeleting}
+            tabStop
+            className="max-w-[35%]"
+          />
+        ) : null}
         {props.organizationVisible ? (
           <OrganizationMetadata
             taskId={props.item.epicId}

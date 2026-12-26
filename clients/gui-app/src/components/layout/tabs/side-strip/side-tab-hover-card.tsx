@@ -19,6 +19,7 @@ import {
   UNKNOWN_ACTIVITY_TITLE,
 } from "@/components/notifications/notification-indicator-icon";
 import { StatusGlyph } from "@/components/notifications/status-glyph";
+import { ProjectChip } from "@/components/projects/project-chip";
 import { UnknownActivityGlyph } from "@/components/notifications/unknown-activity-glyph";
 
 /**
@@ -40,11 +41,11 @@ function tierOrder(tier: AgentActivityTier): number {
 }
 
 /**
- * A strip row's or rail tile's hover card: the title, a state line (the
- * waiting reason first), the live-agent counts and, for an epic this window
- * holds a live session for, the working agents by name. A cold epic shows the
- * counts only, never invented rows. Mounted only while the card is open, so a
- * closed row subscribes to nothing here.
+ * A tab's hover card: the title, the project of `projectTaskId`'s task, a
+ * state line (the waiting reason first), the live-agent counts and, for an
+ * epic this window holds a live session for, the working agents by name. A
+ * cold epic shows the counts only, never invented rows. Mounted only while the
+ * card is open, so a closed row subscribes to nothing here.
  *
  * Only the agent rows draw a running or background glyph (G5): the counts are
  * plain text, so one running agent never reads as two spinners. An attention
@@ -59,6 +60,8 @@ function tierOrder(tier: AgentActivityTier): number {
 export function SideTabHoverCardBody(props: {
   readonly title: string;
   readonly epicId: string | null;
+  /** The task whose project the card names; `null` for none. */
+  readonly projectTaskId: string | null;
   readonly badge: RailBadgeKind | null;
   readonly agents: SideTabLiveAgents;
 }): ReactNode {
@@ -70,6 +73,14 @@ export function SideTabHoverCardBody(props: {
       <div className="text-ui-sm font-medium break-words text-foreground">
         {props.title}
       </div>
+      {props.projectTaskId === null ? null : (
+        <ProjectChip
+          taskId={props.projectTaskId}
+          inert
+          tabStop={false}
+          className="max-w-full self-start"
+        />
+      )}
       <div
         data-testid="side-tab-hover-card-state"
         className="flex items-center gap-1.5 text-muted-foreground"

@@ -1,0 +1,121 @@
+import { useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { OrganizationDot } from "@/components/organization/organization-metadata";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import type { Project } from "@/lib/projects/project-model";
+import { cn } from "@/lib/utils";
+import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
+import {
+  selectArchivedProjects,
+  useProjectsStore,
+} from "@/stores/projects/projects-store";
+import { openRowMenuFromKeyboard } from "./open-row-menu-from-keyboard";
+import {
+  SIDE_TAB_HOVER_CLASS,
+  SIDE_TAB_TITLE_CLASS,
+} from "./side-strip-tokens";
+
+/**
+ * The archived projects, under their own fold at the end of the Projects list:
+ * the way back to restoring or deleting one. Closed each time it appears, and
+ * absent while nothing is archived.
+ */
+export function ArchivedProjectList(props: {
+  /** A row's action has taken the person elsewhere. */
+  readonly onPicked: () => void;
+}): ReactNode {
+  const projects = useProjectsStore(selectArchivedProjects);
+  const [open, setOpen] = useState(false);
+  if (projects.length === 0) return null;
+  return (
+    <div className="flex flex-col px-2 pb-0.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        data-testid="side-strip-archived-projects-fold"
+        onClick={() => {
+          setOpen(!open);
+        }}
+        className="flex h-7 w-full items-center gap-1 rounded-md px-2 text-start text-ui-xs text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <ChevronRight
+          aria-hidden
+          className={cn("size-3 shrink-0", open && "rotate-90")}
+        />
+        <span className="min-w-0 flex-1 truncate">Archived</span>
+      </button>
+      {open ? (
+        <ul className="flex flex-col gap-0.5">
+          {projects.map((project) => (
+            <ArchivedProjectRow
+              key={project.id}
+              project={project}
+              onPicked={props.onPicked}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function ArchivedProjectRow(props: {
+  readonly project: Project;
+  readonly onPicked: () => void;
+}): ReactNode {
+  const { project, onPicked } = props;
+  // An archived project's page is opened where Restore and Delete are.
+  const open = (): void => {
+    useProjectSurfaceStore.getState().openProjectPage(project.id, "settings");
+    onPicked();
+  };
+  const restore = (): void => {
+    useProjectsStore.getState().setProjectArchived({
+      projectId: project.id,
+      archived: false,
+      now: Date.now(),
+    });
+  };
+  const askToDelete = (): void => {
+    useProjectSurfaceStore.getState().openDeleteProject(project.id);
+    onPicked();
+  };
+  return (
+    <li data-testid={`side-strip-archived-project-${project.id}`}>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <button
+            type="button"
+            onClick={open}
+            onKeyDown={openRowMenuFromKeyboard}
+            className={cn(
+              "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-muted-foreground outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              SIDE_TAB_HOVER_CLASS,
+            )}
+          >
+            <OrganizationDot color={project.color} />
+            <span
+              className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}
+            >
+              {project.name}
+            </span>
+          </button>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem onSelect={open}>Open</ContextMenuItem>
+          <ContextMenuItem onSelect={restore}>Restore</ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={askToDelete}>
+            Delete
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    </li>
+  );
+}

@@ -7,7 +7,12 @@ import { LandingComposer } from "@/components/home/composer/landing-composer";
 import { SurfaceActivityProvider } from "@/components/home/composer/surface-activity-context";
 import { HostUpdateBanner } from "@/components/home/host-update-banner";
 import { HostWorkspaceSelector } from "@/components/home/host-workspace-selector/host-workspace-selector";
+import {
+  LandingProjectNotice,
+  LandingProjectPicker,
+} from "@/components/home/composer/landing-project-picker";
 import { CurrentTasksSection } from "@/components/home/current-tasks-section";
+import { ProjectsRow } from "@/components/home/projects-row";
 import { useTabSurfaceActivity } from "@/components/layout/tab-surface-activity-hooks";
 import { parseSystemTabOverlayView } from "@/lib/system-tab-overlay-search";
 import { useDraftSurfaceId } from "@/providers/draft-surface-hooks";
@@ -64,8 +69,13 @@ export function LandingDraftSurface() {
     [draftId],
   );
   const workspaceControls = useMemo(
-    () => renderLandingWorkspaceControls.bind(null, workspaceSurface),
-    [workspaceSurface],
+    () =>
+      renderLandingWorkspaceControls.bind(
+        null,
+        workspaceSurface,
+        composerMountId,
+      ),
+    [composerMountId, workspaceSurface],
   );
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const appearanceSurfaceRef = useRef<HTMLDivElement | null>(null);
@@ -234,6 +244,7 @@ export function LandingDraftSurface() {
               View history
             </button>
           ) : null}
+          <ProjectsRow />
           {showRecentHistory && !isMobile ? (
             <div className="flex min-h-0 flex-1 flex-col pb-6">
               {!systemModalOpen && activity.visible ? (
@@ -399,7 +410,14 @@ function CustomizeStartPageButton() {
 
 function renderLandingWorkspaceControls(
   surface: { readonly kind: "home"; readonly draftId: string | null },
+  composerMountId: string,
   disabled: boolean,
 ) {
-  return <HostWorkspaceSelector surface={surface} disabled={disabled} />;
+  return (
+    <>
+      <HostWorkspaceSelector surface={surface} disabled={disabled} />
+      <LandingProjectPicker draftId={composerMountId} disabled={disabled} />
+      <LandingProjectNotice draftId={composerMountId} />
+    </>
+  );
 }

@@ -5,6 +5,7 @@ import {
   type ProjectDraft,
   type ProjectNoteDraft,
 } from "@/components/projects/project-draft";
+import { ProjectContextPreviewDialog } from "@/components/projects/project-context-preview-dialog";
 import { ProjectDraftActions } from "@/components/projects/project-draft-actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
@@ -43,6 +44,7 @@ export function ProjectKnowledgeTab(
   const note = project.notes.find((entry) => entry.id === props.noteId) ?? null;
   const openId = note?.id ?? null;
   const full = project.notes.length >= PROJECT_NOTES_MAX_COUNT;
+  const [previewing, setPreviewing] = useState(false);
 
   function select(noteId: string | null) {
     if (noteId === openId) return;
@@ -52,7 +54,7 @@ export function ProjectKnowledgeTab(
   function addNote() {
     props.leave(() => {
       const noteId = crypto.randomUUID();
-      useProjectsStore.getState().upsertProjectNote({
+      const saved = useProjectsStore.getState().upsertProjectNote({
         projectId: project.id,
         noteId,
         title: "",
@@ -61,7 +63,7 @@ export function ProjectKnowledgeTab(
         source: null,
         now: Date.now(),
       });
-      props.onSelectNote(noteId);
+      if (saved) props.onSelectNote(noteId);
     });
   }
 
@@ -121,7 +123,24 @@ export function ProjectKnowledgeTab(
             A project can have up to {PROJECT_NOTES_MAX_COUNT} notes.
           </p>
         ) : null}
+        <div className="pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => setPreviewing(true)}
+          >
+            Preview context
+          </Button>
+        </div>
       </nav>
+      <ProjectContextPreviewDialog
+        project={project}
+        unsavedEdits={isProjectDraftDirty(project, props.draft)}
+        open={previewing}
+        onOpenChange={setPreviewing}
+      />
       <div className="min-w-0 flex-1 space-y-3">
         {note === null ? (
           <InstructionsEditor

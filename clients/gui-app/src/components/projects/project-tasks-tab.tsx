@@ -75,7 +75,10 @@ function historyItemNow(
   return items.at(0) ?? null;
 }
 
-export function ProjectTasksTab(props: { readonly project: Project }) {
+export function ProjectTasksTab(props: {
+  readonly project: Project;
+  readonly onNewTask: () => void;
+}) {
   const { project } = props;
   const userId = useAuthStore((state) => state.contextMetadata?.userId ?? null);
   const cloudAuthorized = useAuthStore((state) =>
@@ -143,9 +146,16 @@ export function ProjectTasksTab(props: { readonly project: Project }) {
 
   if (newestFirst.length === 0) {
     return (
-      <p className="text-ui-sm text-muted-foreground">
-        No tasks in this project yet.
-      </p>
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-ui-sm text-muted-foreground">
+          No tasks in this project yet.
+        </p>
+        {project.archived ? null : (
+          <Button type="button" size="sm" onClick={props.onNewTask}>
+            New task
+          </Button>
+        )}
+      </div>
     );
   }
 

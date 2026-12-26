@@ -239,6 +239,7 @@ vi.mock("@/stores/home/landing-draft-store", () => {
   );
   return {
     useLandingDraftStore,
+    landingDraftProjectBinding: () => null,
   };
 });
 

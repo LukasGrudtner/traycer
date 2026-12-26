@@ -13,13 +13,17 @@ import {
   useAuthStore,
 } from "@/stores/auth/auth-store";
 import { TaskOrganizationMenu } from "@/components/organization/task-organization-menu";
+import { TaskProjectSubmenu } from "@/components/projects/task-project-submenu";
 import { useEpicGetTaskContexts } from "@/hooks/epic/use-epic-get-task-contexts-query";
 import { isEditableRole } from "@/lib/epic-permissions";
 import { AgentSpinningDots } from "@/components/ui/agent-spinning-dots";
 import type { CSSProperties } from "react";
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { Check, Pipette } from "lucide-react";
-import { ContextMenuItem } from "@/components/ui/context-menu";
+import {
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from "@/components/ui/context-menu";
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
 import { useGroupEditorStore } from "@/stores/tabs/group-editor-store";
 import { TAB_COLORS } from "@/stores/tabs/tab-groups";
@@ -170,11 +174,20 @@ function EpicOrganizationMenu(props: {
   // answered local-homed, is not an error and must not displace the menu.
   if (task === undefined && context.error !== null && !context.localHomed)
     return (
-      <OrganizationContextRetryMenu
-        organization={organization}
-        taskId={epicId}
-        isFetching={context.isFetching}
-      />
+      <>
+        <OrganizationContextRetryMenu
+          organization={organization}
+          taskId={epicId}
+          isFetching={context.isFetching}
+        />
+        {/* Projects are kept by the app, so the failed lookup leaves it. */}
+        <TaskProjectSubmenu
+          taskId={epicId}
+          title={props.tab.name}
+          dropdown={false}
+        />
+        <ContextMenuSeparator />
+      </>
     );
   return (
     <TaskOrganizationMenu

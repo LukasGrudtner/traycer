@@ -91,6 +91,8 @@ export interface DesktopPerWindowLandingDraft {
   readonly closed: boolean | null;
   /** The sandbox a given-back message was going to; present only while set. */
   readonly returnedSandbox?: DesktopJsonValue;
+  /** The project the draft is for, as opaque JSON. */
+  readonly projectBinding?: DesktopJsonValue;
 }
 
 export interface DesktopPerWindowSnapshot {

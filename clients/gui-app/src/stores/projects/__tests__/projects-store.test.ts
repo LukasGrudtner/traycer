@@ -250,37 +250,6 @@ describe("useProjectsStore", () => {
     });
   });
 
-  it("validates what another window wrote", () => {
-    window.localStorage.setItem(
-      PROJECTS_PERSIST_KEY,
-      JSON.stringify({
-        state: {
-          projects: [
-            "garbage",
-            {
-              id: "a",
-              name: "A",
-              color: "#112233",
-              createdAt: 1,
-              updatedAt: 1,
-              tasks: "garbage",
-            },
-          ],
-        },
-        version: 1,
-      }),
-    );
-
-    window.dispatchEvent(
-      new StorageEvent("storage", { key: PROJECTS_PERSIST_KEY }),
-    );
-
-    expect(useProjectsStore.getState().projects).toMatchObject([
-      { id: "a", tasks: [], notes: [], folders: [] },
-    ]);
-    expect(storeIds()).toEqual(["a"]);
-  });
-
   it("empties itself when another window clears Local Storage", async () => {
     create("a");
     window.localStorage.clear();

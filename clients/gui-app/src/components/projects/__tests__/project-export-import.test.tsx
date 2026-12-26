@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
+import { HostRuntimeTestProvider } from "@/lib/host/__tests__/host-runtime-test-provider";
 import { projectsKey } from "@/lib/persist";
 import {
   projectFixture,
@@ -48,11 +49,6 @@ vi.mock("@/hooks/epic/use-epic-get-task-contexts-query", async (original) => ({
   }),
 }));
 
-vi.mock("@/lib/host", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/host")>()),
-  useHostClient: () => null,
-}));
-
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => () => Promise.resolve(),
@@ -73,9 +69,11 @@ function projectFile(contents: string): File {
 
 function renderDialogs(): void {
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ProjectDialogHost />
-    </QueryClientProvider>,
+    <HostRuntimeTestProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectDialogHost />
+      </QueryClientProvider>
+    </HostRuntimeTestProvider>,
   );
 }
 

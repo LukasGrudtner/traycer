@@ -9,6 +9,7 @@ import { ProjectKnowledgeTab } from "@/components/projects/project-knowledge-tab
 import { ProjectRepositoriesTab } from "@/components/projects/project-repositories-tab";
 import { ProjectSettingsTab } from "@/components/projects/project-settings-tab";
 import { ProjectTasksTab } from "@/components/projects/project-tasks-tab";
+import { Button } from "@/components/ui/button";
 import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,6 +37,9 @@ export function ProjectPage(props: {
   );
   const closeProjectPage = useProjectSurfaceStore(
     (state) => state.closeProjectPage,
+  );
+  const requestNewTask = useProjectSurfaceStore(
+    (state) => state.requestNewTask,
   );
   const [draft, setDraft] = useState<ProjectDraft | null>(null);
   const [tab, setTab] = useState(request.tab);
@@ -66,6 +70,13 @@ export function ProjectPage(props: {
 
   function close() {
     leave(closeProjectPage);
+  }
+
+  function newTask() {
+    leave(() => {
+      requestNewTask(project.id, crypto.randomUUID());
+      closeProjectPage();
+    });
   }
 
   return (
@@ -113,8 +124,8 @@ export function ProjectPage(props: {
             }}
             className="min-h-0 flex-1 gap-0"
           >
-            <div className="px-4 pt-2">
-              <TabsList variant="line" className="w-full">
+            <div className="flex min-w-0 items-center gap-2 px-4 pt-2">
+              <TabsList variant="line" className="min-w-0 flex-1">
                 <TabsTrigger value="tasks">
                   Tasks {project.tasks.length}
                 </TabsTrigger>
@@ -124,9 +135,19 @@ export function ProjectPage(props: {
                 </TabsTrigger>
                 <TabsTrigger value="settings">Settings</TabsTrigger>
               </TabsList>
+              {project.archived ? null : (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={newTask}
+                >
+                  New task
+                </Button>
+              )}
             </div>
             <TabsContent value="tasks" className="min-h-0 overflow-y-auto p-4">
-              <ProjectTasksTab project={project} />
+              <ProjectTasksTab project={project} onNewTask={newTask} />
             </TabsContent>
             <TabsContent
               value="knowledge"

@@ -46,6 +46,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScopedEpicsListPanel } from "./scoped-panel-harness";
 import type { EpicsListPanelVariant } from "@/components/epics/epics-list-panel";
@@ -55,6 +56,9 @@ import type {
   ListTaskLight,
   ListTasksCompleteness,
 } from "@traycer/protocol/host/epic/unary-schemas";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { useHistorySearchStore } from "@/stores/home/history-search-store";
 import { useAuthStore } from "@/stores/auth/auth-store";
@@ -129,7 +133,7 @@ interface StagedOrganization {
    * the account has an answer to put behind them, so a staged context that
    * carries no view is one that draws nothing.
    */
-  readonly view: OrganizationView;
+  readonly view: OrganizationView | undefined;
   readonly openDialog: (dialog: OrganizationDialog) => void;
 }
 
@@ -557,6 +561,9 @@ function fireTouchCancel(target: Element): void {
 describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", () => {
   beforeEach(() => {
     setViewportWidth(MOBILE_VIEWPORT_WIDTH);
+    useProjectsStore.setState({ projects: [] });
+    useProjectSurfaceStore.setState({ page: null });
+    // After the resets, which are themselves written.
     window.localStorage.clear();
     testState.items = [historyItem({})];
     testState.completeness = null;
@@ -1981,5 +1988,61 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
         expect(screen.queryByText("activity just now")).toBeNull();
       },
     );
+  });
+
+  describe("a filed task's row", () => {
+    function fileUnder(title: string): void {
+      useProjectsStore.setState({
+        projects: [
+          projectFixture({
+            tasks: [{ taskId: "epic-from-history", title, addedAt: 1 }],
+          }),
+        ],
+      });
+    }
+
+    it("shows the project's chip, which opens the project", async () => {
+      fileUnder("Open from landing");
+      renderPanel("page", "/");
+
+      fireEvent.click(await screen.findByRole("button", { name: "Project A" }));
+
+      expect(useProjectSurfaceStore.getState().page).toEqual({
+        projectId: "project-a",
+        tab: "tasks",
+        noteId: null,
+      });
+    });
+
+    it("brings the title the project keeps for the task up to date", async () => {
+      fileUnder("Old title");
+
+      renderPanel("page", "/");
+      await screen.findByTestId("epics-list-row-card");
+
+      expect(useProjectsStore.getState().projects[0].tasks[0].title).toBe(
+        "Open from landing",
+      );
+    });
+  });
+
+  it("offers Project from the row's menu before the host has answered", async () => {
+    testState.organization = {
+      ...supportedOrganization([]),
+      supported: false,
+      hostSupport: null,
+      view: undefined,
+    };
+    renderPanel("page", "/");
+
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: "Organize Open from landing",
+      }),
+    );
+
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual(["Project"]);
   });
 });

@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
+import { HostRuntimeTestProvider } from "@/lib/host/__tests__/host-runtime-test-provider";
 import { projectsKey } from "@/lib/persist";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import {
@@ -44,17 +45,24 @@ vi.mock("@/hooks/workspace/use-workspace-folder-actions", () => ({
   }),
 }));
 
+// The Tasks tab navigates when a task is opened; no router is mounted here.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => () => Promise.resolve(),
+  useRouterState: (options: {
+    readonly select: (state: {
+      readonly location: { readonly pathname: string };
+    }) => string;
+  }) => options.select({ location: { pathname: "/" } }),
+}));
+
 vi.mock("@/hooks/host/use-effective-host-id", () => ({
   useEffectiveHostId: () => "host-a",
 }));
 
 vi.mock("@/hooks/host/use-host-directory-list-query", () => ({
   useHostDirectoryList: () => ({ data: undefined }),
-}));
-
-vi.mock("@/lib/host", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/host")>()),
-  useHostClient: () => null,
+  useHostDirectoryListQuery: () => ({ data: undefined }),
 }));
 
 const PROJECT = projectFixture({
@@ -72,9 +80,11 @@ const PROJECT = projectFixture({
 
 function renderHost(): void {
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ProjectDialogHost />
-    </QueryClientProvider>,
+    <HostRuntimeTestProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectDialogHost />
+      </QueryClientProvider>
+    </HostRuntimeTestProvider>,
   );
 }
 
@@ -202,6 +212,59 @@ describe("adding what storage refuses", () => {
     );
     expect(useProjectsStore.getState().projects).toEqual([PROJECT]);
     expect(useProjectSurfaceStore.getState().page).toBeNull();
+  });
+
+  it("opens the new project's empty task list when only the filing is refused", async () => {
+    const user = userEvent.setup();
+    useProjectsStore.setState({ projects: [PROJECT] });
+    useProjectSurfaceStore.getState().openCreateProject({
+      fileTaskId: "task-to-file",
+      fileTaskTitle: "Fix login",
+      bindDraftId: null,
+    });
+    renderHost();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Billing");
+    const error = vi.spyOn(toast, "error");
+    const writeThrough = window.localStorage.setItem.bind(window.localStorage);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(
+      function refuseTheTask(key: string, value: string) {
+        if (value.includes("task-to-file")) {
+          throw new DOMException("quota", "QuotaExceededError");
+        }
+        writeThrough(key, value);
+      },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Create project" }));
+
+    expect(toastMessages(error)).toEqual([NOT_SAVED]);
+    expect(screen.queryByRole("heading", { name: "New project" })).toBeNull();
+    const created = useProjectsStore.getState().projects[1];
+    expect(created.name).toBe("Billing");
+    expect(created.tasks).toEqual([]);
+    expect(useProjectSurfaceStore.getState().page).toEqual({
+      projectId: created.id,
+      tab: "tasks",
+      noteId: null,
+    });
+    expect(screen.getByText("No tasks in this project yet.")).toBeDefined();
+  });
+
+  it("adds no note and keeps the open one", async () => {
+    const user = userEvent.setup();
+    openPage("knowledge");
+    await user.click(screen.getByRole("button", { name: /Release checklist/ }));
+    const error = vi.spyOn(toast, "error");
+    fillStorage();
+
+    await user.click(screen.getByRole("button", { name: "Add note" }));
+
+    expect(toastMessages(error)).toEqual([NOT_SAVED]);
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveProperty(
+      "value",
+      "Body",
+    );
+    expect(useProjectsStore.getState().projects).toEqual([PROJECT]);
   });
 
   it("imports nothing and does not blame the project limit", async () => {

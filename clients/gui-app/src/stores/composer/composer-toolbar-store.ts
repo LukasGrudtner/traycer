@@ -173,6 +173,16 @@ interface ComposerToolbarDerived {
 
 export interface ComposerToolbarState extends ComposerToolbarDerived {
   readonly onUserSettingsChange?: (settings: ChatRunSettings) => void;
+  /** Fires as the person picks, before any catalog settles the pick. */
+  readonly onExplicitPick?: (pick: Partial<ChatRunSettings>) => void;
+  /**
+   * What to remember for the agent run with these settings, in order; `null`
+   * remembers them as they are.
+   */
+  readonly agentMemoryWrites?: (
+    hostId: string | null,
+    settings: ChatRunSettings,
+  ) => ReadonlyArray<ChatRunSettings> | null;
   readonly seedKey: string;
   readonly values: ComposerToolbarValues;
   readonly catalog: ComposerToolbarCatalog;
@@ -367,6 +377,7 @@ export function createComposerToolbarStore(
       sandboxRunTarget: null,
 
       setPermission: (next) => {
+        get().onExplicitPick?.({ permissionMode: next });
         update({ permission: next });
       },
       // No permission clamp here: the derived `permission` clamps against the
@@ -389,6 +400,10 @@ export function createComposerToolbarStore(
       // calls would produce. Owns the `HarnessChanged` analytics for this path,
       // which a `"setting"` store skips: its switches are not a composer's.
       applyComposerSelection: ({ selection, reasoning, serviceTier }) => {
+        get().onExplicitPick?.({
+          harnessId: selection.harnessId,
+          model: selection.modelSlug,
+        });
         const previous = get().values;
         if (
           purpose === "run" &&
@@ -425,6 +440,7 @@ export function createComposerToolbarStore(
         });
       },
       setReasoning: (next) => {
+        get().onExplicitPick?.({ reasoningEffort: next });
         update({ reasoning: next });
       },
       setServiceTier: (next) => {

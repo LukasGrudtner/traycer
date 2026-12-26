@@ -1,3 +1,6 @@
+import type { JsonContent } from "@traycer/protocol/common/registry";
+import { extractPlainTextFromComposerJSONContent } from "@/lib/composer/tiptap-json-content";
+import { splitProjectContext } from "@/lib/projects/project-context-block";
 import {
   MINIMAP_TRACK_END_HIT_PADDING,
   MINIMAP_TRACK_ITEM_SPACING,
@@ -316,9 +319,25 @@ function isHumanUserRow(row: TranscriptListRow): boolean {
   );
 }
 
+/** What the person wrote, without a first message's project context. */
+function writtenText(message: {
+  readonly content: string;
+  readonly structuredContent: JsonContent | null;
+}): string {
+  const split =
+    message.structuredContent === null
+      ? null
+      : splitProjectContext(message.structuredContent);
+  return split === null
+    ? message.content
+    : extractPlainTextFromComposerJSONContent(split.rest);
+}
+
 function chatTurnMinimapRowLabel(row: TranscriptListRow): string {
   const text =
-    row.kind === "hydrated" ? row.model.content : (row.entry?.preview ?? "");
+    row.kind === "hydrated"
+      ? writtenText(row.model)
+      : (row.entry?.preview ?? "");
   return compactChatTurnMinimapPreview(text) ?? "Untitled message";
 }
 

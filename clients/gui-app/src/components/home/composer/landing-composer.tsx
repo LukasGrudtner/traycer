@@ -68,6 +68,7 @@ import {
 } from "@/stores/composer/composer-run-settings-store";
 import {
   isOpenLandingDraft,
+  landingDraftProjectBinding,
   landingRowIsForeign,
   useLandingDraftStore,
 } from "@/stores/home/landing-draft-store";
@@ -121,7 +122,20 @@ import { useProvidersListForClient } from "@/hooks/providers/use-providers-list-
 import { composerDisplayPlainText } from "@/lib/composer/composer-clipboard";
 import { buildSubmittedChatJSONContent } from "@/lib/composer/tiptap-json-content";
 import { pickedRunSettings } from "@/lib/sandboxes/pending-sandbox-send";
-import { handLandingSandboxSend } from "@/components/home/hooks/landing-sandbox-send-handoff";
+import {
+  givingBackToProject,
+  handLandingSandboxSend,
+} from "@/components/home/hooks/landing-sandbox-send-handoff";
+import { useLandingProjectContextAttachment } from "@/components/home/composer/use-landing-project-context-attachment";
+import { useProjectTaskDefaults } from "@/components/home/composer/use-project-task-defaults";
+import { withProjectContext } from "@/lib/projects/project-context-block";
+import {
+  landingDraftContextBlock,
+  landingDraftLastUsedSettings,
+  landingDraftAgentMemoryWrites,
+  noteProjectDraftPick,
+  settleProjectDefaults,
+} from "@/stores/projects/landing-project-store";
 import { subscribeFollowingSurfaceReset } from "@/stores/host/surface-host-selection-store";
 import {
   ComposerHostNotice,
@@ -355,9 +369,24 @@ export function LandingComposer(props: LandingComposerProps) {
       landingEditMark.closed !== seen.closed;
     if (substantive) authority.noteEdit();
   }, [authority, landingEditMark]);
+  // The draft, or the id this page's draft will be created under.
+  const draftKey = draftId ?? props.pendingCreateId;
   const handleToolbarSettingsChange = useCallback(
     (settings: ChatRunSettings) => {
-      setGlobalRunSettings(activeHostId, settings, Date.now());
+      // What a project's defaults wrote is not the person's last used.
+      const lastUsed = landingDraftLastUsedSettings(
+        draftKey,
+        settings,
+        useComposerRunSettingsStore
+          .getState()
+          .getGlobalRunSettings(activeHostId),
+      );
+      if (lastUsed !== null) {
+        setGlobalRunSettings(activeHostId, lastUsed, Date.now());
+      }
+      if (draftKey !== null) {
+        settleProjectDefaults(draftKey, null);
+      }
       if (draftId !== null) {
         setDraftSettings(draftId, settings);
       }
@@ -365,7 +394,14 @@ export function LandingComposer(props: LandingComposerProps) {
       // rides into the fork and the old row is retired locally unpublished.
       authority.noteEdit();
     },
-    [activeHostId, authority, draftId, setDraftSettings, setGlobalRunSettings],
+    [
+      activeHostId,
+      authority,
+      draftId,
+      draftKey,
+      setDraftSettings,
+      setGlobalRunSettings,
+    ],
   );
   // The window's pin key, which a staged sandbox is staged under.
   const composerSurfaceKey = useComposerSurfaceHostKey();
@@ -410,6 +446,18 @@ export function LandingComposer(props: LandingComposerProps) {
       sendsToRestingSandbox: false,
     },
   );
+  useLayoutEffect(() => {
+    toolbarStore.setState({
+      onExplicitPick: (pick) => {
+        if (draftKey !== null) {
+          noteProjectDraftPick(draftKey, pick);
+        }
+      },
+      agentMemoryWrites: (hostId, settings) =>
+        landingDraftAgentMemoryWrites(draftKey, hostId, settings),
+    });
+  }, [toolbarStore, draftKey]);
+  const projectContextAttachment = useLandingProjectContextAttachment(draftKey);
   const harnessId = useStore(toolbarStore, (s) => s.selection.harnessId);
   const profileId = useStore(toolbarStore, (s) => s.selection.profileId);
   const selectedModel = useStore(toolbarStore, (s) => s.selectedModel);
@@ -641,13 +689,12 @@ export function LandingComposer(props: LandingComposerProps) {
   // sending draft's alone. It is gone when the draft closes, not when this
   // composer unmounts for another draft or an evicted page: that draft's
   // composer resubmits when it is back.
-  const stagedOwnerId = draftId ?? props.pendingCreateId;
   const watchStagedOwner = useCallback<HandoffOwnerWatch>(
     (onGone) => {
       const open = (): boolean => {
         const draft = useLandingDraftStore
           .getState()
-          .drafts.find((entry) => entry.id === stagedOwnerId);
+          .drafts.find((entry) => entry.id === draftKey);
         return draft !== undefined && isOpenLandingDraft(draft);
       };
       if (!open()) {
@@ -658,7 +705,7 @@ export function LandingComposer(props: LandingComposerProps) {
         if (!open()) onGone();
       });
     },
-    [stagedOwnerId],
+    [draftKey],
   );
   useStagedSandboxHandoff({
     surfaceKey: composerSurfaceKey,
@@ -672,7 +719,7 @@ export function LandingComposer(props: LandingComposerProps) {
     }),
     submit: submitOnSandbox,
     prepareHandoff: prepareSandboxHandoff,
-    ownerId: stagedOwnerId,
+    ownerId: draftKey,
     watchOwner: watchStagedOwner,
   });
   const stagedSend = useStagedSandboxSend({
@@ -681,7 +728,7 @@ export function LandingComposer(props: LandingComposerProps) {
     // composer's host, which phase 2 pins to the new one.
     terminal: null,
     taskId: null,
-    ownerId: stagedOwnerId,
+    ownerId: draftKey,
     // Each draft is its own: a line action here never sends another's.
     claimsSend: false,
   });
@@ -803,6 +850,16 @@ export function LandingComposer(props: LandingComposerProps) {
     [ensureBoundDraftId],
   );
 
+  useProjectTaskDefaults({
+    draftId,
+    draftKey,
+    ensureDraftId: ensureBoundDraftId,
+    toolbarStore,
+    client: hostClient,
+    hostId: activeHostId,
+    disabled: mutationsDisabled,
+  });
+
   const handleDocumentChange = useCallback(
     (content: JsonContent, selection: { from: number; to: number }) => {
       if (runtime !== null) {
@@ -894,8 +951,9 @@ export function LandingComposer(props: LandingComposerProps) {
             stagedSend.intercept(text, null);
             return false;
           }
+          const startDraftId = draftId ?? createdUnboundDraftIdRef.current;
           const refusal = actions.startTaskOnStagedSandbox({
-            draftId: draftId ?? createdUnboundDraftIdRef.current,
+            draftId: startDraftId,
             owner,
             sandboxTeamId:
               staged.target.configuration.kind === "team"
@@ -903,14 +961,23 @@ export function LandingComposer(props: LandingComposerProps) {
                 : null,
             text,
             hand: (epicId) =>
-              handLandingSandboxSend({
-                fromSurfaceKey: composerSurfaceKey,
-                epicId,
-                content,
-                text,
-                settings,
-                now: Date.now(),
-              }),
+              givingBackToProject(
+                handLandingSandboxSend({
+                  fromSurfaceKey: composerSurfaceKey,
+                  epicId,
+                  content: withProjectContext(
+                    content,
+                    landingDraftContextBlock(startDraftId),
+                  ),
+                  text,
+                  settings,
+                  now: Date.now(),
+                }),
+                landingDraftProjectBinding(
+                  useLandingDraftStore.getState(),
+                  startDraftId,
+                ),
+              ),
           });
           raiseHostNotice(
             refusal === null
@@ -1015,9 +1082,15 @@ export function LandingComposer(props: LandingComposerProps) {
   const dispatchStartTerminal = useCallback(
     (launch: TerminalAgentLaunch): boolean => {
       const dispatched = { value: false };
+      // A terminal agent can start before anything is typed: a project picked
+      // on such a page needs a draft to be filed from.
+      const picked = landingDraftProjectBinding(
+        useLandingDraftStore.getState(),
+        draftKey,
+      );
       const refusal = actions.selectTerminalAgent({
         launch,
-        draftId,
+        draftId: picked === null ? draftId : ensureBoundDraftId(),
         owner,
         teamSandboxHarnessBlocked: teamSandboxHarnessBlockedFor(
           launch.harnessId,
@@ -1033,7 +1106,15 @@ export function LandingComposer(props: LandingComposerProps) {
       );
       return dispatched.value;
     },
-    [actions, draftId, owner, raiseHostNotice, teamSandboxHarnessBlockedFor],
+    [
+      actions,
+      draftId,
+      ensureBoundDraftId,
+      owner,
+      draftKey,
+      raiseHostNotice,
+      teamSandboxHarnessBlockedFor,
+    ],
   );
   const handleStartTerminal = useCallback(
     (launch: TerminalAgentLaunch, assembledFor: string | null): boolean => {
@@ -1211,6 +1292,7 @@ export function LandingComposer(props: LandingComposerProps) {
             content={runtimeState.content}
             onRemoveImage={handleRemoveImage}
             hostId={resolvedHostId}
+            leadingAttachments={projectContextAttachment}
           />
         }
         workspaceControls={props.workspaceControls(mutationsDisabled)}
@@ -1326,6 +1408,7 @@ export function LandingComposerAttachmentStrip(props: {
   readonly content: JsonContent;
   readonly onRemoveImage: (id: string) => void;
   readonly hostId: string | null;
+  readonly leadingAttachments?: ReactNode;
 }): ReactNode {
   // Draft-first, over the local-only landing fetcher rather than instead of it.
   // A restored draft's chip used to have exactly one source - this window's
@@ -1346,6 +1429,7 @@ export function LandingComposerAttachmentStrip(props: {
       onRemoveImage={props.onRemoveImage}
       fetcher={fetcher}
       sessionObjectUrl={sessionObjectUrl}
+      leadingAttachments={props.leadingAttachments}
     />
   );
 }

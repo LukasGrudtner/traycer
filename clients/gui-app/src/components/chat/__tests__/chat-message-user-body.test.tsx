@@ -6,6 +6,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import {
+  buildProjectContextBlock,
+  withProjectContext,
+} from "@/lib/projects/project-context-block";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock, MockInstance } from "vitest";
@@ -335,6 +340,17 @@ const AGENT_CONTENT: JsonContent = {
     },
   ],
 };
+
+/** A first message as sent from a task in a project. */
+const SENT_IN_PROJECT = withProjectContext(
+  {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "ship it" }] },
+    ],
+  },
+  buildProjectContextBlock(projectFixture({ instructions: "Keep it short." })),
+);
 
 const STRUCTURED_USER_CONTENT: JsonContent = {
   type: "doc",
@@ -2412,5 +2428,31 @@ describe("<ChatMessage /> sender overline timestamp", () => {
 
     expect(screen.queryByTestId("chat-message-timestamp")).toBeNull();
     expect(screen.getByText("You").parentElement?.textContent).toBe("You");
+  });
+});
+
+describe("<UserMessageBody /> a message sent in a project", () => {
+  it("folds the project context into one row above what the person wrote", () => {
+    render(
+      <UserMessageBody
+        actions={null}
+        message={{
+          ...plainUserMessage("unused"),
+          structuredContent: SENT_IN_PROJECT,
+        }}
+      />,
+    );
+
+    const row = screen.getByRole("button", {
+      name: "Project context: Project A",
+    });
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText("ship it")).not.toBeNull();
+    expect(screen.queryByText(/Keep it short/)).toBeNull();
+
+    fireEvent.click(row);
+
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(/Keep it short/)).not.toBeNull();
   });
 });

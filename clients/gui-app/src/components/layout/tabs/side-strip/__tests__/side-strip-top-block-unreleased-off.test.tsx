@@ -36,6 +36,10 @@ vi.mock("@/components/layout/tabs/side-strip/side-home-row", () => ({
   SideHomeRow: () => <div data-testid="home-row" />,
 }));
 
+vi.mock("@/components/layout/tabs/side-strip/projects-section", () => ({
+  ProjectsSection: () => <div data-testid="projects" />,
+}));
+
 vi.mock("@/components/layout/tabs/side-strip/strip-agents-mode", () => ({
   useLiveAgentsInStrip: () => false,
   useSectionedStrip: () => false,
@@ -48,7 +52,11 @@ afterEach(() => {
 });
 
 /** The expanded column under the title row, Home drawn and no Tracy entry. */
-function renderExpandedColumn(): HTMLElement {
+function renderExpandedColumn(): {
+  readonly column: HTMLElement;
+  /** What the block draws from the column down, by test id. */
+  readonly order: () => ReadonlyArray<string | null | undefined>;
+} {
   render(
     <TooltipProvider>
       <SideStripTopBlock
@@ -69,15 +77,25 @@ function renderExpandedColumn(): HTMLElement {
   const block = screen.getByTestId("side-strip-top-block");
   const column = block.children.item(1);
   if (!(column instanceof HTMLElement)) throw new Error("no column");
-  return column;
+  const order = () =>
+    Array.from(block.children)
+      .slice(1)
+      .map((child) =>
+        child === column
+          ? "column"
+          : (child.getAttribute("data-testid") ??
+            child.firstElementChild?.getAttribute("data-testid")),
+      );
+  return { column, order };
 }
 
 describe("the side strip's expanded column", () => {
   it("holds the baseline's rows with the features off, and no Talk slot", () => {
-    const column = renderExpandedColumn();
+    const { column, order } = renderExpandedColumn();
     expect(
       Array.from(column.children, (child) => child.getAttribute("data-testid")),
-    ).toEqual(["nav-rows", "home-row", "new-task", "tasks-label"]);
+    ).toEqual(["nav-rows", "home-row", "new-task"]);
+    expect(order()).toEqual(["column", "projects", "tasks-label"]);
   });
 
   it("puts Talk's slot, holding Talk, after the fixed rows with the features on", () => {
@@ -90,15 +108,15 @@ describe("the side strip's expanded column", () => {
         setMuted: vi.fn<VoiceSessionDriver["setMuted"]>(),
       },
     });
-    const column = renderExpandedColumn();
+    const { column, order } = renderExpandedColumn();
     const children = Array.from(column.children);
     expect(children.map((child) => child.getAttribute("data-testid"))).toEqual([
       "nav-rows",
       "home-row",
       null,
       "new-task",
-      "tasks-label",
     ]);
+    expect(order()).toEqual(["column", "projects", "tasks-label"]);
     const slot = children[2];
     if (!(slot instanceof HTMLElement)) throw new Error("no slot");
     expect(slot.className).toBe("flex");

@@ -105,6 +105,26 @@ describe("parseLandingDraft", () => {
     ).toEqual(returnedSandbox);
   });
 
+  it("keeps the draft's project, so it survives a reload", () => {
+    const projectBinding = {
+      projectId: "project-a",
+      includeContext: false,
+      applied: null,
+    };
+    expect(
+      parseLandingDraft({
+        id: "draft-in-project",
+        content: { type: "doc" },
+        selection: null,
+        lastTouchedAt: 1,
+        settings: null,
+        composerMode: null,
+        workspace: null,
+        projectBinding,
+      })?.projectBinding,
+    ).toEqual(projectBinding);
+  });
+
   it("preserves closed:true and defaults a missing closed to null", () => {
     const content = { type: "doc" };
     expect(

@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import {
+  buildProjectContextBlock,
+  withProjectContext,
+} from "@/lib/projects/project-context-block";
 import type { RowSkeletonEntry } from "@traycer/protocol/persistence/chat-transcript/row-skeleton";
 import type { ChatMessage as ChatMessageModel } from "@/stores/composer/chat-store";
 import type { TranscriptListRow } from "@/stores/chats/transcript-list-rows";
@@ -55,6 +60,17 @@ function userModel(id: string, content: string): ChatMessageModel {
     steerBadge: null,
   };
 }
+
+/** A first message as sent from a task in a project. */
+const SENT_IN_PROJECT = withProjectContext(
+  {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "ship it" }] },
+    ],
+  },
+  buildProjectContextBlock(projectFixture({ instructions: "Keep it short." })),
+);
 
 function assistantModel(id: string, content: string): ChatMessageModel {
   return { ...userModel(id, content), role: "assistant" };
@@ -334,5 +350,27 @@ describe("shouldRunChatTurnMinimapRail", () => {
     },
   ] as const)("$name", ({ input, expected }) => {
     expect(shouldRunChatTurnMinimapRail(input)).toBe(expected);
+  });
+});
+
+describe("chatTurnMinimapItems labels", () => {
+  it("leaves the project context out of a first message's label", () => {
+    const items = chatTurnMinimapItems({
+      rows: [
+        {
+          kind: "hydrated",
+          key: "r-0",
+          ordinal: null,
+          model: {
+            ...userModel("r-0", "the whole message"),
+            structuredContent: SENT_IN_PROJECT,
+          },
+          part: null,
+        },
+      ],
+      window: null,
+    });
+
+    expect(items.map((item) => item.label)).toEqual(["ship it"]);
   });
 });

@@ -13,16 +13,19 @@ import {
 } from "@/lib/persist";
 
 /**
- * The vertical tab strip's width and collapsed state. Global across windows
- * and persisted outside the layout arrangement: resizing the strip is not a
- * layout change, so it takes no part in presets or undo.
+ * The vertical tab strip's width, collapsed state and Projects fold. Global
+ * across windows and persisted outside the layout arrangement: resizing the
+ * strip is not a layout change, so it takes no part in presets or undo.
  */
 export interface SideTabStripState {
   readonly widthPx: number;
   readonly collapsed: boolean;
+  /** Whether the strip's Projects section is folded to its heading. */
+  readonly projectsFolded: boolean;
   /** Clamped to the strip's minimum and maximum. */
   readonly setWidthPx: (widthPx: number) => void;
   readonly setCollapsed: (collapsed: boolean) => void;
+  readonly setProjectsFolded: (folded: boolean) => void;
   /** Back to the default width. */
   readonly resetWidth: () => void;
   /**
@@ -58,11 +61,15 @@ export const useSideTabStripStore = create<SideTabStripState>()(
     (set) => ({
       widthPx: SIDE_STRIP_DEFAULT_WIDTH_PX,
       collapsed: false,
+      projectsFolded: false,
       setWidthPx: (widthPx) => {
         set({ widthPx: clampSideStripWidth(widthPx) });
       },
       setCollapsed: (collapsed) => {
         set({ collapsed });
+      },
+      setProjectsFolded: (projectsFolded) => {
+        set({ projectsFolded });
       },
       resetWidth: () => {
         set({ widthPx: SIDE_STRIP_DEFAULT_WIDTH_PX });
@@ -78,6 +85,7 @@ export const useSideTabStripStore = create<SideTabStripState>()(
       partialize: (state) => ({
         widthPx: state.widthPx,
         collapsed: state.collapsed,
+        projectsFolded: state.projectsFolded,
       }),
       // Field by field: a record from another build, or hand-edited storage,
       // cannot put an out-of-range width or a non-boolean flag in the store.
@@ -91,6 +99,8 @@ export const useSideTabStripStore = create<SideTabStripState>()(
               ? clampSideStripWidth(widthPx)
               : SIDE_STRIP_DEFAULT_WIDTH_PX,
           collapsed: collapsed === true,
+          projectsFolded:
+            persistedField(persistedState, "projectsFolded") === true,
         };
       },
     },

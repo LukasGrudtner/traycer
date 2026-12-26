@@ -101,6 +101,7 @@ export interface PerWindowLandingDraft {
    * renderer parses. Present only while the draft has one.
    */
   readonly returnedSandbox?: JsonValue;
+  readonly projectBinding?: JsonValue;
 }
 
 export interface PerWindowSnapshot {

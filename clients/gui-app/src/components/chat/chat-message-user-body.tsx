@@ -23,6 +23,8 @@ import {
 } from "react";
 import type { KeyboardEvent } from "react";
 import type { JsonContent } from "@traycer/protocol/common/registry";
+import { ChatMessageProjectContext } from "@/components/chat/chat-message-project-context";
+import { splitProjectContext } from "@/lib/projects/project-context-block";
 import {
   ComposerPromptEditor,
   type ComposerPromptEditorHandle,
@@ -382,10 +384,16 @@ function UserMessageDisplayView({
     () => userMessageDisplayContent(message),
     [message],
   );
+  // The project context a first message carries folds above the person's text.
+  const projectContext = useMemo(
+    () =>
+      displayContent === null ? null : splitProjectContext(displayContent),
+    [displayContent],
+  );
   const body =
     displayContent !== null ? (
       <ComposerContentRenderer
-        content={displayContent}
+        content={projectContext?.rest ?? displayContent}
         variant={undefined}
         className={undefined}
         testId={undefined}
@@ -437,6 +445,9 @@ function UserMessageDisplayView({
           <BrowserReferenceChips
             annotations={message.browserAnnotations ?? []}
           />
+          {projectContext === null ? null : (
+            <ChatMessageProjectContext context={projectContext} />
+          )}
           <div
             ref={contentRef}
             data-chat-find-unit={findUnitId}

@@ -11,6 +11,7 @@ import type {
   TaskContextResult,
 } from "@traycer/protocol/host/epic/unary-schemas";
 import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
+import { HostRuntimeTestProvider } from "@/lib/host/__tests__/host-runtime-test-provider";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
@@ -62,9 +63,11 @@ const PROJECT = projectFixture({
 
 function renderHost(): void {
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ProjectDialogHost />
-    </QueryClientProvider>,
+    <HostRuntimeTestProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectDialogHost />
+      </QueryClientProvider>
+    </HostRuntimeTestProvider>,
   );
 }
 
