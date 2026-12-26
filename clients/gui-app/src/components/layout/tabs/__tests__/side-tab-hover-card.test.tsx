@@ -134,7 +134,14 @@ describe("RailSectionCard", () => {
     useProjectsStore.setState({
       projects: [
         projectFixture({
-          tasks: [{ taskId: "epic-filed", title: "Fix login", addedAt: 1 }],
+          tasks: [
+            {
+              taskId: "epic-filed",
+              title: "Fix login",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
         }),
       ],
     });
@@ -157,7 +164,14 @@ describe("SideTabHoverCardBody", () => {
     useProjectsStore.setState({
       projects: [
         projectFixture({
-          tasks: [{ taskId: "epic-filed", title: "Fix login", addedAt: 1 }],
+          tasks: [
+            {
+              taskId: "epic-filed",
+              title: "Fix login",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
         }),
       ],
     });

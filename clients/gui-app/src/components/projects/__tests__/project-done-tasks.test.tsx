@@ -86,6 +86,7 @@ function file(titles: ReadonlyArray<string>) {
       taskId: title,
       title,
       addedAt: titles.length - index,
+      startedByMainChat: false,
     })),
   });
   useProjectsStore.setState({ projects: [project] });
@@ -168,6 +169,32 @@ describe("a project's done tasks", () => {
     expect(
       useProjectsStore.getState().projects[0].tasks.map((task) => task.taskId),
     ).toEqual(["a"]);
+  });
+
+  it("leave a done main chat first in the list, marked done", () => {
+    const organization = account(["a", "b"]);
+    const project = {
+      ...file(["b", "c", "a"]),
+      mainChat: {
+        taskId: "a",
+        chatId: "chat-a",
+        hostId: "host-a",
+        startedAt: 1,
+      },
+    };
+    render(
+      <organization.Provider>
+        <ProjectTasksTab project={project} onNewTask={() => undefined} />
+      </organization.Provider>,
+    );
+
+    expect(titlesIn("Tasks")).toEqual(["Main chat", "c"]);
+    expect(
+      within(screen.getByRole("button", { name: /^Main chat/ })).getByText(
+        "Done",
+      ),
+    ).toBeTruthy();
+    expect(fold()?.textContent).toBe("Done1");
   });
 
   it("draw no fold when there are none", () => {

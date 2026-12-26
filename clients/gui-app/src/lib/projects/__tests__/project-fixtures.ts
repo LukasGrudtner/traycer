@@ -19,6 +19,9 @@ export function projectFixture(overrides: Partial<Project>): Project {
     notes: [],
     tasks: [],
     defaults: null,
+    mainChat: null,
+    startTasksAutomatically: true,
+    labelId: null,
     ...overrides,
   };
 }
@@ -48,5 +51,6 @@ export function taskFixtures(count: number): readonly ProjectTask[] {
     taskId: `task-${index}`,
     title: `task ${index}`,
     addedAt: 1,
+    startedByMainChat: false,
   }));
 }

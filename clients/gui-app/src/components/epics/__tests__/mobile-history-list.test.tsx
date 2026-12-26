@@ -1995,7 +1995,14 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
       useProjectsStore.setState({
         projects: [
           projectFixture({
-            tasks: [{ taskId: "epic-from-history", title, addedAt: 1 }],
+            tasks: [
+              {
+                taskId: "epic-from-history",
+                title,
+                addedAt: 1,
+                startedByMainChat: false,
+              },
+            ],
           }),
         ],
       });

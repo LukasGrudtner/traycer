@@ -46,6 +46,15 @@ export interface ProjectTask {
   readonly taskId: string;
   readonly title: string;
   readonly addedAt: number;
+  readonly startedByMainChat: boolean;
+}
+
+/** The one chat where the person talks about the project. */
+export interface ProjectMainChat {
+  readonly taskId: string;
+  readonly chatId: string;
+  readonly hostId: string;
+  readonly startedAt: number;
 }
 
 /**
@@ -75,6 +84,12 @@ export interface Project {
   readonly tasks: readonly ProjectTask[];
   /** `null` when every choice is the composer's last used one. */
   readonly defaults: ProjectTaskDefaults | null;
+  /** Its task is always one of `tasks`. */
+  readonly mainChat: ProjectMainChat | null;
+  /** Whether the tasks the main chat asks for begin on their own. */
+  readonly startTasksAutomatically: boolean;
+  /** The task label that stands for this project, once one does. */
+  readonly labelId: string | null;
 }
 
 /** Array order is display order. A task is filed in at most one project. */
@@ -152,6 +167,17 @@ export function normalizeProjectDefaults(
   return choosesNothing ? null : defaults;
 }
 
+/** `mainChat` while its task is one of `tasks`, else `null`. */
+export function mainChatAmong(
+  mainChat: ProjectMainChat | null,
+  tasks: readonly ProjectTask[],
+): ProjectMainChat | null {
+  return mainChat !== null &&
+    tasks.some((task) => task.taskId === mainChat.taskId)
+    ? mainChat
+    : null;
+}
+
 /**
  * Stored data read field by field. A field with an empty value falls back to
  * it; anything else malformed or over a limit is dropped with the entry that
@@ -171,7 +197,11 @@ export function parseProjectsState(raw: unknown): ProjectsState {
       for (const task of tasks) filed.add(task.taskId);
       return tasks.length === project.tasks.length
         ? project
-        : { ...project, tasks };
+        : {
+            ...project,
+            tasks,
+            mainChat: mainChatAmong(project.mainChat, tasks),
+          };
     }),
   };
 }
@@ -195,6 +225,10 @@ export function parseProject(raw: unknown): Project | null {
   const folders = distinctBy(parseList(raw.folders, parseFolder), (folder) =>
     projectFolderKey(folder.hostId, folder.workspacePath),
   ).slice(0, PROJECT_FOLDERS_MAX_COUNT);
+  const tasks = distinctBy(
+    parseList(raw.tasks, parseTask),
+    (task) => task.taskId,
+  ).slice(0, PROJECT_TASKS_MAX_COUNT);
   return {
     id,
     name,
@@ -209,11 +243,11 @@ export function parseProject(raw: unknown): Project | null {
       0,
       PROJECT_NOTES_MAX_COUNT,
     ),
-    tasks: distinctBy(
-      parseList(raw.tasks, parseTask),
-      (task) => task.taskId,
-    ).slice(0, PROJECT_TASKS_MAX_COUNT),
+    tasks,
     defaults: normalizeProjectDefaults(raw.defaults, folders),
+    mainChat: mainChatAmong(parseMainChat(raw.mainChat), tasks),
+    startTasksAutomatically: raw.startTasksAutomatically !== false,
+    labelId: isId(raw.labelId) ? raw.labelId : null,
   };
 }
 
@@ -284,7 +318,20 @@ function parseTask(raw: unknown): ProjectTask | null {
   if (!isId(taskId) || typeof title !== "string" || !isTimestamp(addedAt)) {
     return null;
   }
-  return { taskId, title, addedAt };
+  return {
+    taskId,
+    title,
+    addedAt,
+    startedByMainChat: raw.startedByMainChat === true,
+  };
+}
+
+function parseMainChat(raw: unknown): ProjectMainChat | null {
+  if (!isRecord(raw)) return null;
+  const { taskId, chatId, hostId, startedAt } = raw;
+  return isId(taskId) && isId(chatId) && isId(hostId) && isTimestamp(startedAt)
+    ? { taskId, chatId, hostId, startedAt }
+    : null;
 }
 
 function parseList<T>(raw: unknown, parse: (entry: unknown) => T | null): T[] {

@@ -6,6 +6,7 @@ import {
 import { ProjectDraftActions } from "@/components/projects/project-draft-actions";
 import { ProjectExportControl } from "@/components/projects/project-export-control";
 import { ProjectFields } from "@/components/projects/project-fields";
+import { ProjectMainChatSettings } from "@/components/projects/project-main-chat-settings";
 import { ProjectTaskDefaultsGroup } from "@/components/projects/project-task-defaults-group";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,6 +60,7 @@ export function ProjectSettingsTab(props: {
         />
       )}
       <ProjectTaskDefaultsGroup project={project} />
+      <ProjectMainChatSettings project={project} />
       <div className="flex flex-wrap gap-2 border-t border-border/60 pt-4">
         <Button
           type="button"

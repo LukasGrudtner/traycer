@@ -89,6 +89,7 @@ vi.mock("@/hooks/worktree/use-worktree-list-by-workspace-paths-query", () => ({
 }));
 
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -326,5 +327,55 @@ describe("a project's new task defaults", () => {
     expect(selectProject(useProjectsStore.getState(), "project-a")?.name).toBe(
       "Project A",
     );
+  });
+});
+
+describe("a project's main chat settings", () => {
+  function automatic(): HTMLElement {
+    return screen.getByRole("switch", { name: "Start tasks automatically" });
+  }
+
+  it("save the switch as it is made", async () => {
+    const user = renderSettings();
+
+    await user.click(automatic());
+
+    expect(
+      selectProject(useProjectsStore.getState(), "project-a")
+        ?.startTasksAutomatically,
+    ).toBe(false);
+    expect(automatic().getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("cannot be changed on an archived project", () => {
+    useProjectsStore.setState({
+      projects: [projectFixture({ archived: true })],
+    });
+    renderSettings();
+
+    expect(automatic()).toHaveProperty("disabled", true);
+  });
+
+  it("say when and where the main chat was started, only while there is one", () => {
+    renderSettings();
+    expect(screen.queryByText(/^Started /)).toBeNull();
+
+    act(() => {
+      useProjectsStore.getState().setProjectMainChat({
+        projectId: "project-a",
+        mainChat: {
+          taskId: "task-main",
+          chatId: "chat-main",
+          hostId: mockLocalHostEntry.hostId,
+          startedAt: Date.UTC(2020, 2, 5, 12),
+        },
+        title: "Main chat",
+        now: 2,
+      });
+    });
+
+    expect(
+      screen.getByText("Started Mar 5, 2020 on This computer."),
+    ).toBeTruthy();
   });
 });

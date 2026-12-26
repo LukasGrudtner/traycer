@@ -16,6 +16,7 @@ import {
   addProjectFolders,
   deleteProject,
   fileTask,
+  forgetProjectMainChat,
   removeProjectFolder,
   removeProjectNote,
   renameFiledTask,
@@ -23,6 +24,8 @@ import {
   setProjectArchived,
   setProjectDefaults,
   setProjectInstructions,
+  setProjectMainChat,
+  setProjectStartTasksAutomatically,
   unfileTask,
   updateProject,
   upsertProjectNote,
@@ -30,6 +33,7 @@ import {
   type CreateProjectInput,
   type DeleteProjectInput,
   type FileTaskInput,
+  type ForgetProjectMainChatInput,
   type RemoveProjectFolderInput,
   type RemoveProjectNoteInput,
   type RenameFiledTaskInput,
@@ -37,6 +41,8 @@ import {
   type SetProjectArchivedInput,
   type SetProjectDefaultsInput,
   type SetProjectInstructionsInput,
+  type SetProjectMainChatInput,
+  type SetProjectStartTasksAutomaticallyInput,
   type UnfileTaskInput,
   type UpdateProjectInput,
   type UpsertProjectNoteInput,
@@ -50,6 +56,8 @@ import {
  * Each action answers `false` when storage refused the change, which the store
  * then no longer holds. The person is told, except by `renameFiledTask`: it
  * follows a task's title, which is not a change they made.
+ * `setProjectMainChat` also answers `false` when the project did not take the
+ * chat.
  */
 interface ProjectsStoreState extends ProjectsState {
   readonly createProject: (input: CreateProjectInput) => boolean;
@@ -69,6 +77,13 @@ interface ProjectsStoreState extends ProjectsState {
   readonly fileTask: (input: FileTaskInput) => boolean;
   readonly unfileTask: (input: UnfileTaskInput) => boolean;
   readonly renameFiledTask: (input: RenameFiledTaskInput) => boolean;
+  readonly setProjectMainChat: (input: SetProjectMainChatInput) => boolean;
+  readonly forgetProjectMainChat: (
+    input: ForgetProjectMainChatInput,
+  ) => boolean;
+  readonly setProjectStartTasksAutomatically: (
+    input: SetProjectStartTasksAutomaticallyInput,
+  ) => boolean;
 }
 
 const WRITE_REFUSED_TOAST_ID = "projects-write-refused";
@@ -152,6 +167,18 @@ export const useProjectsStore = create<ProjectsStoreState>()(
         fileTask: (input) => apply(fileTask, input),
         unfileTask: (input) => apply(unfileTask, input),
         renameFiledTask: (input) => write(renameFiledTask, input),
+        setProjectMainChat: (input) => {
+          if (!apply(setProjectMainChat, input)) return false;
+          const taken = selectProject(get(), input.projectId)?.mainChat;
+          return (
+            taken?.taskId === input.mainChat.taskId &&
+            taken.chatId === input.mainChat.chatId &&
+            taken.hostId === input.mainChat.hostId
+          );
+        },
+        forgetProjectMainChat: (input) => apply(forgetProjectMainChat, input),
+        setProjectStartTasksAutomatically: (input) =>
+          apply(setProjectStartTasksAutomatically, input),
       };
     },
     {

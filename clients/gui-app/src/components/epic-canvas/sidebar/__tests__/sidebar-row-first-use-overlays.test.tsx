@@ -1411,7 +1411,14 @@ describe("sidebar row first-use overlays", () => {
       useProjectsStore.setState({
         projects: [
           projectFixture({
-            tasks: [{ taskId: EPIC_ID, title: "Task", addedAt: 1 }],
+            tasks: [
+              {
+                taskId: EPIC_ID,
+                title: "Task",
+                addedAt: 1,
+                startedByMainChat: false,
+              },
+            ],
           }),
         ],
       });

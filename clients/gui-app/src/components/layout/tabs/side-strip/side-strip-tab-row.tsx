@@ -1,5 +1,6 @@
 import { use, type ReactNode } from "react";
 import { useTopLevelStripPairPreview } from "@/components/epic-canvas/dnd/dnd-store";
+import { MainChatGlyph } from "@/components/projects/main-chat-label";
 import { LeaderDigitBadge } from "@/components/ui/leader-digit-badge";
 import { leaderDigitFor } from "@/components/ui/leader-digit-shortcuts";
 import { useEpicActivityStatus } from "@/hooks/epic/use-epic-activity-status";
@@ -40,6 +41,7 @@ import {
 } from "./side-tab-row";
 import { SplitPairPreview } from "../split-pair-preview";
 import { SideTabHoverCardBody } from "./side-tab-hover-card";
+import { StripMainChatContext } from "./strip-main-chat-context";
 import { joinedAttribute, type SheetJoin } from "./side-tab-join";
 import { sideTabTileOf, sideTabTitleIconOf } from "../tab-identity";
 
@@ -71,6 +73,7 @@ export function SideStripTabRow(props: {
   const { item, input, rootRef } = props;
   const { tab, isActive } = input;
   const epicId = tab.kind === "epic" ? tab.epicId : null;
+  const isMainChat = useIsMainChatTask(epicId);
   const activityStatus = useEpicActivityStatus(epicId);
   const titleGenerating = useRegisteredEpicTitleGenerating(epicId);
   const pairPreview = useTopLevelStripPairPreview(tab.kind, tab.id);
@@ -138,9 +141,10 @@ export function SideStripTabRow(props: {
           session={sessionOf(tab, isActive)}
           tint={item.appearance?.color ?? null}
           inBlock={props.inBlock}
-          titleIcon={sideTabTitleIconOf({
+          titleIcon={rowTitleIconOf({
             appearance: item.appearance,
             icon: tab.icon,
+            isMainChat,
           })}
           tile={
             // The session tab is a mode with its own icon, never a monogram.
@@ -271,6 +275,26 @@ function withKeptOutcome(
   return row.outcome === "failed"
     ? { ...indicator, unreadFailure: true }
     : { ...indicator, unreadDone: true };
+}
+
+/** Whether the row's task is the main chat of the project it is under. */
+function useIsMainChatTask(epicId: string | null): boolean {
+  const mainChatTaskId = use(StripMainChatContext);
+  return epicId !== null && epicId === mainChatTaskId;
+}
+
+/** A chosen icon stays; the main chat's glyph fills an empty slot. */
+function rowTitleIconOf(input: {
+  readonly appearance: StripTabItem["appearance"];
+  readonly icon: HeaderTab["icon"];
+  readonly isMainChat: boolean;
+}): ReactNode {
+  const chosen = sideTabTitleIconOf({
+    appearance: input.appearance,
+    icon: input.icon,
+  });
+  if (chosen !== null || !input.isMainChat) return chosen;
+  return <MainChatGlyph />;
 }
 
 /**

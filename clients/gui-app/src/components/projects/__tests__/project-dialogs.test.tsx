@@ -235,7 +235,14 @@ describe("project dialogs", () => {
     const user = userEvent.setup();
     openPage(
       projectFixture({
-        tasks: [{ taskId: "task-1", title: "Fix login", addedAt: 1 }],
+        tasks: [
+          {
+            taskId: "task-1",
+            title: "Fix login",
+            addedAt: 1,
+            startedByMainChat: false,
+          },
+        ],
       }),
       "tasks",
     );
@@ -254,7 +261,14 @@ describe("project dialogs", () => {
       host.tasksById.set("task-1", answeredTask("task-1", answered));
       openPage(
         projectFixture({
-          tasks: [{ taskId: "task-1", title: "Fix login", addedAt: 1 }],
+          tasks: [
+            {
+              taskId: "task-1",
+              title: "Fix login",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
         }),
         "tasks",
       );
@@ -276,7 +290,14 @@ describe("project dialogs", () => {
       }
       openPage(
         projectFixture({
-          tasks: [{ taskId: "task-1", title: "Fix login", addedAt: 1 }],
+          tasks: [
+            {
+              taskId: "task-1",
+              title: "Fix login",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
         }),
         "tasks",
       );
@@ -299,8 +320,18 @@ describe("project dialogs", () => {
     openPage(
       projectFixture({
         tasks: [
-          { taskId: "task-gone", title: "Gone task", addedAt: 2 },
-          { taskId: "task-unknown", title: "Unknown task", addedAt: 1 },
+          {
+            taskId: "task-gone",
+            title: "Gone task",
+            addedAt: 2,
+            startedByMainChat: false,
+          },
+          {
+            taskId: "task-unknown",
+            title: "Unknown task",
+            addedAt: 1,
+            startedByMainChat: false,
+          },
         ],
       }),
       "tasks",
@@ -381,7 +412,14 @@ describe("project dialogs", () => {
       {
         ...NOTE_PROJECT,
         archived: true,
-        tasks: [{ taskId: "task-1", title: "Fix login", addedAt: 1 }],
+        tasks: [
+          {
+            taskId: "task-1",
+            title: "Fix login",
+            addedAt: 1,
+            startedByMainChat: false,
+          },
+        ],
       },
       "tasks",
     );

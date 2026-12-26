@@ -1,5 +1,5 @@
 import type { StripItemTabs } from "./strip-item-tabs";
-import type { StripProjectGroup } from "./strip-project-groups";
+import { holdsMainChat, type StripProjectGroup } from "./strip-project-groups";
 import {
   sectionRank,
   type StripSection,
@@ -29,10 +29,21 @@ function sectionOf(
   return entries.get(item.itemId)?.section ?? "idle";
 }
 
+/** An item's place in its group, the main chat's ahead of every state. */
+function rankIn(
+  group: StripProjectGroup,
+  item: StripItemTabs,
+  entries: StripEntriesByItem,
+): number {
+  if (group.kind === "project" && holdsMainChat(item, group.project)) return -1;
+  return sectionRank(sectionOf(item, entries));
+}
+
 /**
  * The groups with each one's tasks in the order they need the person: waiting,
- * then finished, then working, then idle, each in the strip's order. The tabs
- * that are not tasks keep theirs.
+ * then finished, then working, then idle, each in the strip's order. A
+ * project's main chat stays ahead of them, whatever it is doing. The tabs that
+ * are not tasks keep theirs.
  */
 export function byUrgency(
   groups: ReadonlyArray<StripProjectGroup>,
@@ -44,9 +55,7 @@ export function byUrgency(
       : {
           ...group,
           items: group.items.toSorted(
-            (a, b) =>
-              sectionRank(sectionOf(a, entries)) -
-              sectionRank(sectionOf(b, entries)),
+            (a, b) => rankIn(group, a, entries) - rankIn(group, b, entries),
           ),
         },
   );

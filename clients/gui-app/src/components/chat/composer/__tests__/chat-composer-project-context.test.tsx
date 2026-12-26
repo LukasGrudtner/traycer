@@ -296,7 +296,9 @@ const CHAT_ID = "chat-project-context";
 const ADD = "Add project context";
 const LEAVE_OUT = "Leave out project context";
 const CHIP = "project-context-chip";
-const FILED = [{ taskId: EPIC_ID, title: "Task", addedAt: 1 }];
+const FILED = [
+  { taskId: EPIC_ID, title: "Task", addedAt: 1, startedByMainChat: false },
+];
 
 function filedProject(): Project {
   return projectFixture({ description: "Background", tasks: FILED });

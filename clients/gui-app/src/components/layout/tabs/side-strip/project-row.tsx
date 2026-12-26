@@ -13,8 +13,9 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
+import { useOpenProjectMainChat } from "@/hooks/projects/use-open-project-main-chat";
 import { useUnfiledDraftOnScreen } from "@/hooks/projects/use-unfiled-draft-on-screen";
-import type { Project } from "@/lib/projects/project-model";
+import type { Project, ProjectMainChat } from "@/lib/projects/project-model";
 import { cn } from "@/lib/utils";
 import { putLandingDraftInProject } from "@/stores/projects/landing-project-store";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
@@ -188,6 +189,12 @@ export function ProjectRowControls(props: {
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={open}>Open</ContextMenuItem>
+        {project.mainChat === null ? null : (
+          <OpenMainChatMenuItem
+            mainChat={project.mainChat}
+            onPicked={onPicked}
+          />
+        )}
         <ContextMenuItem onSelect={newTask}>New task</ContextMenuItem>
         <ContextMenuItem onSelect={edit}>Edit</ContextMenuItem>
         <ContextMenuSeparator />
@@ -197,5 +204,23 @@ export function ProjectRowControls(props: {
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  );
+}
+
+/** Mounted with the open menu only, so a row reads nothing for it at rest. */
+function OpenMainChatMenuItem(props: {
+  readonly mainChat: ProjectMainChat;
+  readonly onPicked: () => void;
+}): ReactNode {
+  const openMainChat = useOpenProjectMainChat();
+  return (
+    <ContextMenuItem
+      onSelect={() => {
+        openMainChat(props.mainChat);
+        props.onPicked();
+      }}
+    >
+      Open main chat
+    </ContextMenuItem>
   );
 }
