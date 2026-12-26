@@ -1,19 +1,27 @@
 ---
 title: "Session summary"
-description: "See your last request in a Task and what the Task is doing now."
+description: "See what a Task is for, your last request in it, and what it is doing now."
 ---
 
 The **Session summary** panel helps you pick up a Task where you left it. It sits at the top of the sidebar, above **Agents** and **Artifacts**.
 
 | Line | What it shows |
 |---|---|
-| **Your last request** | The newest message you wrote in the Task, and when. Click it to open the conversation at that message. |
-| **Started with** | The message the Task was created with. It is left out when it is also your last request. |
+| **Task's goal** | One sentence on what the Task is meant to achieve. |
+| **Your last request** | One sentence on the newest message you wrote in the Task, and when you wrote it. Click it to open the conversation at that message. |
 | The Task's state | The most urgent state among the Task's agents. |
 
-Long messages are shortened. A message with no text reads "Image or file, no text".
-
 Only messages you wrote count. Messages from agents and from other people don't.
+
+## How Summaries Are Written
+
+Claude writes both sentences when you send a message, and again when the agent finishes. Each time, part of the conversation is sent to Claude, whichever agent you are using, and it counts toward your Claude usage.
+
+The computer the conversation runs on needs Claude Code installed and signed in. A Windows computer also needs Git Bash.
+
+Without a summary, you see your own messages instead: your last request, and **Started with**, the message the Task was created with. Long messages are shortened.
+
+To stop writing summaries, turn off **Write session summaries** in [General](/settings/general#session-summaries).
 
 ## Task State
 
@@ -27,7 +35,7 @@ Only messages you wrote count. Messages from agents and from other people don't.
 
 ## On The Task's Tab
 
-Hover a Task's tab to see your last request and what the Task started with, without opening it.
+Hover a Task's tab to see its goal and your last request without opening it.
 
 ## Requests From Other Devices
 

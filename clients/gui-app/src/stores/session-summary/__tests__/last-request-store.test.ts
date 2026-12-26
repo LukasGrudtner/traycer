@@ -36,7 +36,12 @@ function entry(
   recordedAt: number,
   startedWith: string | null,
 ): TaskRequests {
-  return { request: request(text, recordedAt), startedWith, recordedAt };
+  return {
+    request: request(text, recordedAt),
+    startedWith,
+    summary: null,
+    recordedAt,
+  };
 }
 
 function textOf(taskId: string): string | null {
@@ -104,6 +109,17 @@ describe("the entries of one account", () => {
     expect(useLastRequestStore.getState().byTaskId.task).toEqual(
       entry("Fix it", 5, "Add export"),
     );
+  });
+
+  it("keeps an entry stored before summaries existed", async () => {
+    const { summary: _none, ...older } = entry("Fix it", 5, "Add export");
+    otherWindowWrites({ task: older });
+
+    await waitFor(() => {
+      expect(useLastRequestStore.getState().byTaskId.task).toEqual(
+        entry("Fix it", 5, "Add export"),
+      );
+    });
   });
 
   it("does not write when nothing changed", () => {
@@ -190,9 +206,16 @@ describe("deletion", () => {
     ]);
   });
 
-  it("withdraws a deleted chat's request and keeps what the task started with", () => {
+  it("withdraws a deleted chat's request and summary and keeps what the task started with", () => {
     useLastRequestStore.getState().setRequest("task", request("Fix it", 5), 5);
     useLastRequestStore.getState().setStartedWith("task", "Add export", 6);
+    useLastRequestStore
+      .getState()
+      .setSummary(
+        "task",
+        { goal: "Export data.", request: "Fix it.", messageId: "m-5" },
+        6,
+      );
 
     useLastRequestStore.getState().forgetChat("task", "another-chat", 7);
     expect(textOf("task")).toBe("Fix it");
@@ -201,6 +224,7 @@ describe("deletion", () => {
     expect(useLastRequestStore.getState().byTaskId.task).toEqual({
       request: null,
       startedWith: "Add export",
+      summary: null,
       recordedAt: 8,
     });
   });
@@ -233,6 +257,7 @@ describe("two windows", () => {
       task: {
         request: request("Before", 3),
         startedWith: null,
+        summary: null,
         recordedAt: 12,
       },
     });

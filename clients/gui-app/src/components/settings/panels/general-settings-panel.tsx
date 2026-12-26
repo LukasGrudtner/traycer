@@ -41,6 +41,12 @@ function trackGeneralSetting(setting: AnalyticsSetting): void {
 export function GeneralSettingsPanel() {
   const quoteReplyEnabled = useSettingsStore((s) => s.quoteReplyEnabled);
   const setQuoteReplyEnabled = useSettingsStore((s) => s.setQuoteReplyEnabled);
+  const sessionSummariesEnabled = useSettingsStore(
+    (s) => s.sessionSummariesEnabled,
+  );
+  const setSessionSummariesEnabled = useSettingsStore(
+    (s) => s.setSessionSummariesEnabled,
+  );
   const steerOnModEnterEnabled = useSettingsStore(
     (s) => s.steerOnModEnterEnabled,
   );
@@ -141,6 +147,19 @@ export function GeneralSettingsPanel() {
               }
             />
           ) : null}
+          <SettingsRow
+            row={GENERAL.definitions.sessionSummaries}
+            control={
+              <Switch
+                checked={sessionSummariesEnabled}
+                onCheckedChange={(value) => {
+                  trackGeneralSetting("sessionSummariesEnabled");
+                  setSessionSummariesEnabled(value);
+                }}
+                aria-label="Write session summaries"
+              />
+            }
+          />
           <ChatAutoArchiveSettingsRow />
         </SettingsGroup>
 
