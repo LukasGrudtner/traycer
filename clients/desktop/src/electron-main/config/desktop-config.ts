@@ -38,9 +38,9 @@ export function resolveDesktopConfig(): DesktopConfig {
 
 function resolveAppIconPath(): string {
   // Shipped: bundled under `<resources>/app`. Dev slot: the bundle runs from
-  // `dist/main`, so the workspace icon sits at `../../resources/app`
-  // relative to it.
+  // `dist/main`, so the workspace icon sits at `../../resources/dev` relative
+  // to it. That one is green, to tell a dev build from the installed app.
   return isDevBuild
-    ? join(__dirname, "..", "..", "resources", "app", "traycer-icon.png")
+    ? join(__dirname, "..", "..", "resources", "dev", "traycer-icon.png")
     : join(process.resourcesPath, "app", "traycer-icon.png");
 }
