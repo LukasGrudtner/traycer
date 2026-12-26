@@ -50,6 +50,7 @@ import {
   moveRailPanelBeside,
   stackRailPanels,
   unstackRail,
+  unstackRailPanel,
 } from "@/lib/layout/layout-arrangement";
 import { effectiveLayoutValues } from "@/lib/layout/layout-presets";
 import {
@@ -197,6 +198,16 @@ vi.mock("@/components/epic-canvas/sidebar/epic-sidebar-artifact-tree", () => ({
   ArtifactTreePanelBody: () => null,
   EmptyArtifacts: () => null,
 }));
+
+vi.mock(
+  "@/components/task-bots/task-panel/task-rail-bodies",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/components/task-bots/task-panel/task-rail-bodies")
+    >()),
+    SummaryRailBody: () => <div data-testid="epic-test-summary-body" />,
+  }),
+);
 
 vi.mock("@/lib/epic-selectors", () => ({
   useEpicArtifact: () => testState.activeArtifact,
@@ -415,7 +426,7 @@ describe("<EpicLeftPanelRail />", () => {
         stackRailPanels(
           unstackRail(
             currentLayoutArrangement(),
-            railStackId(["railBots", "railArtifacts"]),
+            railStackId(["railSummary", "railBots", "railArtifacts"]),
           ),
           "bots",
           "artifacts",
@@ -425,12 +436,12 @@ describe("<EpicLeftPanelRail />", () => {
     });
   }
 
-  function unstackBotsAndArtifacts(): void {
+  function unstackBots(): void {
     act(() => {
       applyRail(
         unstackRail(
           currentLayoutArrangement(),
-          railStackId(["railBots", "railArtifacts"]),
+          railStackId(["railSummary", "railBots", "railArtifacts"]),
         ).rail,
       );
     });
@@ -490,7 +501,7 @@ describe("<EpicLeftPanelRail />", () => {
   });
 
   it("lights Bots alone when Bots and Artifacts are not stacked", () => {
-    unstackBotsAndArtifacts();
+    unstackBots();
     renderRailWithAttention([
       { id: "chat-needs-you", kind: "chat", tone: "needs-you", updatedAt: 1 },
     ]);
@@ -526,9 +537,10 @@ describe("<EpicLeftPanelRail />", () => {
       />,
     );
 
-    // Bots and Artifacts, and Browsers and Simulators, draw as group icons.
+    // Session summary with Bots and Artifacts, and Browsers with Simulators,
+    // draw as group icons.
     // Terminals has its own button.
-    expect(screen.getByTestId("epic-rail-bots")).not.toBeNull();
+    expect(screen.getByTestId("epic-rail-summary")).not.toBeNull();
     expect(screen.queryByTestId("epic-rail-artifacts")).toBeNull();
     expect(screen.getByTestId("epic-rail-terminals")).not.toBeNull();
     expect(screen.getByTestId("epic-rail-browsers")).not.toBeNull();
@@ -547,7 +559,7 @@ describe("<EpicLeftPanelRail />", () => {
     ).not.toBeUndefined();
     expect(
       testState.droppableInputs.find(
-        (input) => input.id === `left-panel-rail-target:bots:pane:${TAB_ID}`,
+        (input) => input.id === `left-panel-rail-target:summary:pane:${TAB_ID}`,
       ),
     ).not.toBeUndefined();
   });
@@ -570,7 +582,7 @@ describe("<EpicLeftPanelRail />", () => {
 
     const rail = screen.getByTestId("epic-sidebar-rail");
     // Simulators is unavailable here, so Browsers stands alone. Terminals
-    // has its own icon, and Bots and Git Diff each draw as a stack.
+    // has its own icon, and Session summary and Git Diff each draw as a stack.
     expect(
       Array.from(rail.children).map((child) =>
         child.getAttribute("data-testid"),
@@ -591,13 +603,13 @@ describe("<EpicLeftPanelRail />", () => {
     for (const child of Array.from(rail.children)) {
       expect(child.className).not.toMatch(/\bm[xytrbl]?-\d/);
     }
-    // The first capsule holds Bots and Artifacts and draws one button.
+    // The first capsule holds Session summary, Bots and Artifacts and draws one button.
     expect(
       screen
         .getAllByTestId("epic-rail-stack")
         .map((capsule) => capsule.getAttribute("data-rail-stack")),
     ).toEqual([
-      "stack:railBots+railArtifacts",
+      "stack:railSummary+railBots+railArtifacts",
       "stack:railGitDiff+railPullRequests",
     ]);
     const stack = screen.getAllByTestId("epic-rail-stack")[0];
@@ -605,13 +617,13 @@ describe("<EpicLeftPanelRail />", () => {
       Array.from(stack.querySelectorAll("button")).map((button) =>
         button.getAttribute("data-testid"),
       ),
-    ).toEqual(["epic-rail-bots"]);
+    ).toEqual(["epic-rail-summary"]);
     expect(screen.queryByTestId("epic-rail-artifacts")).toBeNull();
     // The group's button carries every member's name (G3), not just the top
     // panel's own title.
     expect(
-      screen.getByTestId("epic-rail-bots").getAttribute("aria-label"),
-    ).toBe("Bots · Artifacts");
+      screen.getByTestId("epic-rail-summary").getAttribute("aria-label"),
+    ).toBe("Session summary · Bots · Artifacts");
   });
 
   it("labels and lights the visible members of the Browsers stack (L-181)", () => {
@@ -680,9 +692,11 @@ describe("<EpicLeftPanelRail />", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("epic-rail-bots"));
+    fireEvent.click(screen.getByTestId("epic-rail-summary"));
 
-    expect(useLeftPanelStore.getState().getActivePanelId(TAB_ID)).toBe("bots");
+    expect(useLeftPanelStore.getState().getActivePanelId(TAB_ID)).toBe(
+      "summary",
+    );
   });
 
   it("collapses the column when only a member that is NOT displayed is collapsed", () => {
@@ -699,7 +713,7 @@ describe("<EpicLeftPanelRail />", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("epic-rail-bots"));
+    fireEvent.click(screen.getByTestId("epic-rail-summary"));
 
     expect(useLeftPanelStore.getState().isMainCollapsed(TAB_ID)).toBe(true);
     expect(useLeftPanelStore.getState().getActivePanelId(TAB_ID)).toBe("bots");
@@ -772,13 +786,13 @@ describe("<EpicLeftPanelRail />", () => {
       />,
     );
 
-    // Sharing is hidden, so the body and rail fall back to the Bots stack.
+    // Sharing is hidden, so the body and rail fall back to the stack that holds Bots.
     expect(screen.queryByTestId("epic-rail-sharing")).toBeNull();
     expect(
-      screen.getByTestId("epic-rail-bots").getAttribute("aria-current"),
+      screen.getByTestId("epic-rail-summary").getAttribute("aria-current"),
     ).toBe("true");
 
-    fireEvent.click(screen.getByTestId("epic-rail-bots"));
+    fireEvent.click(screen.getByTestId("epic-rail-summary"));
 
     expect(useLeftPanelStore.getState().isMainCollapsed(TAB_ID)).toBe(true);
   });
@@ -792,7 +806,7 @@ describe("<EpicLeftPanelRail />", () => {
       />,
     );
 
-    const activeRailButton = screen.getByTestId("epic-rail-bots");
+    const activeRailButton = screen.getByTestId("epic-rail-summary");
 
     expect(activeRailButton.className).toContain("hover:bg-transparent");
     expect(activeRailButton.className).not.toContain("bg-accent");
@@ -1042,14 +1056,14 @@ describe("<EpicLeftPanelRail />", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("epic-rail-bots"));
+    fireEvent.click(screen.getByTestId("epic-rail-summary"));
 
     expect(useLeftPanelStore.getState().isMainCollapsed(TAB_ID)).toBe(true);
     expect(
       useLeftPanelStore.getState().panelSectionCollapsedByPanelId.bots,
     ).toBe(true);
 
-    fireEvent.click(screen.getByTestId("epic-rail-bots"));
+    fireEvent.click(screen.getByTestId("epic-rail-summary"));
 
     expect(useLeftPanelStore.getState().isMainCollapsed(TAB_ID)).toBe(false);
     expect(
@@ -1068,7 +1082,7 @@ describe("<EpicLeftPanelRail />", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("epic-rail-bots"));
+    fireEvent.click(screen.getByTestId("epic-rail-summary"));
 
     expect(useLeftPanelStore.getState().getActivePanelId(TAB_ID)).toBe(
       "artifacts",
@@ -1474,6 +1488,7 @@ describe("<EpicLeftPanelRail />", () => {
       // Every panel is offered, not just the gated ones - the menu is the only
       // place a hidden panel can be found again - in the rail's own order.
       expect(menuPanelNames()).toEqual([
+        "Session summary",
         "Bots",
         "Artifacts",
         "Terminals",
@@ -1505,6 +1520,7 @@ describe("<EpicLeftPanelRail />", () => {
       openRailMenu();
 
       expect(menuPanelNames()).toEqual([
+        "Session summary",
         "Bots",
         "Artifacts",
         "Terminals",
@@ -1527,8 +1543,8 @@ describe("<EpicLeftPanelRail />", () => {
 
       expect(menuPanelNames().slice(0, 3)).toEqual([
         "Terminals",
+        "Session summary",
         "Bots",
-        "Artifacts",
       ]);
     });
 
@@ -1623,7 +1639,7 @@ describe("<EpicLeftPanelRail />", () => {
     it("offers one Unstack per member for a stack's icon, dissolving one member on click (L-181)", () => {
       renderRail();
 
-      fireEvent.contextMenu(screen.getByTestId("epic-rail-bots"));
+      fireEvent.contextMenu(screen.getByTestId("epic-rail-summary"));
       expect(screen.getByTestId("epic-rail-unstack-bots").textContent).toBe(
         "Unstack 'Bots'",
       );
@@ -1633,8 +1649,9 @@ describe("<EpicLeftPanelRail />", () => {
 
       fireEvent.click(screen.getByTestId("epic-rail-unstack-artifacts"));
 
-      expect(screen.queryByTestId("epic-rail-stack")).toBeNull();
-      expect(screen.getByTestId("epic-rail-bots")).not.toBeNull();
+      expect(
+        screen.getByTestId("epic-rail-stack").getAttribute("data-rail-stack"),
+      ).toBe("stack:railSummary+railBots");
       expect(screen.getByTestId("epic-rail-artifacts")).not.toBeNull();
     });
 
@@ -1713,6 +1730,7 @@ describe("<EpicLeftPanelRail />", () => {
     });
 
     it("offers no direct hide for the Bots icon, and says why on its menu item", () => {
+      unstackBots();
       renderRail();
 
       fireEvent.contextMenu(screen.getByTestId("epic-rail-bots"));
@@ -1759,10 +1777,10 @@ describe("<EpicLeftPanelRail />", () => {
       setRailVisibilityOverride("sharing", false);
       renderRail();
 
-      // The body falls back to Bots, so the rail must mark Bots - not sit
-      // with no icon current at all.
+      // The body falls back to Bots, so the rail must mark the stack that holds
+      // it - not sit with no icon current at all.
       expect(
-        screen.getByTestId("epic-rail-bots").getAttribute("aria-current"),
+        screen.getByTestId("epic-rail-summary").getAttribute("aria-current"),
       ).toBe("true");
     });
   });
@@ -2001,6 +2019,49 @@ describe("a stacked pair vs a lone panel in the body", () => {
     expect(
       screen.getByRole("button", { name: "Expand Browsers" }),
     ).not.toBeNull();
+  });
+
+  describe("Session summary over Terminals", () => {
+    beforeEach(() => {
+      useLeftPanelStore.getState().setActivePanelId(TAB_ID, "terminals");
+      act(() => {
+        applyRail(
+          stackRailPanels(
+            unstackRailPanel(currentLayoutArrangement(), "railSummary"),
+            "terminals",
+            "summary",
+            "stack",
+          ).rail,
+        );
+      });
+    });
+
+    it("stands outside the split, so its height is its own and Terminals fills the column", () => {
+      renderHost();
+
+      expect(sectionIds()).toEqual(["summary", "terminals"]);
+      expect(screen.queryByTestId("split-resize-handle")).toBeNull();
+      expect(
+        screen
+          .getByTestId("epic-left-panel-section-summary")
+          .closest("[data-split-child]"),
+      ).toBeNull();
+    });
+
+    it("folds and opens again", () => {
+      renderHost();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Collapse Session summary" }),
+      );
+      expect(screen.queryByTestId("epic-test-summary-body")).toBeNull();
+      expect(screen.getByTestId("epic-test-terminals-body")).not.toBeNull();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Expand Session summary" }),
+      );
+      expect(screen.getByTestId("epic-test-summary-body")).not.toBeNull();
+    });
   });
 
   describe("a stack of three", () => {

@@ -189,6 +189,9 @@ function mountColumn(
       shown: "hidden",
     });
   }
+  useLayoutStore.getState().setRegionValues("railSummary", {
+    shown: "hidden",
+  });
   useLeftPanelStore.setState({
     activePanelIdByTabId: { [tabId]: panelId },
     mainCollapsedByTabId: { [tabId]: false },

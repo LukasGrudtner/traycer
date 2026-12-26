@@ -106,6 +106,7 @@ import {
   BROWSER_STREAM_FLUSH_TIMERS,
   createStreamFlushCoordinator,
 } from "@/stores/chats/stream-flush-coordinator";
+import { recordLastRequests } from "@/stores/task-bots/last-request-recorder";
 import { createRendererRuntimeEnvironment } from "@/stores/epics/open-epic/runtime/runtime-environment";
 import { setEpicChatWorkProbe } from "@/stores/epics/open-epic/session-registry";
 import { subscribeAgentActivity } from "@/stores/agent-activity-store";
@@ -1999,8 +2000,8 @@ function useChatSessionBinding(
           scopeKey,
           ...(tileInstanceId === undefined ? {} : { tileInstanceId }),
         },
-        (factoryEpicId, factoryChatId) =>
-          createChatSessionStore({
+        (factoryEpicId, factoryChatId) => {
+          const created = createChatSessionStore({
             hostId,
             epicId: factoryEpicId,
             chatId: factoryChatId,
@@ -2071,7 +2072,10 @@ function useChatSessionBinding(
                   },
                 }
               : {}),
-          }),
+          });
+          recordLastRequests(created, hostId);
+          return created;
+        },
       );
       activeHandle = next;
       if (readsComputerExpectation) {

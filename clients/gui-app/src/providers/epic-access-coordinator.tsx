@@ -36,6 +36,7 @@ import {
 } from "@/lib/epics/deleted-epic-events";
 import {
   clearDeletedEpicRunSettings,
+  forgetDeletedEpicRequests,
   epicIdsLostInWindow,
 } from "@/lib/epics/deleted-epic-scope";
 import { resolveNamedHostClient } from "@/lib/host/binding-host-client";
@@ -65,6 +66,7 @@ import {
   useAuthStore,
 } from "@/stores/auth/auth-store";
 import { useComposerRunSettingsStore } from "@/stores/composer/composer-run-settings-store";
+import { useLastRequestStore } from "@/stores/task-bots/last-request-store";
 import { tabCommandCoordinator } from "@/stores/tabs/tab-command-coordinator";
 import { liveHandleHasUnsyncedEdits } from "@/stores/epics/open-epic/session-registry";
 import type {
@@ -640,6 +642,7 @@ export function EpicAccessCoordinator() {
       }
       if (deleted) {
         useComposerRunSettingsStore.getState().clearEpicRunSettings([epicId]);
+        useLastRequestStore.getState().forgetTasks([epicId]);
         // Another computer can hold a task of its own with the same id.
         const { cloudHome, hostId } = deletedSessionHome(lost.handle);
         notifyDraftTargetsGone({
@@ -726,6 +729,7 @@ export function EpicAccessCoordinator() {
       // epic's settings must not silently survive it, and a same-id Task on
       // another host keeps its own - matching `useEpicBatchDelete`.
       clearDeletedEpicRunSettings(scopes);
+      forgetDeletedEpicRequests(scopes);
       // Only what this window lost: a same-id Task it holds on a host that
       // did not delete it stays open (`epicIdsLostInWindow`).
       const lostIds = epicIdsLostInWindow(scopes, activeHostIdOrNull());

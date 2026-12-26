@@ -63,6 +63,7 @@
             "group": "Panels",
             "pages": [
               "panels/index",
+              "panels/session-summary",
               {
                 "group": "Agents",
                 "pages": [

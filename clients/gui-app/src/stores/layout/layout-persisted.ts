@@ -244,6 +244,27 @@ const VERSION_11_RAIL: ReadonlyArray<StoredRailEntry> = [
 ];
 
 /**
+ * The rail a new install got at `railDefaultRevision` 1, frozen: Bots with
+ * Artifacts, Terminals alone, Browsers with Simulators, and Git Diff with Pull
+ * Requests.
+ */
+const REVISION_1_RAIL: ReadonlyArray<StoredRailEntry> = [
+  { kind: "panel", id: "railBots" },
+  { kind: "stack", id: "stack:railBots+railArtifacts" },
+  { kind: "panel", id: "railArtifacts" },
+  { kind: "panel", id: "railTerminals" },
+  { kind: "panel", id: "railBrowsers" },
+  { kind: "stack", id: "stack:railBrowsers+railSimulators" },
+  { kind: "panel", id: "railSimulators" },
+  { kind: "panel", id: "railGitDiff" },
+  { kind: "stack", id: "stack:railGitDiff+railPullRequests" },
+  { kind: "panel", id: "railPullRequests" },
+  { kind: "panel", id: "railFileTree" },
+  { kind: "panel", id: "railSharing" },
+  { kind: "panel", id: "railComments" },
+];
+
+/**
  * A version-11 rail read as this build reads it. Unlike
  * {@link comparableStoredRail}, Workers does not stand in as Bots: a
  * version-11 record can name both, and Workers is simply dropped.
@@ -254,7 +275,18 @@ function readVersion11Rail(
   return normalizeRail(readRailEntries(rail));
 }
 
-const VERSION_11_COMPARABLE_RAIL = readVersion11Rail(VERSION_11_RAIL);
+/**
+ * The rails shipped before each revision, newest first: a record is compared
+ * with those of its own revision and later, so a person who rebuilds an older
+ * one on purpose keeps it.
+ */
+const EARLIER_REVISION_RAILS: ReadonlyArray<{
+  readonly revision: number;
+  readonly rail: ReadonlyArray<RailEntry>;
+}> = [
+  { revision: 1, rail: readVersion11Rail(REVISION_1_RAIL) },
+  { revision: 0, rail: readVersion11Rail(VERSION_11_RAIL) },
+];
 
 /**
  * The shipped rail's revision a record has been read against, stored beside
@@ -262,7 +294,8 @@ const VERSION_11_COMPARABLE_RAIL = readVersion11Rail(VERSION_11_RAIL);
  *
  * - absent: the record was written before the shipped rail stacked Browsers
  *   with Simulators (or by such a build since);
- * - 1: Terminals alone, Browsers stacked on Simulators.
+ * - 1: Terminals alone, Browsers stacked on Simulators;
+ * - 2: Session summary on top of Bots and Artifacts.
  *
  * Why a field and not version 12: a build that writes version 11 treats any
  * higher version as unknown and resets the whole layout to its defaults, and on
@@ -270,7 +303,7 @@ const VERSION_11_COMPARABLE_RAIL = readVersion11Rail(VERSION_11_RAIL);
  * build does not know is ignored by its reader and dropped by its next write,
  * which leaves the record one that build reads as it is.
  */
-export const RAIL_DEFAULT_REVISION = 1;
+export const RAIL_DEFAULT_REVISION = 2;
 
 /** A record's own `railDefaultRevision`, or 0 for one that has none. */
 export function storedRailDefaultRevision(
@@ -285,17 +318,20 @@ export function storedRailDefaultRevision(
 /**
  * Whether a record's rail is drawn as today's shipped rail instead of as it
  * is stored: a record not yet read against {@link RAIL_DEFAULT_REVISION}
- * whose rail is still the earlier shipped one ({@link VERSION_11_RAIL}).
- * Nobody chose that one. Any other rail is the person's and is kept. A record
- * that already carries the revision is never moved again, so a person who
- * rebuilds the old stack on purpose keeps it.
+ * whose rail is still one shipped at its revision or since
+ * ({@link EARLIER_REVISION_RAILS}). Nobody chose that one. Any other rail is
+ * the person's and is kept. A record that already carries the revision is
+ * never moved again.
  */
 export function railDefaultDue(stored: Record<string, unknown>): boolean {
-  if (storedRailDefaultRevision(stored) >= RAIL_DEFAULT_REVISION) return false;
+  const storedRevision = storedRailDefaultRevision(stored);
+  if (storedRevision >= RAIL_DEFAULT_REVISION) return false;
   const rail = recordOrEmpty(stored.arrangement).rail;
-  return (
-    Array.isArray(rail) &&
-    areRailsEqual(readVersion11Rail(rail), VERSION_11_COMPARABLE_RAIL)
+  if (!Array.isArray(rail)) return false;
+  const read = readVersion11Rail(rail);
+  return EARLIER_REVISION_RAILS.some(
+    (shipped) =>
+      shipped.revision >= storedRevision && areRailsEqual(read, shipped.rail),
   );
 }
 

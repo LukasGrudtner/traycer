@@ -88,6 +88,7 @@ export const SHIPPED_DEFAULT_VALUES: LayoutValues = {
     toolbarStyle: "flat",
   },
   mic: { shown: "shown" },
+  railSummary: { shown: "shown" },
   railBots: { shown: "shown" },
   railTerminals: { shown: "shown" },
   railBrowsers: { shown: "shown" },
@@ -240,6 +241,7 @@ export function effectiveLayoutValues(
     // Bots always stays shown: a layout saved with it hidden reads it as
     // shown, for every reader of the values (the rail, the editor's counts,
     // state words, order rows and frame preview).
+    railSummary: { ...base.railSummary, ...overrides.railSummary },
     railBots: { ...base.railBots, ...overrides.railBots, shown: "shown" },
     railTerminals: { ...base.railTerminals, ...overrides.railTerminals },
     railBrowsers: { ...base.railBrowsers, ...overrides.railBrowsers },

@@ -11,7 +11,7 @@ import {
   insertRailDivider,
 } from "@/lib/layout/layout-arrangement";
 import type { LayoutArrangement } from "@/lib/layout/layout-arrangement";
-import { DEFAULT_RAIL, type RailEntry } from "@/lib/layout/rail";
+import { DEFAULT_RAIL, normalizeRail, type RailEntry } from "@/lib/layout/rail";
 
 const layoutKey = persistKey(STORE_KEYS.layout);
 const OLD_VERSION_11_RAIL: ReadonlyArray<RailEntry> = [
@@ -344,7 +344,8 @@ it.each(["unstack Artifacts", "add a divider"])(
           ? {
               ...before,
               rail: before.rail.filter(
-                (entry) => entry.id !== "stack:railBots+railArtifacts",
+                (entry) =>
+                  entry.id !== "stack:railSummary+railBots+railArtifacts",
               ),
             }
           : insertRailDivider(before, before.rail.length);
@@ -374,7 +375,7 @@ it.each(["unstack Artifacts", "add a divider"])(
         shown: "hidden",
       });
       expect(fresh.saved).toMatchObject({
-        state: { railDefaultRevision: 1 },
+        state: { railDefaultRevision: 2 },
       });
     } finally {
       localStorage.clear();
@@ -391,9 +392,10 @@ it("keeps a deliberately recreated old stack after desktop reload", async () => 
     const send = vi.spyOn(main.bridge, "setItem");
     const { layout } = await openLayout(main.bridge);
     send.mockClear();
+    const recreatedRail = normalizeRail(OLD_VERSION_11_RAIL);
     const arrangement = {
       ...layout.getLayoutSnapshot().arrangement,
-      rail: OLD_VERSION_11_RAIL,
+      rail: recreatedRail,
     };
     layout.useLayoutStore.getState().setArrangement(arrangement);
     await main.flush();
@@ -407,24 +409,24 @@ it("keeps a deliberately recreated old stack after desktop reload", async () => 
         {
           kind: "set",
           path: ["arrangement", "rail"],
-          value: OLD_VERSION_11_RAIL,
+          value: recreatedRail,
         },
         {
           kind: "set",
           path: ["railDefaultRevision"],
-          value: 1,
+          value: 2,
         },
       ]),
     );
 
     const fresh = await reopenLayout(main);
     expect(fresh.layout.getLayoutSnapshot().arrangement.rail).toEqual(
-      OLD_VERSION_11_RAIL,
+      recreatedRail,
     );
     expect(fresh.saved).toMatchObject({
       state: {
-        arrangement: { rail: OLD_VERSION_11_RAIL },
-        railDefaultRevision: 1,
+        arrangement: { rail: recreatedRail },
+        railDefaultRevision: 2,
       },
     });
   } finally {

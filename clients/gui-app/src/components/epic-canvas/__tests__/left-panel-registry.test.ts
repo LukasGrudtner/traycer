@@ -61,6 +61,7 @@ describe("epic left panel registry", () => {
   it("keeps Bots as the default first panel, with no Workers or Threads panel", () => {
     expect(LEFT_PANEL_DEFINITIONS.map((entry) => entry.id)).toEqual([
       "bots",
+      "summary",
       "terminals",
       "browsers",
       "simulators",
@@ -81,6 +82,7 @@ describe("epic left panel registry", () => {
     // until a real backend RPC lands. They are intentionally excluded
     // from the always-visible set.
     const alwaysVisiblePanelIds: ReadonlyArray<RailPanelId> = [
+      "summary",
       "bots",
       "terminals",
       "browsers",

@@ -96,7 +96,7 @@ test.beforeEach(async () => {
   await page.mouse.up();
   await page.evaluate(() => window.__taskDragProbe?.reset());
   if (!(await botRow(page, RUNNER_ID).isVisible())) {
-    await page.getByTestId("epic-rail-bots").click();
+    await page.getByTestId("epic-rail-summary").click();
   }
   await expect(botRow(page, RUNNER_ID)).toBeVisible();
   await expect(botRow(page, BOT_ID)).toBeVisible();
