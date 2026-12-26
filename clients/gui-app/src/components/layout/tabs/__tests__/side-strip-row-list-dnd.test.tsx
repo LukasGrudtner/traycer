@@ -73,6 +73,7 @@ import {
   DEFAULT_LAYOUT_SNAPSHOT,
   useLayoutStore,
 } from "@/stores/layout/layout-store";
+import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
 
 vi.mock("@/hooks/notifications/use-host-notification-indicators-query", () => ({
   useHostNotificationIndicators: () => ({
@@ -539,6 +540,10 @@ describe("SideStripRowList projects under RootDndProvider", () => {
         }),
       ],
     });
+    // The tasks are idle, and drawn while their "N idle" lines are open.
+    useSideTabStripStore.setState({
+      openIdleGroupKeys: ["project:web", "project:api"],
+    });
     installStripGeometry();
     useLayoutStore.setState({
       ...DEFAULT_LAYOUT_SNAPSHOT,
@@ -555,6 +560,7 @@ describe("SideStripRowList projects under RootDndProvider", () => {
     resetTabDetachHandler();
     vi.restoreAllMocks();
     useProjectsStore.setState({ projects: [] });
+    useSideTabStripStore.setState({ openIdleGroupKeys: [] });
     useLayoutStore.setState({ ...DEFAULT_LAYOUT_SNAPSHOT });
     useTabsStore.setState(useTabsStore.getInitialState(), true);
     useEpicCanvasStore.setState(useEpicCanvasStore.getInitialState(), true);

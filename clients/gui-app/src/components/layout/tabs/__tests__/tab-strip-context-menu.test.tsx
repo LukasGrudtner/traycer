@@ -175,6 +175,7 @@ function renderPinMenu(
     <ContextMenu open>
       <ContextMenuTrigger>Open menu</ContextMenuTrigger>
       <TabContextMenuContent
+        review={null}
         tab={EPIC_TAB}
         canClose
         canCloseOtherTabs
@@ -254,6 +255,7 @@ describe("TabContextMenuContent preserved-orphan pin guard", () => {
       <ContextMenu open>
         <ContextMenuTrigger>Open menu</ContextMenuTrigger>
         <TabContextMenuContent
+          review={null}
           tab={DUPLICATABLE_TAB}
           canClose
           canCloseOtherTabs
@@ -288,6 +290,7 @@ describe("TabContextMenuContent preserved-orphan pin guard", () => {
       <ContextMenu open>
         <ContextMenuTrigger>Open menu</ContextMenuTrigger>
         <TabContextMenuContent
+          review={null}
           tab={DUPLICATABLE_TAB}
           canClose
           canCloseOtherTabs
@@ -535,6 +538,7 @@ describe("the Close Tab item", () => {
       <ContextMenu open>
         <ContextMenuTrigger>Open menu</ContextMenuTrigger>
         <TabContextMenuContent
+          review={null}
           tab={EPIC_TAB}
           canClose={canClose}
           canCloseOtherTabs
@@ -669,6 +673,7 @@ describe("the Tabs placement radio group", () => {
             <button type="button">Task tab</button>
           </ContextMenuTrigger>
           <TabContextMenuContent
+            review={null}
             tab={EPIC_TAB}
             canClose
             canCloseOtherTabs

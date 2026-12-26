@@ -55,11 +55,12 @@ export interface SideStripItemProps {
   /** The item sits in its group's block or column, which carries the group's colour. */
   readonly inBlock: boolean;
   /**
-   * The Activity view's section this item is in, which is also the lane it
-   * drags in: a drop outside it is never offered. `null` in the Layered view.
+   * The state this item's tasks are in: the Activity view's section, which is
+   * also the lane it drags in, or its place in a project's run in the By
+   * project view, where nothing drops. `null` in the Layered view.
    */
   readonly lane: StripSection | null;
-  /** What each of the item's tabs draws in that section; `null` in the Layered view. */
+  /** What each of the item's tabs draws in that state; `null` in the Layered view. */
   readonly members: ReadonlyArray<StripTabMember> | null;
   readonly handlers: SideStripHandlers;
 }

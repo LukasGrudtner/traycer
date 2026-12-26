@@ -388,6 +388,9 @@ export const PERSIST_STORES = [
   // Global across windows and kept outside the layout arrangement, so a drag
   // of the handle is not a layout change.
   { camelName: "sideTabStrip", leaf: "side-tab-strip", kind: "static" },
+  // The finished tasks the By project view keeps marked until the person
+  // reviews them, on this device.
+  { camelName: "taskReviews", leaf: "task-reviews", kind: "static" },
   // When this device last sent the `layout_snapshot` analytics event. Read and
   // written as one synchronous compare-and-set, so two windows launching
   // together cannot both count the same device (L-54).
