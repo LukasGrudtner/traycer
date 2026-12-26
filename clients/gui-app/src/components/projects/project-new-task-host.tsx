@@ -7,21 +7,15 @@ import { navigateToTabIntent } from "@/lib/tab-navigation";
 import { draftTabIntent } from "@/lib/tab-navigation/intents";
 import { isEmptyLandingDraftContent } from "@/lib/composer/landing-draft-empty";
 import {
-  landingDraftProjectBinding,
   newestLandingDraftId,
   useLandingDraftStore,
 } from "@/stores/home/landing-draft-store";
 import {
-  reapplyLandingDraftDefaults,
+  putLandingDraftInProject,
   releaseGoneDraftProjects,
-  selectProjectFolders,
-  setLandingDraftProject,
 } from "@/stores/projects/landing-project-store";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
-import {
-  selectProject,
-  useProjectsStore,
-} from "@/stores/projects/projects-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 
 /**
  * Opens the new task a project surface asked for, bound to that project, and
@@ -43,14 +37,14 @@ export function ProjectNewTaskHost(): null {
     if (surface.newTaskRequest?.requestId !== request.requestId) return;
     surface.clearNewTaskRequest(request.requestId);
     const opened = openEmptyDraft(navigate);
-    if (opened !== null) setUpProjectDraft(opened, request.projectId);
+    if (opened !== null) putLandingDraftInProject(opened, request.projectId);
   }, [navigate, request]);
   return null;
 }
 
 /**
  * Opens a new task with nothing written in it, or `null` when none opened. A
- * message the person has started is never made part of the project.
+ * message the person has started stays in its own draft, in no project.
  */
 function openEmptyDraft(navigate: UseNavigateResult<string>): string | null {
   const store = useLandingDraftStore.getState();
@@ -75,19 +69,4 @@ function holdsNothing(draftId: string): boolean {
     .getState()
     .drafts.find((entry) => entry.id === draftId);
   return draft !== undefined && isEmptyLandingDraftContent(draft.content);
-}
-
-/** Binds the draft to the project and selects the project's folders. */
-function setUpProjectDraft(draftId: string, projectId: string): void {
-  // A reused draft takes the defaults as the project has them now.
-  if (
-    landingDraftProjectBinding(useLandingDraftStore.getState(), draftId)
-      ?.projectId === projectId
-  ) {
-    reapplyLandingDraftDefaults(draftId);
-  } else {
-    setLandingDraftProject(draftId, projectId);
-  }
-  const project = selectProject(useProjectsStore.getState(), projectId);
-  if (project !== null) selectProjectFolders(draftId, project);
 }

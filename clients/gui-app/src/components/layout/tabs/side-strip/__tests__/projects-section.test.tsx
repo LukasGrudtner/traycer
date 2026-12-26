@@ -14,9 +14,14 @@ import { persistKey, STORE_KEYS } from "@/lib/persist";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import type { Project } from "@/lib/projects/project-model";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
+import {
+  landingDraftProjectBinding,
+  useLandingDraftStore,
+} from "@/stores/home/landing-draft-store";
 import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
+import { tabItemId } from "@/stores/tabs/layout";
 import { useTabsStore } from "@/stores/tabs/store";
 
 const ALPHA = projectFixture({
@@ -80,7 +85,20 @@ async function pickNewProject(
   );
 }
 
+/** A new task, in the tab on screen. */
+function openDraft(): string {
+  const id = useLandingDraftStore.getState().createDraft(null);
+  const ref = { kind: "draft", id } as const;
+  useTabsStore.setState({
+    items: [{ kind: "tab", id: tabItemId(ref), ref }],
+    activeItemId: tabItemId(ref),
+    stripOrder: [ref],
+  });
+  return id;
+}
+
 function resetStores(): void {
+  useLandingDraftStore.setState(useLandingDraftStore.getInitialState(), true);
   useProjectsStore.setState({ projects: [] });
   useProjectSurfaceStore.setState({
     page: null,
@@ -180,6 +198,42 @@ describe("the strip's Projects section", () => {
     expect(request?.projectId).toBe("alpha");
     expect(request?.requestId.length).toBeGreaterThan(0);
     expect(useProjectSurfaceStore.getState().page).toBeNull();
+  });
+
+  it("puts the new task on screen in the project, and starts another once it is in one", () => {
+    seed([ALPHA, BRAVO]);
+    const draftId = openDraft();
+    render(<ProjectsSection variant="expanded" />);
+    const projectId = (): string | null =>
+      landingDraftProjectBinding(useLandingDraftStore.getState(), draftId)
+        ?.projectId ?? null;
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add this task to Alpha" }),
+    );
+
+    expect(projectId()).toBe("alpha");
+    expect(useProjectSurfaceStore.getState().newTaskRequest).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "New task in Bravo" }));
+
+    expect(projectId()).toBe("alpha");
+    expect(useProjectSurfaceStore.getState().newTaskRequest?.projectId).toBe(
+      "bravo",
+    );
+  });
+
+  it("starts a new task while an unfiled one is open in a tab that is not on screen", () => {
+    seed([ALPHA]);
+    openDraft();
+    useTabsStore.setState({ activeItemId: null });
+    render(<ProjectsSection variant="expanded" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New task in Alpha" }));
+
+    expect(useProjectSurfaceStore.getState().newTaskRequest?.projectId).toBe(
+      "alpha",
+    );
   });
 
   it.each([

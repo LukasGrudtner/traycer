@@ -13,8 +13,10 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
+import { useUnfiledDraftOnScreen } from "@/hooks/projects/use-unfiled-draft-on-screen";
 import type { Project } from "@/lib/projects/project-model";
 import { cn } from "@/lib/utils";
+import { putLandingDraftInProject } from "@/stores/projects/landing-project-store";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import { openRowMenuFromKeyboard } from "./open-row-menu-from-keyboard";
@@ -65,8 +67,9 @@ export function ProjectRow(props: {
 const noNewTaskStep = (): void => undefined;
 
 /**
- * A project's name as a button that opens its page, a "New task" button shown
- * on hover or focus, and the project's menu.
+ * A project's name as a button that opens its page, a "+" shown on hover or
+ * focus, and the project's menu. The "+" takes the new task on screen into the
+ * project while that one is in none, and starts another otherwise.
  */
 export function ProjectRowControls(props: {
   readonly project: Project;
@@ -79,10 +82,11 @@ export function ProjectRowControls(props: {
   readonly trailing: ReactNode;
   /** Whether the project holds the active tab. */
   readonly current: boolean;
-  /** Runs as a task is started in the project from here. */
+  /** Runs as a task is started in the project, or put in it, from here. */
   readonly onNewTask: () => void;
 }): ReactNode {
   const { project, openTaskCount, onPicked } = props;
+  const draftOnScreen = useUnfiledDraftOnScreen();
   const open = (): void => {
     useProjectSurfaceStore.getState().openProjectPage(project.id, "tasks");
     onPicked();
@@ -92,6 +96,11 @@ export function ProjectRowControls(props: {
     useProjectSurfaceStore
       .getState()
       .requestNewTask(project.id, crypto.randomUUID());
+    onPicked();
+  };
+  const addDraftOnScreen = (draftId: string): void => {
+    props.onNewTask();
+    putLandingDraftInProject(draftId, project.id);
     onPicked();
   };
   const edit = (): void => {
@@ -146,7 +155,7 @@ export function ProjectRowControls(props: {
             {props.trailing}
           </button>
           <TooltipWrapper
-            label="New task"
+            label={draftOnScreen === null ? "New task" : "Add this task"}
             side="top"
             sideOffset={undefined}
             align={undefined}
@@ -155,9 +164,16 @@ export function ProjectRowControls(props: {
               type="button"
               variant="muted"
               size="icon-xs"
-              aria-label={`New task in ${project.name}`}
+              aria-label={
+                draftOnScreen === null
+                  ? `New task in ${project.name}`
+                  : `Add this task to ${project.name}`
+              }
               className="opacity-0 transition-opacity group-hover/project-row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-              onClick={newTask}
+              onClick={() => {
+                if (draftOnScreen === null) newTask();
+                else addDraftOnScreen(draftOnScreen);
+              }}
             >
               <Plus aria-hidden />
             </Button>
