@@ -62,6 +62,7 @@ import {
   SIDE_STRIP_RAIL_DIVIDER_CLASS,
   SIDE_STRIP_RAIL_NAV_CLASS,
   SIDE_STRIP_NESTED_ROW_CLASS,
+  SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS,
   SIDE_STRIP_PROJECT_HEADER_CLASS,
   SIDE_STRIP_SECTION_HEADER_CLASS,
   SIDE_STRIP_SECTION_LABEL_CLASS,
@@ -477,21 +478,36 @@ function AppFrameProjectRows(props: {
   );
 }
 
-/** A project's header, or with no colour the "No project" one. */
+/**
+ * A project's header, or with no colour the "No project" one, open: its
+ * chevron, its dot or the dot's width, and its name.
+ */
 function AppFrameProjectHeader(props: {
   readonly name: string;
   readonly color: string | null;
 }): ReactNode {
   return (
-    <span className={SIDE_STRIP_PROJECT_HEADER_CLASS}>
+    <span className={cn(SIDE_STRIP_PROJECT_HEADER_CLASS, "flex items-end")}>
+      <span
+        className={cn(
+          SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS,
+          "text-muted-foreground",
+        )}
+      >
+        <ChevronRight aria-hidden className="size-3 rotate-90" />
+      </span>
       <span
         className={cn(
           SIDE_TAB_TITLE_CLASS,
-          "flex h-8 items-center gap-2 px-2",
+          "flex h-8 min-w-0 flex-1 items-center gap-2 ps-1 pe-2",
           props.color === null && "font-medium text-muted-foreground",
         )}
       >
-        {props.color === null ? null : <OrganizationDot color={props.color} />}
+        {props.color === null ? (
+          <span className="size-2.5 shrink-0" />
+        ) : (
+          <OrganizationDot color={props.color} />
+        )}
         <span className="min-w-0 flex-1 truncate">{props.name}</span>
       </span>
     </span>

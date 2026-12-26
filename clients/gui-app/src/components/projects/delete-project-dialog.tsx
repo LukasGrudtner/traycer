@@ -1,6 +1,7 @@
 import { releaseLandingDraftProjects } from "@/stores/projects/landing-project-store";
 import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import type { Project } from "@/lib/projects/project-model";
+import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 
@@ -30,6 +31,7 @@ export function DeleteProjectDialog(props: { readonly project: Project }) {
         if (!deleted) return;
         // Said here: an emptied project list alone releases no draft.
         releaseLandingDraftProjects(new Set([project.id]));
+        useSideTabStripStore.getState().setProjectFolded(project.id, false);
         const surface = useProjectSurfaceStore.getState();
         if (surface.page?.projectId === project.id) surface.closeProjectPage();
       }}

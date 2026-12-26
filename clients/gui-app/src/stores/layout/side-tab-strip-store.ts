@@ -13,7 +13,8 @@ import {
 } from "@/lib/persist";
 
 /**
- * The vertical tab strip's width, collapsed state and Projects fold. Global
+ * The vertical tab strip's width, collapsed state and folds: the Projects
+ * section's and, in the By project view, each project's. Global
  * across windows and persisted outside the layout arrangement: resizing the
  * strip is not a layout change, so it takes no part in presets or undo.
  */
@@ -22,10 +23,16 @@ export interface SideTabStripState {
   readonly collapsed: boolean;
   /** Whether the strip's Projects section is folded to its heading. */
   readonly projectsFolded: boolean;
+  /** The projects the By project view has folded to their headers. */
+  readonly foldedProjectIds: ReadonlyArray<string>;
+  /** Whether that view's "No project" is folded to its header. */
+  readonly noProjectFolded: boolean;
   /** Clamped to the strip's minimum and maximum. */
   readonly setWidthPx: (widthPx: number) => void;
   readonly setCollapsed: (collapsed: boolean) => void;
   readonly setProjectsFolded: (folded: boolean) => void;
+  readonly setProjectFolded: (projectId: string, folded: boolean) => void;
+  readonly setNoProjectFolded: (folded: boolean) => void;
   /** Back to the default width. */
   readonly resetWidth: () => void;
   /**
@@ -56,12 +63,20 @@ function persistedField(persistedState: unknown, field: string): unknown {
   return Reflect.get(persistedState, field);
 }
 
+function stringsIn(value: unknown): ReadonlyArray<string> {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : [];
+}
+
 export const useSideTabStripStore = create<SideTabStripState>()(
   persist(
     (set) => ({
       widthPx: SIDE_STRIP_DEFAULT_WIDTH_PX,
       collapsed: false,
       projectsFolded: false,
+      foldedProjectIds: [],
+      noProjectFolded: false,
       setWidthPx: (widthPx) => {
         set({ widthPx: clampSideStripWidth(widthPx) });
       },
@@ -70,6 +85,19 @@ export const useSideTabStripStore = create<SideTabStripState>()(
       },
       setProjectsFolded: (projectsFolded) => {
         set({ projectsFolded });
+      },
+      setProjectFolded: (projectId, folded) => {
+        set((state) => {
+          const others = state.foldedProjectIds.filter(
+            (id) => id !== projectId,
+          );
+          return {
+            foldedProjectIds: folded ? [...others, projectId] : others,
+          };
+        });
+      },
+      setNoProjectFolded: (noProjectFolded) => {
+        set({ noProjectFolded });
       },
       resetWidth: () => {
         set({ widthPx: SIDE_STRIP_DEFAULT_WIDTH_PX });
@@ -86,6 +114,8 @@ export const useSideTabStripStore = create<SideTabStripState>()(
         widthPx: state.widthPx,
         collapsed: state.collapsed,
         projectsFolded: state.projectsFolded,
+        foldedProjectIds: state.foldedProjectIds,
+        noProjectFolded: state.noProjectFolded,
       }),
       // Field by field: a record from another build, or hand-edited storage,
       // cannot put an out-of-range width or a non-boolean flag in the store.
@@ -101,6 +131,11 @@ export const useSideTabStripStore = create<SideTabStripState>()(
           collapsed: collapsed === true,
           projectsFolded:
             persistedField(persistedState, "projectsFolded") === true,
+          foldedProjectIds: stringsIn(
+            persistedField(persistedState, "foldedProjectIds"),
+          ),
+          noProjectFolded:
+            persistedField(persistedState, "noProjectFolded") === true,
         };
       },
     },

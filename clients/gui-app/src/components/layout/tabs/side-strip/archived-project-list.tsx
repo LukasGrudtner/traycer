@@ -75,6 +75,9 @@ function ArchivedProjectRow(props: {
         project={props.project}
         note={null}
         onPicked={props.onPicked}
+        leading={null}
+        trailing={null}
+        current={false}
       />
     </li>
   );
@@ -86,6 +89,12 @@ export function ArchivedProjectControls(props: {
   /** What the button says after the name. */
   readonly note: string | null;
   readonly onPicked: () => void;
+  /** A By project header's chevron slot, `null` in the archived list. */
+  readonly leading: ReactNode;
+  /** What the button ends with: a folded header's hidden rows. */
+  readonly trailing: ReactNode;
+  /** Whether the project holds the active tab. */
+  readonly current: boolean;
 }): ReactNode {
   const { project, onPicked } = props;
   // An archived project's page is opened where Restore and Delete are.
@@ -107,23 +116,36 @@ export function ArchivedProjectControls(props: {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <button
-          type="button"
-          onClick={open}
-          onKeyDown={openRowMenuFromKeyboard}
-          className={cn(
-            "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-muted-foreground outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
-            SIDE_TAB_HOVER_CLASS,
-          )}
+        <div
+          className={cn("flex items-center rounded-lg", SIDE_TAB_HOVER_CLASS)}
         >
-          <OrganizationDot color={project.color} />
-          <span className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}>
-            {project.name}
-          </span>
-          {props.note === null ? null : (
-            <span className="shrink-0 text-ui-xs">{props.note}</span>
-          )}
-        </button>
+          {props.leading}
+          <button
+            type="button"
+            aria-current={props.current ? "true" : undefined}
+            onClick={open}
+            onKeyDown={openRowMenuFromKeyboard}
+            className={cn(
+              "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg text-start text-muted-foreground outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              props.leading === null ? "px-2" : "ps-1 pe-2",
+            )}
+          >
+            <OrganizationDot color={project.color} />
+            <span
+              className={cn(
+                SIDE_TAB_TITLE_CLASS,
+                "min-w-0 flex-1 truncate",
+                props.current && "text-foreground",
+              )}
+            >
+              {project.name}
+            </span>
+            {props.note === null ? null : (
+              <span className="shrink-0 text-ui-xs">{props.note}</span>
+            )}
+            {props.trailing}
+          </button>
+        </div>
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={open}>Open</ContextMenuItem>

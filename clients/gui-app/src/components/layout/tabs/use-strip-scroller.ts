@@ -134,9 +134,14 @@ export function selectedStripMember(scroller: HTMLElement): HTMLElement | null {
   );
   // The strip MEMBER, not the selected node: inside a split group the
   // selected node is one half of the member. Walking to the scroller's own
-  // child is what gets the element whose box is the whole item.
+  // child, or a child of a run it holds (`data-strip-run`, a project's header
+  // and rows), is what gets the element whose box is the whole item.
   let member: HTMLElement | null = selected;
-  while (member !== null && member.parentElement !== scroller) {
+  while (
+    member !== null &&
+    member.parentElement !== scroller &&
+    member.parentElement?.dataset.stripRun === undefined
+  ) {
     member = member.parentElement;
   }
   return member;

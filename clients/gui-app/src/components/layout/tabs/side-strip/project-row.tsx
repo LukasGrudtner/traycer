@@ -52,10 +52,17 @@ export function ProjectRow(props: {
         openTaskCount={openTaskCount}
         dragListeners={listeners}
         onPicked={onPicked}
+        leading={null}
+        trailing={null}
+        current={false}
+        onNewTask={noNewTaskStep}
       />
     </li>
   );
 }
+
+/** The Projects list has nothing more to do when a task is started from it. */
+const noNewTaskStep = (): void => undefined;
 
 /**
  * A project's name as a button that opens its page, a "New task" button shown
@@ -66,6 +73,14 @@ export function ProjectRowControls(props: {
   readonly openTaskCount: number;
   readonly dragListeners: DraggableSyntheticListeners;
   readonly onPicked: () => void;
+  /** A By project header's chevron slot, `null` in the Projects list. */
+  readonly leading: ReactNode;
+  /** What the name's button ends with: a folded header's hidden rows. */
+  readonly trailing: ReactNode;
+  /** Whether the project holds the active tab. */
+  readonly current: boolean;
+  /** Runs as a task is started in the project from here. */
+  readonly onNewTask: () => void;
 }): ReactNode {
   const { project, openTaskCount, onPicked } = props;
   const open = (): void => {
@@ -73,6 +88,7 @@ export function ProjectRowControls(props: {
     onPicked();
   };
   const newTask = (): void => {
+    props.onNewTask();
     useProjectSurfaceStore
       .getState()
       .requestNewTask(project.id, crypto.randomUUID());
@@ -98,16 +114,23 @@ export function ProjectRowControls(props: {
       <ContextMenuTrigger asChild>
         <div
           className={cn(
-            "group/project-row flex h-8 items-center gap-1 rounded-lg pe-1",
+            "group/project-row flex h-8 items-center rounded-lg pe-1",
+            props.leading === null && "gap-1",
             SIDE_TAB_HOVER_CLASS,
           )}
         >
+          {props.leading}
           <button
             type="button"
+            aria-current={props.current ? "true" : undefined}
             {...props.dragListeners}
             onClick={open}
             onKeyDown={openRowMenuFromKeyboard}
-            className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-start outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={cn(
+              "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg text-start outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              props.leading === null ? "px-2" : "ps-1 pe-2",
+              props.current && "text-foreground",
+            )}
           >
             <OrganizationDot color={project.color} />
             <span
@@ -120,6 +143,7 @@ export function ProjectRowControls(props: {
                 {openTaskCount} open
               </span>
             )}
+            {props.trailing}
           </button>
           <TooltipWrapper
             label="New task"

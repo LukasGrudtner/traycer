@@ -4175,6 +4175,10 @@ describe("<SideTabStrip />", () => {
       useProjectsStore.setState({ projects: [] });
       useProjectSurfaceStore.setState({ page: null, newTaskRequest: null });
       useTabVisualOrderStore.setState({ keys: null });
+      useSideTabStripStore.setState({
+        foldedProjectIds: [],
+        noProjectFolded: false,
+      });
     }
 
     beforeEach(() => {
@@ -4387,6 +4391,58 @@ describe("<SideTabStrip />", () => {
       );
     });
 
+    /**
+     * The 0..300 scroller of `installRevealGeometry`, which measures only the
+     * scroller's own children. A project's rows are one level down, inside its
+     * run, so this measures them there, and gives the run a box of its own that
+     * ends 200px past the edge.
+     */
+    function installRunGeometry(
+      selectedBox: () => { readonly top: number; readonly bottom: number },
+    ) {
+      const rects = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function boxFor(this: HTMLElement): DOMRect {
+          if (this.hasAttribute("data-layout-passive-members")) {
+            return new DOMRect(0, 0, 200, 300);
+          }
+          const parent = this.parentElement;
+          const holdsSelection =
+            this.querySelector('[aria-selected="true"]') !== null;
+          const isMember =
+            parent !== null &&
+            (parent.hasAttribute("data-strip-run") ||
+              parent.hasAttribute("data-layout-passive-members"));
+          if (!holdsSelection || !isMember) return new DOMRect(0, 0, 0, 0);
+          if (this.hasAttribute("data-strip-run")) {
+            return new DOMRect(0, 300, 200, 200);
+          }
+          const box = selectedBox();
+          return new DOMRect(0, box.top, 200, box.bottom - box.top);
+        });
+      let scrolled = 0;
+      return {
+        /** jsdom keeps no scroll offset: the scroller keeps what is written. */
+        holdScroll: (): void => {
+          Object.defineProperty(
+            screen.getByTestId("header-tab-strip-scroll"),
+            "scrollTop",
+            {
+              configurable: true,
+              get: () => scrolled,
+              set: (value: number) => {
+                scrolled = value;
+              },
+            },
+          );
+        },
+        scrolled: (): number => scrolled,
+        restore: (): void => {
+          rects.mockRestore();
+        },
+      };
+    }
+
     it.each([
       { view: "project", scrolled: 100 },
       { view: "layered", scrolled: 0 },
@@ -4396,11 +4452,11 @@ describe("<SideTabStrip />", () => {
         openFiledTasks();
         setSideStripView(view);
         let selected = { top: 0, bottom: 32 };
-        const geometry = installRevealGeometry(() => selected);
+        const geometry = installRunGeometry(() => selected);
         try {
           await renderStrip("/elsewhere", LEFT_STRIP);
           await screen.findByTestId("tab-epic-e-alpha");
-          expect(geometry.scrolled()).toBe(0);
+          geometry.holdScroll();
 
           // Alpha, the active task, moves to Api, 100px past the 300px edge.
           selected = { top: 368, bottom: 400 };
@@ -4419,6 +4475,389 @@ describe("<SideTabStrip />", () => {
         }
       },
     );
+
+    function list(): HTMLElement {
+      return screen.getByTestId("header-tab-strip-scroll");
+    }
+
+    it("folds a project to its header, which counts each tab of a split and carries their badge, and keeps them in the shortcut order", async () => {
+      openSplitPair("left");
+      useProjectsStore.setState({
+        projects: [project("web", "Web", false, ["e-alpha"])],
+      });
+      indicatorState.value = {
+        epics: { "e-beta": { ...NO_FLAGS, pendingApproval: true } },
+        chats: {},
+      };
+      await renderStrip("/elsewhere", LEFT_STRIP);
+      expect(screen.queryByTestId("side-strip-project-count")).toBeNull();
+      expect(screen.queryByTestId("side-strip-project-badge")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Web" }));
+
+      expect(inList('[role="tab"]')).toEqual([]);
+      expect(
+        screen
+          .getByRole("button", { name: "Expand Web" })
+          .getAttribute("aria-expanded"),
+      ).toBe("false");
+      const header = screen.getByTestId("side-strip-project-header-web");
+      expect(
+        within(header).getByTestId("side-strip-project-count").textContent,
+      ).toBe("2");
+      expect(
+        within(header)
+          .getByTestId("side-strip-project-badge")
+          .getAttribute("data-kind"),
+      ).toBe("approval");
+      expect(useTabVisualOrderStore.getState().keys).toEqual([
+        "epic:e-alpha",
+        "epic:e-beta",
+      ]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Expand Web" }));
+
+      expect(inList('[role="tab"]')).toEqual([
+        "tab-epic-e-alpha",
+        "tab-epic-e-beta",
+      ]);
+    });
+
+    it.each([
+      {
+        name: "No project",
+        header: "side-strip-no-project-header",
+        shown: ["tab-epic-e-gamma", "tab-epic-e-alpha"],
+        hidden: "2",
+      },
+      {
+        name: "Old",
+        header: "side-strip-project-header-old",
+        shown: ["tab-epic-e-gamma", "tab-epic-e-beta", "tab-epic-e-delta"],
+        hidden: "1",
+      },
+    ])(
+      "folds $name by its own chevron",
+      async ({ name, header, shown, hidden }) => {
+        openFiledTasks();
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        fireEvent.click(
+          screen.getByRole("button", { name: `Collapse ${name}` }),
+        );
+
+        expect(inList('[role="tab"]')).toEqual(shown);
+        expect(
+          within(screen.getByTestId(header)).getByTestId(
+            "side-strip-project-count",
+          ).textContent,
+        ).toBe(hidden);
+      },
+    );
+
+    it("unfolds a project whose + asks for a new task", async () => {
+      openFiledTasks();
+      useSideTabStripStore.setState({ foldedProjectIds: ["web"] });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+      expect(screen.queryByTestId("tab-epic-e-gamma")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "New task in Web" }));
+
+      expect(screen.getByTestId("tab-epic-e-gamma")).toBeDefined();
+    });
+
+    it("gives a header with no rows no chevron", async () => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      expect(
+        within(screen.getByTestId("side-strip-project-header-api")).queryByRole(
+          "button",
+          { name: /^(Collapse|Expand) / },
+        ),
+      ).toBeNull();
+    });
+
+    it("draws every tile on the rail, whatever is folded", async () => {
+      openFiledTasks();
+      useSideTabStripStore.setState({
+        collapsed: true,
+        foldedProjectIds: ["web", "old"],
+        noProjectFolded: true,
+      });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      expect(inList('[role="tab"]')).toEqual([
+        "tab-epic-e-gamma",
+        "tab-epic-e-alpha",
+        "tab-epic-e-beta",
+        "tab-epic-e-delta",
+      ]);
+    });
+
+    /** The text of each name the list marks as holding the active tab. */
+    function currentNames(): ReadonlyArray<string | null> {
+      return Array.from(list().querySelectorAll('[aria-current="true"]')).map(
+        (node) => node.textContent,
+      );
+    }
+
+    function activate(id: string): void {
+      act(() => {
+        useTabsStore.setState({
+          activeItemId: tabItemId({ kind: "epic", id }),
+        });
+      });
+    }
+
+    it("marks the group holding the active tab, folded or not, and moves the mark with it", async () => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+      expect(currentNames()).toEqual(["OldArchived"]);
+
+      activate("e-gamma");
+
+      expect(currentNames()).toEqual(["Web"]);
+      const run = screen
+        .getByTestId("tab-epic-e-gamma")
+        .closest<HTMLElement>("[data-strip-run]");
+      expect(
+        run?.contains(screen.getByTestId("side-strip-project-header-web")),
+      ).toBe(true);
+      expect(run?.style.getPropertyValue("--side-tab-group-color")).toBe(
+        "#112233",
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Web" }));
+
+      // Folded, the name's button also carries the hidden tab count.
+      expect(currentNames()).toEqual(["Web1"]);
+
+      activate("e-beta");
+
+      expect(currentNames()).toEqual(["No project"]);
+    });
+
+    it.each([
+      { name: "a tab that is not a task", projects: ["web"] },
+      { name: "a task with no project header drawn", projects: [] },
+    ])("marks nothing for $name", async ({ projects }) => {
+      if (projects.length === 0) openEpicTabs(["Alpha"]);
+      else openSettingsTab();
+      useProjectsStore.setState({
+        projects: projects.map((id) => project(id, id, false, [])),
+      });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      expect(list().querySelector('[aria-selected="true"]')).not.toBeNull();
+      expect(currentNames()).toEqual([]);
+    });
+
+    it.each(["layered", "activity"] as const)(
+      "gives the %s view no chevron and no run, whatever is folded",
+      async (view) => {
+        openFiledTasks();
+        setSideStripView(view);
+        useSideTabStripStore.setState({
+          foldedProjectIds: ["web", "old"],
+          noProjectFolded: true,
+        });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(inList('[role="tab"]')).toHaveLength(4);
+        expect(list().querySelector("[data-strip-run]")).toBeNull();
+        expect(
+          within(list()).queryByRole("button", {
+            name: /^(Collapse|Expand) (Web|Old|No project)$/,
+          }),
+        ).toBeNull();
+      },
+    );
+
+    function folds() {
+      const { foldedProjectIds, noProjectFolded } =
+        useSideTabStripStore.getState();
+      return { foldedProjectIds, noProjectFolded };
+    }
+
+    it.each([
+      {
+        name: "a project",
+        id: "e-gamma",
+        stored: { foldedProjectIds: ["web"], noProjectFolded: false },
+      },
+      {
+        name: "No project",
+        id: "e-beta",
+        stored: { foldedProjectIds: [], noProjectFolded: true },
+      },
+    ])(
+      "unfolds $name and reveals the row when a tab in it becomes active",
+      async ({ id, stored }) => {
+        openFiledTasks();
+        useSideTabStripStore.setState(stored);
+        let selected = { top: 0, bottom: 32 };
+        const geometry = installRunGeometry(() => selected);
+        try {
+          await renderStrip("/elsewhere", LEFT_STRIP);
+          await screen.findByTestId("tab-epic-e-alpha");
+          geometry.holdScroll();
+          expect(screen.queryByTestId(`tab-epic-${id}`)).toBeNull();
+
+          // The row opens 100px past the scroller's 300px edge.
+          selected = { top: 368, bottom: 400 };
+          activate(id);
+
+          expect(screen.getByTestId(`tab-epic-${id}`)).toBeDefined();
+          expect(folds()).toEqual({
+            foldedProjectIds: [],
+            noProjectFolded: false,
+          });
+          expect(geometry.scrolled()).toBe(100);
+        } finally {
+          geometry.restore();
+        }
+      },
+    );
+
+    it("unfolds the current group again when another of its tabs becomes active", async () => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+      activate("e-beta");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Collapse No project" }),
+      );
+
+      activate("e-delta");
+
+      expect(screen.getByTestId("tab-epic-e-delta")).toBeDefined();
+    });
+
+    it("unfolds the current group when the other half of the active split is focused", async () => {
+      openSplitPair("left");
+      useProjectsStore.setState({
+        projects: [project("web", "Web", false, ["e-alpha"])],
+      });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Web" }));
+      expect(inList('[role="tab"]')).toEqual([]);
+
+      act(() => {
+        useTabsStore
+          .getState()
+          .focusSplitSide({ splitId: "split-a", side: "right" });
+      });
+
+      expect(folds().foldedProjectIds).toEqual([]);
+      expect(inList('[role="tab"]')).toEqual([
+        "tab-epic-e-alpha",
+        "tab-epic-e-beta",
+      ]);
+    });
+
+    it("keeps the current project folded by its chevron, and reveals the row when it is opened again", async () => {
+      openFiledTasks();
+      let selected = { top: 0, bottom: 32 };
+      const geometry = installRunGeometry(() => selected);
+      try {
+        await renderStrip("/elsewhere", LEFT_STRIP);
+        await screen.findByTestId("tab-epic-e-alpha");
+        geometry.holdScroll();
+
+        fireEvent.click(screen.getByRole("button", { name: "Collapse Old" }));
+
+        expect(screen.queryByTestId("tab-epic-e-alpha")).toBeNull();
+        expect(folds().foldedProjectIds).toEqual(["old"]);
+
+        selected = { top: 368, bottom: 400 };
+        fireEvent.click(screen.getByRole("button", { name: "Expand Old" }));
+
+        expect(geometry.scrolled()).toBe(100);
+      } finally {
+        geometry.restore();
+      }
+    });
+
+    it("opens a stored fold over the active tab on mount", async () => {
+      openFiledTasks();
+      useSideTabStripStore.setState({ foldedProjectIds: ["old", "web"] });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      expect(screen.getByTestId("tab-epic-e-alpha")).toBeDefined();
+      expect(folds().foldedProjectIds).toEqual(["web"]);
+    });
+
+    it.each([
+      {
+        name: "unfolds a folded project when the active task is filed in it",
+        taskId: "e-alpha",
+        left: [],
+      },
+      {
+        name: "leaves a folded project folded when an inactive task is filed in it",
+        taskId: "e-beta",
+        left: ["web"],
+      },
+    ])("$name", async ({ taskId, left }) => {
+      openFiledTasks();
+      useSideTabStripStore.setState({ foldedProjectIds: ["web"] });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      act(() => {
+        useProjectsStore.setState({
+          projects: [project("web", "Web", false, ["e-gamma", taskId])],
+        });
+      });
+
+      expect(folds().foldedProjectIds).toEqual(left);
+      expect(screen.queryByTestId(`tab-epic-${taskId}`) === null).toBe(
+        left.length > 0,
+      );
+    });
+
+    it("unfolds a folded project when the active draft is bound to it", async () => {
+      const draftId = openDraftTab();
+      useProjectsStore.setState({
+        projects: [project("web", "Web", false, [])],
+      });
+      useSideTabStripStore.setState({ foldedProjectIds: ["web"] });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      act(() => {
+        useLandingDraftStore.getState().setDraftProjectBinding(draftId, {
+          projectId: "web",
+          includeContext: true,
+          applied: null,
+          picked: NOTHING_PICKED,
+        });
+      });
+
+      expect(screen.getByTestId(`tab-draft-${draftId}`)).toBeDefined();
+      expect(folds().foldedProjectIds).toEqual([]);
+    });
+
+    it("draws a stored fold with no rows as neither folded nor foldable, and folds the row that arrives", async () => {
+      openFiledTasks();
+      useSideTabStripStore.setState({ foldedProjectIds: ["api"] });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+      const header = screen.getByTestId("side-strip-project-header-api");
+      expect(
+        within(header).queryByTestId("side-strip-project-count"),
+      ).toBeNull();
+      expect(
+        within(header).queryByRole("button", { name: /^(Collapse|Expand) / }),
+      ).toBeNull();
+      expect(folds().foldedProjectIds).toEqual(["api"]);
+
+      act(() => {
+        useProjectsStore.setState({
+          projects: [project("api", "Api", false, ["e-beta"])],
+        });
+      });
+
+      expect(screen.queryByTestId("tab-epic-e-beta")).toBeNull();
+      expect(screen.getByRole("button", { name: "Expand Api" })).toBeDefined();
+    });
 
     it("draws the rail's tiles in the same order, a hairline before each run that has a tile and no header", async () => {
       openFiledTasks();
