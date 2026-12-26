@@ -6,6 +6,7 @@ import {
   Globe2,
   MessageSquareText,
   MessagesSquare,
+  NotebookText,
   Smartphone,
   Terminal,
   UserPlus,
@@ -70,6 +71,11 @@ export interface LeftPanelMetadataDefinition {
    * render the portal target, so their header is always the standard row.
    */
   readonly supportsHeaderSearch: boolean;
+  /**
+   * How a stacked section takes height: a `share` of the column the person
+   * resizes, or as much as its `content` needs, with no handle.
+   */
+  readonly sizing: "share" | "content";
 }
 
 export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> =
@@ -84,6 +90,16 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
       isAutoVisible: () => true,
       forcedOnHint: null,
       supportsHeaderSearch: true,
+      sizing: "share",
+    },
+    {
+      id: "summary",
+      title: "Session summary",
+      icon: NotebookText,
+      isAutoVisible: () => true,
+      forcedOnHint: null,
+      supportsHeaderSearch: false,
+      sizing: "content",
     },
     {
       id: "terminals",
@@ -92,6 +108,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
       isAutoVisible: () => true,
       forcedOnHint: null,
       supportsHeaderSearch: false,
+      sizing: "share",
     },
     {
       id: "browsers",
@@ -100,6 +117,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
       isAutoVisible: () => true,
       forcedOnHint: null,
       supportsHeaderSearch: true,
+      sizing: "share",
     },
     {
       // Presence-gated: a machine that cannot run simulators, in a task that
@@ -111,6 +129,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
         context.localHostRunsSimulators || context.hasSimulatorRecords,
       forcedOnHint: "No simulators here yet",
       supportsHeaderSearch: false,
+      sizing: "share",
     },
     {
       id: "artifacts",
@@ -119,6 +138,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
       isAutoVisible: () => true,
       forcedOnHint: null,
       supportsHeaderSearch: true,
+      sizing: "share",
     },
     {
       id: "git-diff",
@@ -127,6 +147,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
       isAutoVisible: () => true,
       forcedOnHint: null,
       supportsHeaderSearch: false,
+      sizing: "share",
     },
     {
       // Presence-gated like `comments`: an epic whose chats produced no PR
@@ -139,6 +160,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
       isAutoVisible: (context) => context.hasPullRequests,
       forcedOnHint: "No PRs yet",
       supportsHeaderSearch: false,
+      sizing: "share",
     },
     {
       id: "file-tree",
@@ -147,6 +169,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
       isAutoVisible: () => true,
       forcedOnHint: null,
       supportsHeaderSearch: false,
+      sizing: "share",
     },
     {
       id: "sharing",
@@ -155,6 +178,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
       isAutoVisible: () => true,
       forcedOnHint: null,
       supportsHeaderSearch: false,
+      sizing: "share",
     },
     {
       id: "comments",
@@ -164,6 +188,7 @@ export const LEFT_PANEL_DEFINITIONS: ReadonlyArray<LeftPanelMetadataDefinition> 
         context.commentsPanelRevealed && context.hasActiveCommentableArtifact,
       forcedOnHint: "Needs an open artifact",
       supportsHeaderSearch: false,
+      sizing: "share",
     },
   ];
 

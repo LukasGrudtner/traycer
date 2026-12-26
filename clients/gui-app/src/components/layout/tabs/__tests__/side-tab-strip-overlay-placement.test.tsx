@@ -17,6 +17,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { useLastRequestStore } from "@/stores/session-summary/last-request-store";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -546,6 +547,7 @@ describe("<SideTabStrip /> a task row's hover card, by view", () => {
     vi.useRealTimers();
     restoreTitleMetrics();
     useAuthStore.getState().setSignedOut();
+    useLastRequestStore.setState({ byTaskId: {} });
     resetSharedState();
   });
 
@@ -575,6 +577,25 @@ describe("<SideTabStrip /> a task row's hover card, by view", () => {
     await dwellOnAlphaRow();
 
     expect(screen.queryByTestId("side-tab-hover-card")).toBeNull();
+  });
+
+  it("opens the card in the Activity view for a title that fits once a request is known", async () => {
+    setSideStripView("activity");
+    stubTaskTitleOverflow(false);
+    useLastRequestStore.setState({
+      byTaskId: {
+        "e-alpha": {
+          request: null,
+          startedWith: "Add CSV export",
+          recordedAt: 1,
+        },
+      },
+    });
+    await dwellOnAlphaRow();
+
+    expect(screen.getByTestId("side-tab-hover-card").textContent).toBe(
+      "AlphaStarted withAdd CSV export",
+    );
   });
 });
 

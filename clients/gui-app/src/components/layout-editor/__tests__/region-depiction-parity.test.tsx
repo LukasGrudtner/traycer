@@ -211,6 +211,7 @@ const REGION_PARITY: Readonly<Record<RegionId, ReadonlyArray<ParityCase>>> = {
         "ComposerMicButton gates itself on the preference rather than taking it as a prop, and a picture must draw it either way",
     },
   ],
+  railSummary: [railIcon()],
   railAgents: [railIcon()],
   railTerminals: [railIcon()],
   railBrowsers: [railIcon()],

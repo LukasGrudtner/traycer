@@ -503,6 +503,7 @@ describe("useLeftPanelStore", () => {
     useLeftPanelStore.getState().setActivePanelId("tab-b", "file-tree");
 
     expect(railPanelIds(currentRail())).toEqual([
+      "summary",
       "artifacts",
       "chats",
       "terminals",
@@ -546,6 +547,7 @@ describe("useLeftPanelStore", () => {
     // can send an incomplete list - every writer derives its rail from the
     // one already in the store - but a persisted blob from an older build can.
     expect(railPanelIds(currentRail())).toEqual([
+      "summary",
       "chats",
       "artifacts",
       "terminals",

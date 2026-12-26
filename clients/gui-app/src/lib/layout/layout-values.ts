@@ -229,6 +229,7 @@ export interface LayoutValues {
   readonly access: AccessValues;
   readonly model: ModelValues;
   readonly mic: ShownValues;
+  readonly railSummary: ShownValues;
   readonly railAgents: ShownValues;
   readonly railTerminals: ShownValues;
   readonly railBrowsers: ShownValues;

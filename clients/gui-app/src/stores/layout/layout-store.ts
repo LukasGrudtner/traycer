@@ -10,7 +10,6 @@ import {
   resolvePersistedArrangement,
 } from "@/lib/layout/arrangement-persist";
 import {
-  normalizeRail,
   RAIL_REGION_BY_PANEL,
   railPanelEntriesFromIds,
   railStackId,
@@ -546,7 +545,7 @@ function recordOrEmpty(value: unknown): Record<string, unknown> {
 }
 
 /**
- * The rail's per-panel Hide/Show as the nine rail regions' tri-state `shown`
+ * The rail's per-panel Hide/Show as the rail regions' tri-state `shown`
  * (L-61). An absent entry is `auto`, which is the default, so it carries
  * nothing and the resolver drops it.
  */
@@ -598,9 +597,10 @@ function carriedRail(value: unknown): ReadonlyArray<RailEntry> {
       : [{ kind: "stack", id: railStackId(members) }];
   });
   // Appended rather than threaded in: a stack IS the members its id names, so
-  // `normalizeRail` puts each one where it belongs and keeps only the members
-  // this build ended up placing side by side.
-  return normalizeRail([...rail, ...links]);
+  // `normalizeRail`, which `resolvePersistedArrangement` runs, puts each one
+  // where it belongs and keeps only the members this build ended up placing
+  // side by side.
+  return [...rail, ...links];
 }
 
 /** One `panelGroups` id as a rail region, or `null` for one this build retired. */

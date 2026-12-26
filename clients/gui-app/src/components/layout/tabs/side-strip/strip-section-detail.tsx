@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { ProjectChip } from "@/components/projects/project-chip";
+import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { displayTitle } from "@/lib/display-title";
 import { cn } from "@/lib/utils";
 import { StripElapsedTime } from "./strip-elapsed-time";
@@ -196,7 +197,7 @@ function ToReviewLine(props: {
 
 /**
  * A rail tile's card for a Needs you or To review task: the title, the task's
- * project, the second line its row would draw, and the wait or how long ago it
+ * project, the person's requests in it, the second line its row would draw, and the wait or how long ago it
  * finished.
  */
 export function RailSectionCard(props: {
@@ -223,6 +224,9 @@ export function RailSectionCard(props: {
           tabStop={false}
           className="max-w-full self-start"
         />
+      )}
+      {props.projectTaskId === null ? null : (
+        <TaskCardRequests taskId={props.projectTaskId} />
       )}
       {waiting ? <NeedsYouDetail row={row} /> : <ToReviewDetail row={row} />}
       {since === null ? null : (

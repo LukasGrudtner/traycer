@@ -58,6 +58,7 @@ import {
   useChatServingHostId,
   useChatServingSettled,
 } from "@/lib/chats/chat-serving-witness";
+import { recordLastRequests } from "@/stores/session-summary/last-request-recorder";
 import { createManagedDataByteBudget } from "@/stores/replica-memory/managed-data-byte-budget";
 import {
   readProcessMemoryRuntime,
@@ -535,8 +536,8 @@ function useChatSessionHandleInContainer(input: {
       if (cancelled) return;
       const next = registry.acquire(
         { epicId, chatId, hostId, scopeKey },
-        (factoryEpicId, factoryChatId) =>
-          createChatSessionStore({
+        (factoryEpicId, factoryChatId) => {
+          const created = createChatSessionStore({
             hostId,
             epicId: factoryEpicId,
             chatId: factoryChatId,
@@ -568,7 +569,10 @@ function useChatSessionHandleInContainer(input: {
             transportSilentFor: (ms) =>
               boundStreamClient?.isSilentFor?.(ms) ?? false,
             fatalCloseNotification,
-          }),
+          });
+          recordLastRequests(created, hostId);
+          return created;
+        },
       );
       activeHandle = next;
       setHandle(next);

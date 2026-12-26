@@ -39,8 +39,15 @@ export type RailEntry =
   | { readonly kind: "divider"; readonly id: string }
   | { readonly kind: "stack"; readonly id: string };
 
-/** The rail's panels in canonical order, which is the sidebar's own. */
+/**
+ * The rail's panels in canonical order, which is the sidebar's own.
+ *
+ * The order is also where `normalizeRail` puts a panel a stored rail never
+ * named: after its nearest canonical predecessor the rail does name. So Session
+ * summary, first, arrives at the top of any stored rail.
+ */
 export const RAIL_REGION_IDS: ReadonlyArray<RailRegionId> = [
+  "railSummary",
   "railAgents",
   "railArtifacts",
   "railTerminals",
@@ -57,10 +64,11 @@ export const RAIL_REGION_IDS: ReadonlyArray<RailRegionId> = [
  * The rail regions and the sidebar panels they draw, both ways.
  *
  * Written out twice rather than derived, because deriving the inverse of a
- * `Record` costs a cast and buys nothing: the pair is ten lines that a reader
+ * `Record` costs a cast and buys nothing: the pair is eleven lines that a reader
  * checks by looking.
  */
 const PANEL_BY_RAIL_REGION: Readonly<Record<RailRegionId, LeftPanelId>> = {
+  railSummary: "summary",
   railAgents: "chats",
   railArtifacts: "artifacts",
   railTerminals: "terminals",
@@ -80,6 +88,7 @@ const PANEL_BY_RAIL_REGION: Readonly<Record<RailRegionId, LeftPanelId>> = {
  */
 export const RAIL_REGION_BY_PANEL: Readonly<Record<LeftPanelId, RailRegionId>> =
   {
+    summary: "railSummary",
     chats: "railAgents",
     artifacts: "railArtifacts",
     terminals: "railTerminals",
@@ -117,7 +126,7 @@ export function isAutoRailRegionId(id: string): id is AutoRailRegionId {
 }
 
 /**
- * The ten rail regions' `shown` as the sparse show/hide map every sidebar
+ * The eleven rail regions' `shown` as the sparse show/hide map every sidebar
  * render path already reads (`isLeftPanelVisible`). An entry is written only
  * where the value departs from the panel's own rule: `hidden` always, `shown`
  * only on the two panels whose rule can leave them out. An always-present
@@ -248,18 +257,45 @@ export function railStackOf(
 }
 
 /**
- * The shipped rail: the ten panels in order, no dividers (L-155), and exactly
- * one stack - Agents with Artifacts (L-166).
- *
- * That pair is the one the shipped sidebar drew together, and the owner's
- * objection was to the seven default dividers rather than to the two panels
- * sharing the body.
+ * The shipped rail: the eleven panels in order, no dividers (L-155), and
+ * exactly one stack - Session summary with Agents and Artifacts (L-166).
  */
 export const DEFAULT_RAIL: ReadonlyArray<RailEntry> = [
-  { kind: "panel", id: "railAgents" },
-  { kind: "stack", id: railStackId(["railAgents", "railArtifacts"]) },
+  { kind: "panel", id: "railSummary" },
+  {
+    kind: "stack",
+    id: railStackId(["railSummary", "railAgents", "railArtifacts"]),
+  },
   ...RAIL_REGION_IDS.slice(1).map((id): RailEntry => ({ kind: "panel", id })),
 ];
+
+/** The rail that shipped before Session summary, frozen. */
+const RAIL_BEFORE_SUMMARY: ReadonlyArray<RailEntry> = [
+  { kind: "panel", id: "railAgents" },
+  { kind: "stack", id: "stack:railAgents+railArtifacts" },
+  { kind: "panel", id: "railArtifacts" },
+  { kind: "panel", id: "railTerminals" },
+  { kind: "panel", id: "railBrowsers" },
+  { kind: "panel", id: "railSimulators" },
+  { kind: "panel", id: "railGitDiff" },
+  { kind: "panel", id: "railPullRequests" },
+  { kind: "panel", id: "railFileTree" },
+  { kind: "panel", id: "railSharing" },
+  { kind: "panel", id: "railComments" },
+];
+
+/**
+ * Whether a stored rail is the one that shipped before Session summary, which
+ * nobody chose, so it is drawn as {@link DEFAULT_RAIL}. Every rail this build
+ * writes names Session summary, so a person who takes it out of the stack
+ * keeps that.
+ */
+export function isRailBeforeSummary(rail: ReadonlyArray<RailEntry>): boolean {
+  return (
+    !rail.some((entry) => entry.id === "railSummary") &&
+    areRailsEqual(normalizeRail(rail), normalizeRail(RAIL_BEFORE_SUMMARY))
+  );
+}
 
 /** The `dividerSeq` the shipped rail has used up, so the first one is `divider:1`. */
 export const DEFAULT_RAIL_DIVIDER_SEQ = 0;
@@ -581,7 +617,7 @@ function normalizedPanelsAndDividers(
  * A stack has no cap (L-181). It had one of four, so each section kept three
  * rows at the window's 600px minimum height, but the sidebar's groups never
  * had one and users stack more: the split shrinks each section toward its
- * header, and a section's own body scrolls. All ten 36px headers fit the
+ * header, and a section's own body scrolls. All eleven 36px headers fit the
  * minimum height's ~460px body.
  */
 function withRailStacks(
