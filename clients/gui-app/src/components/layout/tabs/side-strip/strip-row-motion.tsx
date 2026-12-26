@@ -22,7 +22,7 @@ const ARRIVAL_GLOW: Keyframe = {
 };
 
 interface StripRowMotionProps {
-  /** The Activity view's scroller, which holds the rows' frames. */
+  /** The list's scroller, which holds the rows' frames. */
   readonly scroller: HTMLElement | null;
   /** Each task item's section as drawn, by the item's id. */
   readonly placements: ReadonlyMap<string, StripSection>;

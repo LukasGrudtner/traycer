@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  groupEntriesBySection,
+  regroupEntries,
   type StripSection,
   type StripSectionEntry,
   type StripSectionGroup,
-  type StripTabEntry,
 } from "./strip-sections";
 
 /** A row the person is on, and the section it is drawn in right now. */
@@ -15,7 +14,7 @@ export interface StripSectionHold {
 
 const FRAME_SELECTOR = "[data-strip-item-id][data-strip-lane]";
 
-/** The Activity-view row frame holding `target`, as a hold. */
+/** The row frame holding `target`, as a hold. */
 function holdOf(target: EventTarget | null): StripSectionHold | null {
   if (!(target instanceof Element)) return null;
   const frame = target.closest(FRAME_SELECTOR);
@@ -127,12 +126,5 @@ export function holdInPlace(
       : { ...entry, section };
   });
   if (placed.every((entry, index) => entry === entries[index])) return sections;
-  // The groups come back in section order; what the rows inside one keep is
-  // the strip's order, the tabs first and the prompts after them.
-  return groupEntriesBySection([
-    ...placed
-      .filter((entry): entry is StripTabEntry => entry.kind === "tabs")
-      .sort((a, b) => a.stripIndex - b.stripIndex),
-    ...placed.filter((entry) => entry.kind === "prompt"),
-  ]);
+  return regroupEntries(placed);
 }

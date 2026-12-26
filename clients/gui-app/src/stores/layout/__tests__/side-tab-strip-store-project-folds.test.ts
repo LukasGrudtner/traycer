@@ -6,14 +6,16 @@ import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
 const KEY = persistKey(STORE_KEYS.sideTabStrip);
 
 function folds() {
-  const { foldedProjectIds, noProjectFolded } = useSideTabStripStore.getState();
-  return { foldedProjectIds, noProjectFolded };
+  const { foldedProjectIds, noProjectFolded, openIdleGroupKeys } =
+    useSideTabStripStore.getState();
+  return { foldedProjectIds, noProjectFolded, openIdleGroupKeys };
 }
 
 function reset(): void {
   useSideTabStripStore.setState({
     foldedProjectIds: [],
     noProjectFolded: false,
+    openIdleGroupKeys: [],
   });
   window.localStorage.clear();
 }
@@ -34,12 +36,16 @@ describe("the side tab strip's project folds", () => {
     useSideTabStripStore.getState().setProjectFolded("api", true);
     useSideTabStripStore.getState().setProjectFolded("web", false);
     useSideTabStripStore.getState().setNoProjectFolded(true);
+    useSideTabStripStore.getState().setIdleGroupOpen("project:web", true);
+    useSideTabStripStore.getState().setIdleGroupOpen("no-project", true);
+    useSideTabStripStore.getState().setIdleGroupOpen("project:web", false);
 
     await reload(window.localStorage.getItem(KEY) ?? "");
 
     expect(folds()).toEqual({
       foldedProjectIds: ["api"],
       noProjectFolded: true,
+      openIdleGroupKeys: ["no-project"],
     });
   });
 
@@ -49,7 +55,11 @@ describe("the side tab strip's project folds", () => {
   ])("keep only the ids out of $name", async ({ stored }) => {
     await reload(
       JSON.stringify({
-        state: { foldedProjectIds: stored, noProjectFolded: "yes" },
+        state: {
+          foldedProjectIds: stored,
+          noProjectFolded: "yes",
+          openIdleGroupKeys: stored,
+        },
         version: 1,
       }),
     );
@@ -57,6 +67,7 @@ describe("the side tab strip's project folds", () => {
     expect(folds()).toEqual({
       foldedProjectIds: Array.isArray(stored) ? ["web"] : [],
       noProjectFolded: false,
+      openIdleGroupKeys: Array.isArray(stored) ? ["web"] : [],
     });
   });
 });

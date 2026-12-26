@@ -132,7 +132,7 @@ test("reads the group's name at 4.5:1 once a drag that outlasted a theme change 
     .toBeGreaterThanOrEqual(4.5);
 });
 
-test("draws the Activity view's group label as a 20px line in 11px medium text", async ({
+test("draws the Activity view's group label as a 20px line in 12px medium text", async ({
   page,
 }) => {
   await openStrip(page, ACTIVITY, "dark");
@@ -145,7 +145,7 @@ test("draws the Activity view's group label as a 20px line in 11px medium text",
   });
 
   expect(box?.height).toBe(20);
-  expect(type).toEqual({ size: "11px", weight: "500" });
+  expect(type).toEqual({ size: "12px", weight: "500" });
 });
 
 test("seats a collapsed group's status inside its header row, at the trailing edge and on its centre line", async ({

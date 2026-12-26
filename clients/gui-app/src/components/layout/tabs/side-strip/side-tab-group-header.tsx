@@ -27,6 +27,7 @@ import {
   SIDE_TAB_GROUP_HEADER_CLASS,
   SIDE_TAB_GROUP_NAME_CLASS,
   SIDE_TAB_HOVER_CLASS,
+  SIDE_TAB_META_CLASS,
   SIDE_TAB_METER_CLASS,
   SIDE_TAB_RAIL_BADGE_POSITION_CLASS,
   SIDE_TAB_ROW_CLASS,
@@ -121,7 +122,8 @@ export function SideTabGroupHeader(props: SideTabGroupHeaderProps): ReactNode {
                 data-testid="side-tab-group-name"
                 className={cn(
                   SIDE_TAB_GROUP_NAME_CLASS,
-                  "min-w-0 truncate text-ui-xs",
+                  SIDE_TAB_META_CLASS,
+                  "min-w-0 truncate",
                 )}
               >
                 {group.name}

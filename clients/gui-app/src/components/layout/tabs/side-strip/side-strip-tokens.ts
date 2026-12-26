@@ -52,15 +52,16 @@ export const SIDE_STRIP_LIST_CLASS: Readonly<
 /** One expanded row: 32px tall, 8px radius, 8px padding and gap. */
 export const SIDE_TAB_ROW_CLASS = "h-8 rounded-lg px-2 gap-2";
 /**
- * The Activity view's rows by section (owner default: the loud rows are the
- * tall ones): Needs you and To review draw a second line in 52px, Working and
- * Idle keep the strip's one-line row, `SIDE_TAB_ROW_CLASS`'s 32px.
+ * The rows by their task's state in the Activity and By project views (owner
+ * default: the loud rows are the tall ones): Needs you and To review draw a
+ * second line in 52px, Working and Idle keep the strip's one-line row,
+ * `SIDE_TAB_ROW_CLASS`'s 32px.
  */
 export const SIDE_TAB_TWO_LINE_ROW_CLASS = "h-13";
 /**
  * A two-line row's trailing cell sits on its title's line: the 20px cell's
  * centre 7px below the row's content top, where the centred title/detail pair
- * (34px in the 52px row) puts the title's centre.
+ * (38px in the 52px row) puts the title's centre.
  */
 export const SIDE_TAB_TWO_LINE_TRAILING_CLASS = "mt-1.75 self-start";
 /**
@@ -70,7 +71,7 @@ export const SIDE_TAB_TWO_LINE_TRAILING_CLASS = "mt-1.75 self-start";
 const SIDE_STRIP_GROUND_FILL_CLASS = "bg-canvas md:bg-shell-ground";
 /** A section header's button: the "Tasks" label's type, as a full-width row. */
 export const SIDE_STRIP_SECTION_HEADER_CLASS =
-  "group/side-section flex w-full shrink-0 items-center gap-1 rounded-md px-2 pt-2 pb-1 text-start text-overline font-medium uppercase tracking-wide outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 [-webkit-app-region:no-drag]";
+  "group/side-section flex w-full shrink-0 items-center gap-1 rounded-md px-2 pt-2 pb-1 text-start text-ui-xs font-medium uppercase tracking-wide outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 [-webkit-app-region:no-drag]";
 /**
  * The live list's section header sticks to the top of the list in the strip's
  * own ground, so the rows that scroll under it are hidden and the header of the
@@ -83,26 +84,26 @@ export const SIDE_STRIP_STICKY_SECTION_HEADER_CLASS = cn(
   SIDE_STRIP_GROUND_FILL_CLASS,
 );
 /**
- * What covers the Activity list's scrollport: the sticky header's 26px at the
+ * What covers the Activity list's scrollport: the sticky header's 28px at the
  * top and the bottom fade's 1.25rem. Revealing a row (an activation, a
  * shortcut) keeps it clear of both.
  */
 export const SIDE_STRIP_SECTIONED_SCROLL_PADDING_CLASS =
-  "scroll-pt-6.5 scroll-pb-5";
+  "scroll-pt-7 scroll-pb-5";
 /**
  * The "↑ N need you" chip's place: laid over the stuck header's own row, on
  * its padding and its count's line, so it sits right before the count and
  * takes no room of its own. Only the chip takes the pointer.
  */
 export const SIDE_STRIP_NEEDS_YOU_CHIP_ROW_CLASS =
-  "pointer-events-none absolute inset-0 flex items-center justify-end gap-1 px-2 pt-2 pb-1 text-overline font-medium tracking-wide";
+  "pointer-events-none absolute inset-0 flex items-center justify-end gap-1 px-2 pt-2 pb-1 text-ui-xs font-medium tracking-wide";
 /**
  * The chip's words, which go first where the header is narrow (192px): wider
  * than this, the longest section name, the words and the count all fit on the
  * row, so the chip never sits over the name.
  */
 export const SIDE_STRIP_NEEDS_YOU_CHIP_WORDS_CLASS =
-  "hidden @min-[13.5rem]/section-header:inline";
+  "hidden @min-[13.875rem]/section-header:inline";
 /**
  * A row that changes section slides from its old place to its new one in
  * 200ms, on a strong ease-out: it starts fast so the eye catches it, then
@@ -117,7 +118,15 @@ export const SIDE_STRIP_ARRIVAL_GLOW_MS = 600;
  * the row's own padding.
  */
 export const SIDE_TAB_LEADING_CLASS = "size-4 me-2";
-export const SIDE_TAB_TITLE_CLASS = "text-[0.8125rem] leading-4";
+/** The strip's titles: every row's, a project header's and a nav row's. */
+export const SIDE_TAB_TITLE_CLASS = "text-ui-md leading-5";
+/**
+ * What sits beside or under a title, a step below it: a second line, a time, a
+ * count, a label's name and a nested agent.
+ */
+export const SIDE_TAB_META_CLASS = "text-[0.8125rem] leading-4";
+/** The Task panel header's title, which keeps the panel's own smaller size. */
+export const PANEL_TASK_HEADER_TITLE_CLASS = "text-[0.8125rem] leading-4";
 export const SIDE_TAB_TRAILING_CLASS = "min-w-5 h-5";
 export const SIDE_TAB_ACTIVE_CLASS = "bg-foreground/8";
 export const SIDE_TAB_HOVER_CLASS = "hover:bg-foreground/5";
@@ -205,11 +214,11 @@ export const SIDE_TAB_GROUP_HEADER_CLASS = "h-7";
 export const SIDE_TAB_GROUP_NAME_CLASS =
   "font-medium text-(--side-tab-group-name,var(--side-tab-group-color))";
 /**
- * The Activity view's block label: a 20px line in 11px medium text, under the
+ * The Activity view's block label: a 20px line in 12px medium text, under the
  * section header's own weight so the sections stay the loudest structure.
  */
 export const SIDE_TAB_GROUP_LABEL_CLASS =
-  "flex h-5 shrink-0 items-center gap-1 px-2 text-overline font-medium select-none";
+  "flex h-5 shrink-0 items-center gap-1 px-2 text-ui-xs font-medium select-none";
 /**
  * A collapsed-rail tile (D4): the collapsed row itself, 40x44 with a 10px
  * radius, stacking the monogram over the meter 4px apart.
@@ -243,12 +252,13 @@ export const PIP_FILL: Readonly<Record<MeterPip, string>> = {
 export const STRIP_AGENT_GROUP_CLASS =
   "flex flex-col ms-2 border-s border-foreground/15 dark:border-border/70";
 /**
- * A nested agent row: 26px tall, 12px text, muted at rest, with the strip's
+ * A nested agent row: 26px tall, 13px text, muted at rest, with the strip's
  * own hover tint. The 8px start padding sets the agent's glyph just inside the
  * guide, and the gap takes the name one step past.
  */
 export const STRIP_AGENT_ROW_CLASS = cn(
-  "flex h-6.5 w-full min-w-0 items-center gap-2 rounded-md px-2 text-start text-ui-xs text-muted-foreground outline-none select-none",
+  "flex h-6.5 w-full min-w-0 items-center gap-2 rounded-md px-2 text-start text-muted-foreground outline-none select-none",
+  SIDE_TAB_META_CLASS,
   "transition-colors duration-100 ease-[ease] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [-webkit-app-region:no-drag]",
   SIDE_TAB_TILE_HOVER_CLASS,
 );
@@ -340,11 +350,11 @@ export const SIDE_SPLIT_RAIL_CLASS =
 export const SIDE_SPLIT_DETAIL_INSET_CLASS = "ps-8 pe-1.5";
 /**
  * The caption over one half's agents under a pair: a 12px split icon with that
- * half's pane filled, then its title, in 11px muted text, on the agent rows'
+ * half's pane filled, then its title, in 12px muted text, on the agent rows'
  * own padding and gap so the title lines up with their names.
  */
 export const SIDE_SPLIT_CAPTION_CLASS =
-  "flex h-5 min-w-0 items-center gap-2 px-2 text-overline font-normal text-muted-foreground";
+  "flex h-5 min-w-0 items-center gap-2 px-2 text-ui-xs font-normal text-muted-foreground";
 /** The inline rename input in an expanded row's title slot. */
 export const SIDE_TAB_TITLE_INPUT_CLASS =
   "min-w-0 flex-1 rounded-sm border border-border bg-background px-1 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -355,7 +365,10 @@ export const SIDE_STRIP_INSET_CLASS = "px-2";
 /** The foot: 8px around and between its controls. */
 export const SIDE_STRIP_FOOT_CLASS = "gap-2 p-2";
 /** A group header's member count. */
-export const SIDE_TAB_GROUP_COUNT_CLASS = "text-ui-xs tabular-nums";
+export const SIDE_TAB_GROUP_COUNT_CLASS = cn(
+  SIDE_TAB_META_CLASS,
+  "tabular-nums",
+);
 /**
  * A nav control's collapsed form - the expand toggle, Notifications, All tasks, New
  * Task and the avatar: a 32px icon tile (D6), on the rail's axis. The rail's
@@ -400,7 +413,7 @@ export const SIDE_STRIP_NAV_TILE_UNKNOWN_DOT_CLASS =
   "absolute top-0.75 right-0.75 bg-canvas md:bg-shell-ground ring-2 ring-canvas md:ring-shell-ground";
 /** The "Tasks · N" label above the rows. */
 export const SIDE_STRIP_SECTION_LABEL_CLASS =
-  "px-2 pt-2 text-overline font-medium uppercase tracking-wide";
+  "px-2 pt-2 text-ui-xs font-medium uppercase tracking-wide";
 /** A project's header in the By project view: set off from the run above it. */
 export const SIDE_STRIP_PROJECT_HEADER_CLASS =
   "shrink-0 pt-2 font-semibold [-webkit-app-region:no-drag]";
@@ -414,6 +427,16 @@ export const SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS =
 export const SIDE_STRIP_NESTED_ROW_CLASS = "ps-9.5";
 /** A split pair's row under a header: its icon starts there too. */
 export const SIDE_STRIP_NESTED_SPLIT_CLASS = "ps-8.5";
+/** A group's "N idle" line, its chevron where the rows' titles start. */
+export const SIDE_STRIP_IDLE_FOLD_CLASS = cn(
+  "flex h-7 w-full shrink-0 items-center gap-1 rounded-lg pe-2 text-start text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [-webkit-app-region:no-drag]",
+  SIDE_TAB_META_CLASS,
+);
+/** The states of a header's tasks, each a mark and a count. */
+export const SIDE_STRIP_STATE_TALLY_CLASS = cn(
+  "flex shrink-0 items-center gap-1.5 font-normal tabular-nums",
+  SIDE_TAB_META_CLASS,
+);
 /** A header and its rows, spaced as the list spaces them. */
 export const SIDE_STRIP_PROJECT_GROUP_CLASS = "flex shrink-0 flex-col gap-0.5";
 /**

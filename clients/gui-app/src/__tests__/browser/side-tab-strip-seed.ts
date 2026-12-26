@@ -6,10 +6,12 @@ import {
 import type { EpicStreamClientFactory } from "@/stores/epics/open-epic/store";
 import { openStoreForTest } from "@/stores/epics/open-epic/test-support/open-store-for-test";
 import type { ChatProjection } from "@/stores/epics/open-epic/types";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { __setAgentActivityStateForTests } from "@/stores/agent-activity-store";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { useAppLocalNotificationsStore } from "@/stores/notifications/app-local-notifications-store";
 import { useCloudNotificationsStore } from "@/stores/notifications/cloud-notifications-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { tabItemId, tabRefKey, type StripItem } from "@/stores/tabs/layout";
 import { useTabsStore } from "@/stores/tabs/store";
 import type { TabCustomizations } from "@/stores/tabs/tab-groups";
@@ -336,6 +338,36 @@ export function seedSideStripSections(): void {
     ],
     summary: { totalCount: 4, unreadCount: 4, attentionCount: 2 },
     version: 1,
+  });
+}
+
+/**
+ * `seedSideStripSections`' tasks in projects: Traycer holds one in each state
+ * and two idle, Website two that need the person and one working, and React UI
+ * performance is in none.
+ */
+export function seedSideStripProjects(): void {
+  const filed = (names: ReadonlyArray<string>) =>
+    names.map((name, addedAt) => ({
+      taskId: `fixture-${name}`,
+      title: name,
+      addedAt,
+    }));
+  useProjectsStore.setState({
+    projects: [
+      projectFixture({
+        id: "traycer",
+        name: "Traycer",
+        color: "#8ab4f8",
+        tasks: filed(["staging", "release", "gui", "layout", "launch"]),
+      }),
+      projectFixture({
+        id: "website",
+        name: "Website",
+        color: "#81c995",
+        tasks: filed(["onboarding", "migration", "cookie", "host"]),
+      }),
+    ],
   });
 }
 

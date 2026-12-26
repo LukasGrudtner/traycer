@@ -48,14 +48,18 @@ import {
   twoLineStatusOf,
 } from "@/components/layout/tabs/side-strip/strip-section-row";
 import {
+  sectionRank,
   STRIP_SECTION_LABEL,
   type StripSection,
 } from "@/components/layout/tabs/side-strip/strip-sections";
+import { StripStateTallyMarks } from "@/components/layout/tabs/side-strip/strip-state-tally";
+import type { StripStateTally } from "@/components/layout/tabs/side-strip/strip-project-states";
 import { MonogramChip } from "@/components/layout/tabs/monogram-chip";
 import { tabAutoTint } from "@/components/layout/tabs/tab-identity";
 import {
   SIDE_STRIP_ACCOUNT_ROW_CLASS,
   SIDE_STRIP_FOOT_CLASS,
+  SIDE_STRIP_IDLE_FOLD_CLASS,
   SIDE_STRIP_INSET_CLASS,
   SIDE_STRIP_LIST_CLASS,
   SIDE_STRIP_NAV_TILE_CLASS,
@@ -453,38 +457,58 @@ export function AppFrameStripTaskRows(props: {
 
 /**
  * The By project view as the strip draws it: every task but the last under one
- * project's header, the last under "No project".
+ * project's header, the one that needs the person first, and the last, an idle
+ * one, folded under "No project".
  */
 function AppFrameProjectRows(props: {
   readonly tasks: ReadonlyArray<AppFrameTask>;
   readonly joined: SheetJoin | null;
 }): ReactNode {
-  const row = (task: AppFrameTask): ReactNode => (
-    <AppFrameTaskRow
-      key={task.id}
-      task={task}
-      joined={props.joined}
-      section={null}
-      nested
-    />
-  );
+  const filed = props.tasks
+    .slice(0, -1)
+    .map((task) => ({ task, section: appFrameSectionOf(task) }))
+    .toSorted((a, b) => sectionRank(a.section) - sectionRank(b.section));
+  const countOf = (section: StripSection): number =>
+    filed.filter((entry) => entry.section === section).length;
   return (
     <>
-      <AppFrameProjectHeader name="Website" color={TAB_COLORS[0].value} />
-      {props.tasks.slice(0, -1).map(row)}
-      <AppFrameProjectHeader name="No project" color={null} />
-      {props.tasks.slice(-1).map(row)}
+      <AppFrameProjectHeader
+        name="Website"
+        color={TAB_COLORS[0].value}
+        tally={{
+          needsYou: countOf("needs-you"),
+          failed: 0,
+          done: 0,
+          working: countOf("working"),
+        }}
+      />
+      {filed.map(({ task, section }) => (
+        <AppFrameTaskRow
+          key={task.id}
+          task={task}
+          joined={props.joined}
+          section={section}
+          nested
+        />
+      ))}
+      <AppFrameProjectHeader name="No project" color={null} tally={null} />
+      <span
+        className={cn(SIDE_STRIP_IDLE_FOLD_CLASS, SIDE_STRIP_NESTED_ROW_CLASS)}
+      >
+        <ChevronRight aria-hidden className="size-3 shrink-0" />1 idle
+      </span>
     </>
   );
 }
 
 /**
  * A project's header, or with no colour the "No project" one, open: its
- * chevron, its dot or the dot's width, and its name.
+ * chevron, its dot or the dot's width, its name, and its tasks' states.
  */
 function AppFrameProjectHeader(props: {
   readonly name: string;
   readonly color: string | null;
+  readonly tally: StripStateTally | null;
 }): ReactNode {
   return (
     <span className={cn(SIDE_STRIP_PROJECT_HEADER_CLASS, "flex items-end")}>
@@ -509,6 +533,9 @@ function AppFrameProjectHeader(props: {
           <OrganizationDot color={props.color} />
         )}
         <span className="min-w-0 flex-1 truncate">{props.name}</span>
+        {props.tally === null ? null : (
+          <StripStateTallyMarks tally={props.tally} />
+        )}
       </span>
     </span>
   );
@@ -570,8 +597,8 @@ function AppFrameSectionedRows(props: {
 
 /**
  * An expanded task row: the title, flush to the row's padding, and the meter
- * while more than one agent is live. In the Activity view (`section` set) it
- * has that section's height and weight, and the Needs you row is the two-line
+ * while more than one agent is live. In the Activity and By project views
+ * (`section` set) it has its state's height and weight, and the Needs you row is the two-line
  * one the strip draws for a task waiting on a reply.
  */
 function AppFrameTaskRow(props: {

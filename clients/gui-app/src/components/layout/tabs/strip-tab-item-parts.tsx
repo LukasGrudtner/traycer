@@ -2,7 +2,10 @@ import { isPreservedOrphanEpic } from "./preserved-orphan-epic";
 import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { useTitleBarDragSuppression } from "@/stores/layout/title-bar-drag-store";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { TabContextMenuContent } from "@/components/layout/tabs/tab-strip-context-menu";
+import {
+  TabContextMenuContent,
+  type TabReviewItems,
+} from "@/components/layout/tabs/tab-strip-context-menu";
 import type { HeaderTab } from "@/stores/tabs/types";
 import type { StripTabItem, StripTabItemInput } from "./use-strip-tab-item";
 
@@ -18,6 +21,8 @@ export function StripTabContextMenu(props: {
     | "setTaskPinned"
   >;
   readonly input: StripTabItemInput;
+  /** `null` on a tab with nothing to review. */
+  readonly review: TabReviewItems | null;
   readonly children: ReactElement;
 }): ReactNode {
   const { item, input } = props;
@@ -54,6 +59,7 @@ export function StripTabContextMenu(props: {
       <ContextMenuTrigger asChild>{props.children}</ContextMenuTrigger>
       <TabContextMenuContent
         tab={item.displayTab}
+        review={props.review}
         canClose={item.canClose}
         canCloseOtherTabs={input.canCloseOtherTabs}
         canOpenInNewWindow={input.canOpenInNewWindow}
