@@ -106,6 +106,10 @@ import { CommentsPanelSkeleton } from "@/components/epic-canvas/skeletons/commen
 import { FileTreePanelSkeleton } from "@/components/epic-canvas/skeletons/file-tree-panel-skeleton";
 import { TerminalsPanelSkeleton } from "@/components/epic-canvas/skeletons/terminals-panel-skeleton";
 import { CommentSidebarPanel } from "@/components/comments";
+import {
+  LiveSessionSummaryPanel,
+  SessionSummaryPanel,
+} from "@/components/session-summary/session-summary-panel";
 import { Sidebar } from "@/components/ui/sidebar";
 import { DropLine } from "@/components/ui/drop-line";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -532,6 +536,14 @@ const emptyLoadingSlots = (
 });
 
 const PANEL_SLOTS_BY_ID: Readonly<Record<LeftPanelId, LeftPanelModeSlots>> = {
+  summary: {
+    live: {
+      Body: SummaryPanelBody,
+      Actions: null,
+      Subtitle: null,
+    },
+    loading: emptyLoadingSlots(SummaryLoadingPanelBody),
+  },
   chats: {
     live: {
       Body: ChatsPanelBody,
@@ -834,10 +846,16 @@ export function EpicLeftPanelLoadingHost(props: EpicLeftPanelHostProps) {
   );
 }
 
-function PanelBodyDropRegion(props: { readonly children: ReactNode }) {
+function PanelBodyDropRegion(props: {
+  readonly sizing: LeftPanelDefinition["sizing"];
+  readonly children: ReactNode;
+}) {
+  // A section sized by its content has no height to share out, and `flex-1`
+  // would start its body at none.
+  const grow = props.sizing === "content" ? "flex-initial" : "flex-1";
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+    <div className={cn("flex min-h-0 flex-col overflow-hidden", grow)}>
+      <div className={cn("flex min-h-0 flex-col overflow-auto", grow)}>
         {props.children}
       </div>
     </div>
@@ -902,6 +920,7 @@ export function LeftPanelBody(props: {
           epicId={epicId}
           tabId={tabId}
           panel={panels[0]}
+          sizing="share"
           // A lone panel IS the sidebar body, so it is never collapsible and
           // a flag left in a record by a pair the user has since taken apart
           // is inert rather than obeyed (L-157, R5R-01).
@@ -957,6 +976,10 @@ function useLeftPanelBodyDropCue(
  * only, then commits fractions which map back to weights preserving the
  * stack's current weight sum.
  *
+ * A section sized by its CONTENT takes no weight and has no handle: it is as
+ * tall as what it shows, up to a limit past which it scrolls, and the other
+ * open members split what is left.
+ *
  * A COLLAPSED section hands its space to the open members rather than leaving
  * a gap: it goes `flex-none` at its header height, and the handles and
  * weights are the open members' alone. That is what makes a per-section collapse
@@ -982,21 +1005,24 @@ function StackedPanelSections(props: {
   const collapsedById = useEpicLeftPanelStore(
     (s) => s.panelSectionCollapsedByPanelId,
   );
-  // At least one member is open, whatever the flags say (L-170, L-181). The
+  // At least one member that shares the column is open, whatever the flags say
+  // (L-170, L-181): a section sized by its content cannot fill it. The
   // flags are per panel and outlive the stack: unstacking or hiding the one
   // member that was open leaves a stack of members that were all collapsed,
   // and drawing that as title rows over an empty column is the state the
-  // last-open rule exists to rule out. The top member opens in that case; its
+  // last-open rule exists to rule out. The top such member opens in that case; its
   // flag is left alone, so the rule costs nothing once another member opens.
   const { collapsedFlags, expanded, fractions, referenceSum } = useMemo(() => {
-    const allCollapsed = panels.every(
-      (panel) => collapsedById[panel.id] === true,
-    );
+    const sharing = panels.filter((panel) => panel.sizing === "share");
+    const heldOpen = sharing.every((panel) => collapsedById[panel.id] === true)
+      ? sharing.at(0)
+      : undefined;
     const flags = panels.map(
-      (panel, index) =>
-        collapsedById[panel.id] === true && !(allCollapsed && index === 0),
+      (panel) => collapsedById[panel.id] === true && panel !== heldOpen,
     );
-    const open = panels.filter((_panel, index) => !flags[index]);
+    const open = panels.filter(
+      (panel, index) => panel.sizing === "share" && !flags[index],
+    );
     const fallback = 100 / open.length;
     const weights = open.map((panel) => {
       const stored = weightsByPanelId[panel.id];
@@ -1022,16 +1048,18 @@ function StackedPanelSections(props: {
     },
     [expanded, referenceSum, setPanelSectionWeights],
   );
-  // Whether this member may be collapsed: never the last expanded one of the
-  // stack (L-170, L-181). A member that is collapsed keeps its control,
-  // because that control is its Expand.
-  const collapsibleFor = (collapsed: boolean): boolean =>
-    collapsed || expanded.length > 1;
+  // Whether this member may be collapsed: never the last expanded one that
+  // shares the column (L-170, L-181). A member that is collapsed keeps its
+  // control, because that control is its Expand.
+  const collapsibleFor = (
+    panel: LeftPanelDefinition,
+    collapsed: boolean,
+  ): boolean => collapsed || panel.sizing === "content" || expanded.length > 1;
   // The open members split the column on their stored weights with a handle
-  // between each two; a collapsed member is its header alone, drawn inside
-  // the split child of the open member above it (or ahead of the split when
-  // it is above them all), so every handle sits between two split children
-  // and resizes only open members.
+  // between each two; a member outside the split (collapsed, or sized by its
+  // content) is drawn inside the split child of the open member above it (or
+  // ahead of the split when it is above them all), so every handle sits
+  // between two split children and resizes only the members that split.
   const leading: ReactNode[] = [];
   const groups: { panel: LeftPanelDefinition; trailing: ReactNode[] }[] = [];
   panels.forEach((panel, index) => {
@@ -1042,11 +1070,13 @@ function StackedPanelSections(props: {
         epicId={epicId}
         tabId={tabId}
         panel={panel}
-        collapsible={collapsibleFor(collapsed)}
+        sizing={panel.sizing}
+        collapsible={collapsibleFor(panel, collapsed)}
         collapsed={collapsed}
       />
     );
-    if (!collapsed) groups.push({ panel, trailing: [section] });
+    if (!collapsed && panel.sizing === "share")
+      groups.push({ panel, trailing: [section] });
     else if (groups.length === 0) leading.push(section);
     else groups[groups.length - 1].trailing.push(section);
   });
@@ -1087,6 +1117,8 @@ function LeftPanelSection(props: {
   readonly epicId: string;
   readonly tabId: string;
   readonly panel: LeftPanelDefinition;
+  /** How it takes height while open; a lone section fills the column. */
+  readonly sizing: LeftPanelDefinition["sizing"];
   /** Whether this section offers a collapse control at all (L-157, L-170). */
   readonly collapsible: boolean;
   readonly collapsed: boolean;
@@ -1101,6 +1133,7 @@ function LeftPanelSection(props: {
           epicId={props.epicId}
           tabId={props.tabId}
           panel={props.panel}
+          sizing={props.sizing}
           collapsible={props.collapsible}
           collapsed={props.collapsed}
         />
@@ -1116,6 +1149,7 @@ function LeftPanelSection(props: {
       epicId={props.epicId}
       tabId={props.tabId}
       panel={props.panel}
+      sizing={props.sizing}
       collapsible={props.collapsible}
       collapsed={props.collapsed}
     />
@@ -1126,6 +1160,7 @@ function LeftPanelSectionContent(props: {
   readonly epicId: string;
   readonly tabId: string;
   readonly panel: LeftPanelDefinition;
+  readonly sizing: LeftPanelDefinition["sizing"];
   readonly collapsible: boolean;
   readonly collapsed: boolean;
 }) {
@@ -1139,7 +1174,8 @@ function LeftPanelSectionContent(props: {
     <section
       className={cn(
         "group/panel-section relative flex min-h-0 flex-col border-b border-border/60 last:border-b-0",
-        collapsed ? "flex-none" : "flex-1",
+        collapsed || props.sizing === "content" ? "flex-none" : "flex-1",
+        !collapsed && props.sizing === "content" && "max-h-[45%]",
       )}
       data-testid={`epic-left-panel-section-${props.panel.id}`}
       data-left-panel-section-id={props.panel.id}
@@ -1152,7 +1188,7 @@ function LeftPanelSectionContent(props: {
         collapsed={collapsed}
       />
       {collapsed ? null : (
-        <PanelBodyDropRegion>
+        <PanelBodyDropRegion sizing={props.sizing}>
           <Body epicId={props.epicId} tabId={props.tabId} />
         </PanelBodyDropRegion>
       )}
@@ -1237,6 +1273,17 @@ function SidebarReparentPanelDropZone(props: {
     >
       {children}
     </div>
+  );
+}
+
+function SummaryPanelBody(props: LeftPanelBodyProps): ReactNode {
+  return <LiveSessionSummaryPanel epicId={props.epicId} beforeOpen={null} />;
+}
+
+/** Before the session opens: what this device remembers, with no agents to read a state from. */
+function SummaryLoadingPanelBody(props: LeftPanelBodyProps): ReactNode {
+  return (
+    <SessionSummaryPanel epicId={props.epicId} state={null} beforeOpen={null} />
   );
 }
 

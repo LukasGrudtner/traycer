@@ -28,6 +28,7 @@ import { sameFieldList } from "@/lib/layout/layout-values";
 import {
   DEFAULT_RAIL,
   highestDividerSeq,
+  isRailBeforeSummary,
   normalizeRail,
   RAIL_REGION_IDS,
   type RailEntry,
@@ -520,15 +521,18 @@ function persistedBarHost(value: unknown, fallback: BarHost): BarHost {
  * The rail as it was stored. Structure only: `normalizeRail` decides which
  * panels are missing and where they land.
  *
- * A stored list that survives as NOTHING - an empty array, or ten entries
+ * A stored list that survives as NOTHING - an empty array, or only entries
  * this build has no case for - falls back to the shipped rail rather than to
- * `normalizeRail`'s answer for `[]`, which is all ten panels with no dividers
- * at all and is not a grouping anybody chose (G1-22).
+ * `normalizeRail`'s answer for `[]`, which is all eleven panels with no dividers
+ * at all and is not a grouping anybody chose (G1-22). So does the rail that
+ * shipped before Session summary ({@link isRailBeforeSummary}).
  */
 function persistedRail(value: unknown): ReadonlyArray<RailEntry> {
   if (!Array.isArray(value)) return DEFAULT_RAIL;
   const entries = readRailEntries(value);
-  return entries.length === 0 ? DEFAULT_RAIL : entries;
+  return entries.length === 0 || isRailBeforeSummary(entries)
+    ? DEFAULT_RAIL
+    : entries;
 }
 
 function readRailEntries(

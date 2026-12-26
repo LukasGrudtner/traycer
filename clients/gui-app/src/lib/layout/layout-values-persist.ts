@@ -87,6 +87,7 @@ function resolveOverrides(
     access: accessPatch(stored.access),
     model: modelPatch(stored.model),
     mic: shownPatch(stored.mic),
+    railSummary: railPatch(stored.railSummary),
     railAgents: railPatch(stored.railAgents),
     railTerminals: railPatch(stored.railTerminals),
     railBrowsers: railPatch(stored.railBrowsers),

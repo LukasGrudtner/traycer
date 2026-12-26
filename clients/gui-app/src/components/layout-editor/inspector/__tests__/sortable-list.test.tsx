@@ -878,8 +878,9 @@ describe("a keyboard step goes past a row that cannot move (G6)", () => {
     expect(
       useLayoutStore.getState().arrangement.rail.map((entry) => entry.id),
     ).toEqual([
+      "railSummary",
+      "stack:railSummary+railArtifacts+railAgents",
       "railArtifacts",
-      "stack:railArtifacts+railAgents",
       "railAgents",
       "railTerminals",
       "railBrowsers",

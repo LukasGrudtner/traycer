@@ -17,6 +17,7 @@ import {
   type OpenedStoreForTest,
 } from "@/stores/epics/open-epic/test-support/open-store-for-test";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useLastRequestStore } from "@/stores/session-summary/last-request-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import { __getOpenEpicRegistryForTests } from "@/lib/registries/epic-session-registry";
 import {
@@ -126,6 +127,7 @@ afterEach(() => {
   handles.length = 0;
   __resetAgentActivityStoreForTests();
   useProjectsStore.setState({ projects: [] });
+  useLastRequestStore.setState({ byTaskId: {} });
   window.localStorage.clear();
 });
 
@@ -173,6 +175,37 @@ describe("SideTabHoverCardBody", () => {
     );
 
     expect(screen.getByLabelText("Project A").textContent).toBe("Project A");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows the person's requests in the task, with nothing to press", () => {
+    useLastRequestStore.setState({
+      byTaskId: {
+        "epic-cold": {
+          request: {
+            chatId: "chat-1",
+            hostId: "host-a",
+            messageId: "message-1",
+            at: Date.now(),
+            text: "Keep the old export button",
+          },
+          startedWith: "Add CSV export",
+          recordedAt: 1,
+        },
+      },
+    });
+    render(
+      <SideTabHoverCardBody
+        title="Fix login"
+        epicId="epic-cold"
+        projectTaskId={null}
+        badge={null}
+        agents={NO_LIVE_AGENTS}
+      />,
+    );
+
+    expect(screen.getByText("Keep the old export button")).not.toBeNull();
+    expect(screen.getByText("Add CSV export")).not.toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
 

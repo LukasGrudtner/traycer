@@ -322,7 +322,7 @@ test.describe("the canvas at the top placement", () => {
   test("a real drag of a rail icon across a divider is one history step", async () => {
     // The tight geometry, on the rail as it is measured: the divider sits
     // right before Terminals (a 4px gap, an 8px divider, a 4px gap), Files and
-    // the Agents group (a stacked pair draws one icon, G3) before it.
+    // the Session summary group (a stack draws one icon, G3) before it.
     // Terminals' leading edge is aimed DROP_OVERSHOOT past the divider and the
     // pointer placed half a member behind it, so the pointer travels further
     // than the member (`drag-engine.ts` takes its grab point at the move that
@@ -788,7 +788,7 @@ test.describe("the canvas at the top placement", () => {
 /**
  * The regions the sample scene draws, in the order the assertions walk them.
  * The three it does not draw (`homeTab`, `usageLimits`, `resourceMonitor`,
- * plus `railArtifacts` inside Agents' group icon) are shell chrome the app
+ * plus `railAgents` and `railArtifacts` inside Session summary's group icon) are shell chrome the app
  * column draws outside the sample tab, which this fixture has no host for.
  * `railSimulators` is out for a rule of its own: the panel draws where a
  * machine can run a simulator or the task holds one, and the sample task holds
@@ -799,7 +799,7 @@ test.describe("the canvas at the top placement", () => {
  * instead of failing as "no node on the canvas".
  */
 const CANVAS_REGIONS = [
-  "railAgents",
+  "railSummary",
   "railTerminals",
   "railBrowsers",
   "railGitDiff",
@@ -983,13 +983,14 @@ const DROP_OVERSHOOT = 18;
  * Files joined the rail, and the measured geometry the overshoot is tuned on
  * is unchanged.
  *
- * `stack:railAgents+railArtifacts` is the shipped rail's one stack LINK
- * (L-166), named after the PAIR it joins. It is a member of the order like any
- * other entry, so it is named here; the rail draws the pair as one icon (G3).
+ * `stack:railSummary+railAgents+railArtifacts` is the shipped rail's one stack
+ * LINK (L-166), named after the members it joins. It is a member of the order like any
+ * other entry, so it is named here; the rail draws the stack as one icon (G3).
  */
 const TERMINALS_ABOVE_THE_DIVIDER = [
+  "railSummary",
+  "stack:railSummary+railAgents+railArtifacts",
   "railAgents",
-  "stack:railAgents+railArtifacts",
   "railArtifacts",
   "railTerminals",
   "divider:1",

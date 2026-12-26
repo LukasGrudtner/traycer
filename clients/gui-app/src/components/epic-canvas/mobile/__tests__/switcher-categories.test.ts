@@ -69,6 +69,7 @@ describe("switcherCategories", () => {
       // Every other panel named, so normalization inserts none into the stack.
       ...(
         [
+          "railSummary",
           "railArtifacts",
           "railPullRequests",
           "railFileTree",

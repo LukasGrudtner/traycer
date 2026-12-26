@@ -1346,6 +1346,7 @@ const ANALYTICS_LAYOUT_REGIONS = new Set<string>(
     access: true,
     model: true,
     mic: true,
+    railSummary: true,
     railAgents: true,
     railTerminals: true,
     railBrowsers: true,
