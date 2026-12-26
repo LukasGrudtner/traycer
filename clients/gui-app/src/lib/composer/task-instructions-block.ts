@@ -30,10 +30,9 @@ export function buildTaskInstructionsBlock(
 }
 
 export function isTaskInstructionsBlock(text: string): boolean {
-  return (
-    text.startsWith(OPENING) &&
-    text.endsWith(`\n${CLOSE_TAG}`) &&
-    text.indexOf(OPEN_TAG, 1) === -1 &&
-    text.indexOf(CLOSE_TAG) === text.length - CLOSE_TAG.length
-  );
+  if (!text.startsWith(OPENING) || !text.endsWith(`\n${CLOSE_TAG}`)) {
+    return false;
+  }
+  const body = text.slice(OPEN_TAG.length, -CLOSE_TAG.length);
+  return !body.includes(OPEN_TAG) && !body.includes(CLOSE_TAG);
 }
