@@ -54,11 +54,19 @@ interface ProjectDefaultsNotice {
   readonly reason: "unavailable" | "unread";
 }
 
+interface AwaitedFolders {
+  readonly projectId: string;
+  /** Whether they take the place of folders the draft starts with. */
+  readonly replace: boolean;
+}
+
 interface LandingProjectState {
   /** The project whose defaults a draft's composer has yet to apply. */
   readonly queuedDefaultsByDraftId: Readonly<Partial<Record<string, string>>>;
   /** A project picked where there is no draft yet to take its folders. */
-  readonly awaitingFoldersByDraftId: Readonly<Partial<Record<string, string>>>;
+  readonly awaitingFoldersByDraftId: Readonly<
+    Partial<Record<string, AwaitedFolders>>
+  >;
   readonly noticeByDraftId: Readonly<
     Partial<Record<string, ProjectDefaultsNotice>>
   >;
@@ -91,6 +99,31 @@ export function setLandingDraftProject(
   bindProjectFolders(draftId, previousProjectId, projectId);
   queueProjectDefaults(draftId, projectId);
   chooseProjectFoldersAgain(draftId, projectId);
+}
+
+/**
+ * Puts a draft in the project as the project's own "+" does: with its folders
+ * on this computer, in place of the draft's. What is written in it stays.
+ */
+export function putLandingDraftInProject(
+  draftId: string,
+  projectId: string,
+): void {
+  // A draft already in it takes the defaults as the project has them now.
+  if (currentBinding(draftId)?.projectId === projectId) {
+    reapplyLandingDraftDefaults(draftId);
+  } else {
+    setLandingDraftProject(draftId, projectId);
+  }
+  const project = selectProject(useProjectsStore.getState(), projectId);
+  if (project === null) return;
+  if (landingDraft(draftId) !== undefined) {
+    selectProjectFolders(draftId, project);
+    return;
+  }
+  const hostId = readComposerHostIdSnapshot();
+  if (hostId === null || projectFoldersOn(project, hostId).length === 0) return;
+  awaitFolders(draftId, { projectId, replace: true });
 }
 
 /**
@@ -234,26 +267,21 @@ export function releaseGoneDraftProjects(
 }
 
 /**
- * The draft a page was waiting on exists: gives it the folders, if it has none
- * and is still for that project.
+ * The draft a page was waiting on exists: gives it the folders, if it is still
+ * for that project and has none, or those it has are to be replaced.
  */
 export function settleAwaitedFolders(draftId: string): void {
   const { awaitingFoldersByDraftId } = useLandingProjectStore.getState();
-  const projectId = awaitingFoldersByDraftId[draftId];
-  if (projectId === undefined) return;
-  useLandingProjectStore.setState({
-    awaitingFoldersByDraftId: withDraftEntry(
-      awaitingFoldersByDraftId,
-      draftId,
-      null,
-    ),
-  });
+  const awaited = awaitingFoldersByDraftId[draftId];
+  if (awaited === undefined) return;
+  awaitFolders(draftId, null);
+  const { projectId, replace } = awaited;
   const draft = landingDraft(draftId);
   const project = selectProject(useProjectsStore.getState(), projectId);
   if (
     project === null ||
     draft === undefined ||
-    draft.workspace.folders.length > 0 ||
+    (draft.workspace.folders.length > 0 && !replace) ||
     currentBinding(draftId)?.projectId !== projectId
   ) {
     return;
@@ -570,11 +598,18 @@ function bindProjectFolders(
   }
   const awaiting =
     project !== null && draft === undefined && pageNeedsFolders(project);
+  awaitFolders(
+    draftId,
+    awaiting ? { projectId: project.id, replace: false } : null,
+  );
+}
+
+function awaitFolders(draftId: string, awaited: AwaitedFolders | null): void {
   useLandingProjectStore.setState((state) => ({
     awaitingFoldersByDraftId: withDraftEntry(
       state.awaitingFoldersByDraftId,
       draftId,
-      awaiting ? project.id : null,
+      awaited,
     ),
   }));
 }
