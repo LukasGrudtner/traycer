@@ -1,5 +1,5 @@
 /**
- * The four write-throughs a LIVE epic session owns: what the session knows
+ * The five write-throughs a LIVE epic session owns: what the session knows
  * that lives somewhere a session is not read from.
  *
  *  - the TAB NAME: the canvas store's tab record mirrors the session's title,
@@ -9,7 +9,8 @@
  *    title for those caches;
  *  - the HOME marker: the same caches' `home`, for the same reason;
  *  - what the task STARTED WITH: the message it was created with, kept on this
- *    device for the task list's card, which reads tasks with no session.
+ *    device for the task list's card, which reads tasks with no session;
+ *  - the session NOTE a bot keeps in the task, kept there for the same card.
  *
  * The first three used to be React effects - one in the mounted epic route, two in
  * `EpicSessionProvider` - so they ran only while something was on screen. A
@@ -46,6 +47,7 @@ import type { OpenEpicStoreHandle } from "@/stores/epics/open-epic/store";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { useHostLocalTasksStore } from "@/stores/layout/host-local-tasks-store";
 import { useLastRequestStore } from "@/stores/task-bots/last-request-store";
+import { recordSessionNote } from "@/stores/task-bots/session-note-recorder";
 import { isRealEpicTitle } from "@/lib/display-title";
 import {
   cloudEpicTasksQueryKeyMatchesScope,
@@ -461,7 +463,11 @@ export function attachEpicSessionWriteThroughs(
   spec: EpicSessionWriteThroughSpec,
 ): EpicSessionWriteThroughs {
   const tabNames = attachTabNameSync(spec);
-  const writers: AttachedWriter[] = [tabNames, attachStartedWithSync(spec)];
+  const writers: AttachedWriter[] = [
+    tabNames,
+    attachStartedWithSync(spec),
+    recordSessionNote(spec.epicId, spec.handle.store, () => mayWrite(spec)),
+  ];
   const { cacheUserId, queryClient } = spec;
   if (queryClient !== null && cacheUserId !== null) {
     writers.push(attachTitleCacheSync(spec, queryClient, cacheUserId));

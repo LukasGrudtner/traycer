@@ -24,10 +24,16 @@ const REQUEST = {
   text: "Keep the old export button",
 };
 
-function remember(requests: Omit<TaskRequests, "recordedAt"> | null): void {
+type Remembered = Pick<TaskRequests, "request" | "startedWith">;
+
+function remember(
+  requests: (Remembered & Partial<Pick<TaskRequests, "note">>) | null,
+): void {
   useLastRequestStore.setState({
     byTaskId:
-      requests === null ? {} : { [TASK]: { ...requests, recordedAt: 1 } },
+      requests === null
+        ? {}
+        : { [TASK]: { note: null, ...requests, recordedAt: 1, noteAt: 1 } },
   });
 }
 
@@ -55,28 +61,64 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("a task's requests", () => {
-  it("shows the last request and what the task started with", async () => {
+  it("shows the goal above the last request", async () => {
     remember({ request: REQUEST, startedWith: "Add CSV export" });
     await renderSummary(null);
-    expect(screen.getByTestId("task-last-request").textContent).toContain(
-      REQUEST.text,
-    );
-    expect(screen.getByTestId("task-started-with").textContent).toBe(
-      "Started withAdd CSV export",
+    const goal = screen.getByTestId("task-goal");
+    const request = screen.getByTestId("task-last-request");
+    expect(goal.textContent).toBe("GoalAdd CSV export");
+    expect(request.textContent).toContain("Your last request");
+    expect(request.textContent).toContain(REQUEST.text);
+    expect(goal.compareDocumentPosition(request)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });
 
-  it("leaves out the start when it is also the last request", async () => {
+  it("shows the note's goal and standing over the start and the request", async () => {
+    remember({
+      request: REQUEST,
+      startedWith: "Add CSV export",
+      note: { goal: "Export reports", standing: "Windows is left" },
+    });
+    await renderSummary(null);
+    expect(screen.getByTestId("task-requests-summary").textContent).toContain(
+      "GoalExport reportsWhere it standsWindows is leftYour last request",
+    );
+    expect(screen.queryByText("Add CSV export")).toBeNull();
+  });
+
+  it("keeps the start as the goal under a note that only says where it stands", async () => {
+    remember({
+      request: null,
+      startedWith: "Add CSV export",
+      note: { goal: null, standing: "Windows is left" },
+    });
+    await renderSummary(null);
+    expect(screen.getByTestId("task-goal").textContent).toBe(
+      "GoalAdd CSV export",
+    );
+    expect(screen.getByTestId("task-standing").textContent).toBe(
+      "Where it standsWindows is left",
+    );
+  });
+
+  it("shows one message once, as the goal, and still opens it", async () => {
     remember({ request: REQUEST, startedWith: REQUEST.text });
     await renderSummary(null);
-    expect(screen.getByText(REQUEST.text)).not.toBeNull();
-    expect(screen.queryByTestId("task-started-with")).toBeNull();
+    const row = screen.getByTestId("task-last-request");
+    expect(row.textContent).toContain("Goal");
+    expect(row.textContent).not.toContain("Your last request");
+    expect(screen.queryByTestId("task-goal")).toBeNull();
+    fireEvent.click(row);
+    expect(opened.calls).toHaveLength(1);
   });
 
-  it("shows the start alone while no request is known", async () => {
+  it("shows the goal alone while no request is known", async () => {
     remember({ request: null, startedWith: "Add CSV export" });
     await renderSummary(null);
-    expect(screen.getByText("Add CSV export")).not.toBeNull();
+    expect(screen.getByTestId("task-goal").textContent).toBe(
+      "GoalAdd CSV export",
+    );
     expect(screen.queryByTestId("task-last-request")).toBeNull();
   });
 

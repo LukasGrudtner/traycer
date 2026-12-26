@@ -36,7 +36,13 @@ function entry(
   recordedAt: number,
   startedWith: string | null,
 ): TaskRequests {
-  return { request: request(text, recordedAt), startedWith, recordedAt };
+  return {
+    request: request(text, recordedAt),
+    startedWith,
+    recordedAt,
+    note: null,
+    noteAt: 0,
+  };
 }
 
 function textOf(taskId: string): string | null {
@@ -202,11 +208,28 @@ describe("deletion", () => {
       request: null,
       startedWith: "Add export",
       recordedAt: 8,
+      note: null,
+      noteAt: 0,
     });
   });
 });
 
 describe("two windows", () => {
+  it("keeps a removed note removed over an older copy with a later request", async () => {
+    const note = { goal: "Export reports", standing: null };
+    useLastRequestStore.getState().setNote("task", note, 5);
+    useLastRequestStore.getState().setNote("task", null, 9);
+
+    otherWindowWrites({
+      task: { ...entry("Later", 20, null), note, noteAt: 5 },
+    });
+
+    await waitFor(() => {
+      expect(textOf("task")).toBe("Later");
+    });
+    expect(useLastRequestStore.getState().byTaskId.task.note).toBeNull();
+  });
+
   it("keeps this window's later request over an older write, and stores it again", async () => {
     useLastRequestStore.getState().setRequest("task", request("Newer", 10), 10);
 
@@ -234,6 +257,8 @@ describe("two windows", () => {
         request: request("Before", 3),
         startedWith: null,
         recordedAt: 12,
+        note: null,
+        noteAt: 0,
       },
     });
 

@@ -43,6 +43,8 @@ beforeEach(() => {
         },
         startedWith: "Add CSV export",
         recordedAt: 1,
+        note: null,
+        noteAt: 0,
       },
     },
   });

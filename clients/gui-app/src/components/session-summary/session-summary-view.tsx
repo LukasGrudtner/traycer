@@ -25,42 +25,102 @@ const ROW_CLASS: Readonly<Record<SummaryPlace, string>> = {
   card: "px-3 py-1.5",
 };
 
+/** The goal reads as the headline, so it keeps the most lines. */
+const GOAL_CLAMP: Readonly<Record<SummaryPlace, string>> = {
+  section: "line-clamp-4",
+  card: "line-clamp-3",
+};
+
+const STANDING_CLAMP: Readonly<Record<SummaryPlace, string>> = {
+  section: "line-clamp-4",
+  card: "line-clamp-2",
+};
+
+const REQUEST_CLAMP: Readonly<Record<SummaryPlace, string>> = {
+  section: "line-clamp-3",
+  card: "line-clamp-2",
+};
+
 /**
- * The person's last request in a task and the message the task started with,
- * in their own words. The start is left out when it is also the last request.
+ * What a task is for, where it stands and the person's last request in it. The
+ * goal and the standing are the task's note's; without a goal there, the goal
+ * is the message the task was created with. While the goal is also the last
+ * request, the request's row alone shows it, under the goal's name.
  */
 export function RequestsSummaryView(props: {
-  readonly requests: Pick<TaskRequests, "request" | "startedWith">;
+  readonly requests: Pick<TaskRequests, "request" | "startedWith" | "note">;
   readonly place: SummaryPlace;
   readonly onOpenRequest: (request: LastRequest) => void;
 }): ReactNode {
   const { place } = props;
-  const { request, startedWith } = props.requests;
+  const { request, startedWith, note } = props.requests;
+  const goal = note?.goal ?? startedWith;
+  const standing = note?.standing ?? null;
+  const requestIsGoal = request !== null && request.text === goal;
+  const standingRow =
+    standing === null ? null : (
+      <TextRow
+        testId="task-standing"
+        label="Where it stands"
+        text={standing}
+        clamp={STANDING_CLAMP[place]}
+        place={place}
+      />
+    );
+  const requestRow =
+    request === null ? null : (
+      <RequestRow
+        label={requestIsGoal ? "Goal" : "Your last request"}
+        clamp={requestIsGoal ? GOAL_CLAMP[place] : REQUEST_CLAMP[place]}
+        place={place}
+        request={request}
+        onOpen={props.onOpenRequest}
+      />
+    );
   return (
     <div className="flex min-w-0 flex-col" data-testid="task-requests-summary">
-      {request === null ? null : (
-        <LastRequestRow
+      {goal === null || requestIsGoal ? (
+        requestRow
+      ) : (
+        <TextRow
+          testId="task-goal"
+          label="Goal"
+          text={goal}
+          clamp={GOAL_CLAMP[place]}
           place={place}
-          request={request}
-          onOpen={props.onOpenRequest}
         />
       )}
-      {startedWith === null || startedWith === request?.text ? null : (
-        <div
-          data-testid="task-started-with"
-          className={cn("flex min-w-0 flex-col gap-0.5", ROW_CLASS[place])}
-        >
-          <span className="text-ui-xs text-muted-foreground">Started with</span>
-          <span className="line-clamp-2 text-ui-sm break-words text-foreground">
-            {startedWith}
-          </span>
-        </div>
-      )}
+      {standingRow}
+      {goal === null || requestIsGoal ? null : requestRow}
     </div>
   );
 }
 
-function LastRequestRow(props: {
+function TextRow(props: {
+  readonly testId: "task-goal" | "task-standing";
+  readonly label: "Goal" | "Where it stands";
+  readonly text: string;
+  readonly clamp: string;
+  readonly place: SummaryPlace;
+}): ReactNode {
+  return (
+    <div
+      data-testid={props.testId}
+      className={cn("flex min-w-0 flex-col gap-0.5", ROW_CLASS[props.place])}
+    >
+      <span className="text-ui-xs text-muted-foreground">{props.label}</span>
+      <span
+        className={cn("text-ui-sm break-words text-foreground", props.clamp)}
+      >
+        {props.text}
+      </span>
+    </div>
+  );
+}
+
+function RequestRow(props: {
+  readonly label: "Goal" | "Your last request";
+  readonly clamp: string;
   readonly place: SummaryPlace;
   readonly request: LastRequest;
   readonly onOpen: (request: LastRequest) => void;
@@ -80,7 +140,7 @@ function LastRequestRow(props: {
       }}
     >
       <span className="flex w-full min-w-0 items-baseline justify-between gap-2 text-ui-xs text-muted-foreground">
-        <span className="truncate">Your last request</span>
+        <span className="truncate">{props.label}</span>
         <span className="shrink-0 tabular-nums">
           {panelTimeLabel(request.at, now)}
         </span>
@@ -91,10 +151,7 @@ function LastRequestRow(props: {
         </span>
       ) : (
         <span
-          className={cn(
-            "text-ui-sm break-words text-foreground",
-            props.place === "card" ? "line-clamp-3" : "line-clamp-4",
-          )}
+          className={cn("text-ui-sm break-words text-foreground", props.clamp)}
         >
           {request.text}
         </span>

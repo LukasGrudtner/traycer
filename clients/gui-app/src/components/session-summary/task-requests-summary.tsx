@@ -27,7 +27,9 @@ export function TaskRequestsSummary(
   const requests = useTaskRequests(props.taskId);
   if (
     requests === null ||
-    (requests.request === null && requests.startedWith === null)
+    (requests.request === null &&
+      requests.startedWith === null &&
+      requests.note === null)
   )
     return props.whenUnknown;
   return <KnownRequests {...props} requests={requests} />;

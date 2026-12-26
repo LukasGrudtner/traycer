@@ -370,6 +370,7 @@ function SampleSummaryBody(): ReactNode {
         requests={{
           request: { ...SAMPLE_LAST_REQUEST, at: now },
           startedWith: SAMPLE_STARTED_WITH,
+          note: null,
         }}
         place="section"
         onOpenRequest={sampleNoop}

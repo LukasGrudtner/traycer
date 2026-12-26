@@ -8,6 +8,7 @@ import {
   STORE_KEYS,
 } from "@/lib/persist";
 import { useAuthStore } from "@/stores/auth/auth-store";
+import type { SessionNote } from "./session-note";
 
 /** The person's newest message in one of a task's chats, as this device last saw it. */
 export interface LastRequest {
@@ -31,6 +32,10 @@ export interface TaskRequests {
    * on `request.at`: undoing a message puts an older request in its place.
    */
   readonly recordedAt: number;
+  /** What the task's note says, as last read here; `null` for no note. */
+  readonly note: SessionNote | null;
+  /** When `note` was written on this device, `0` if never; windows merge on it. */
+  readonly noteAt: number;
 }
 
 type RequestsByTask = Readonly<Record<string, TaskRequests>>;
@@ -49,6 +54,12 @@ export interface LastRequestState {
     now: number,
   ) => void;
   readonly setStartedWith: (taskId: string, text: string, now: number) => void;
+  /** Records what the task's note says; `null` once the task has none. */
+  readonly setNote: (
+    taskId: string,
+    note: SessionNote | null,
+    now: number,
+  ) => void;
   /** Withdraws the task's request when it is in `chatId`. */
   readonly forgetChat: (taskId: string, chatId: string, now: number) => void;
   readonly forgetTasks: (taskIds: ReadonlyArray<string>) => void;
@@ -76,6 +87,10 @@ const taskRequestsSchema = z.object({
     .nullable(),
   startedWith: z.string().nullable(),
   recordedAt: z.number(),
+  note: z
+    .object({ goal: z.string().nullable(), standing: z.string().nullable() })
+    .nullable(),
+  noteAt: z.number(),
 });
 
 const persistedSchema = z.object({
@@ -122,12 +137,22 @@ function sameRequest(
   );
 }
 
+function sameNote(
+  left: SessionNote | null,
+  right: SessionNote | null,
+): boolean {
+  if (left === null || right === null) return left === right;
+  return left.goal === right.goal && left.standing === right.standing;
+}
+
 function sameEntry(left: TaskRequests, right: TaskRequests | null): boolean {
   return (
     right !== null &&
     left.recordedAt === right.recordedAt &&
     left.startedWith === right.startedWith &&
-    sameRequest(left.request, right.request)
+    sameRequest(left.request, right.request) &&
+    left.noteAt === right.noteAt &&
+    sameNote(left.note, right.note)
   );
 }
 
@@ -196,8 +221,12 @@ function mergedRequests(
       const other = entryOf(storedByTask, taskId);
       const later =
         other === null || entry.recordedAt > other.recordedAt ? entry : other;
+      const noted =
+        other === null || entry.noteAt > other.noteAt ? entry : other;
       byTaskId[taskId] = {
         ...later,
+        note: noted.note,
+        noteAt: noted.noteAt,
         startedWith:
           later.startedWith ?? entry.startedWith ?? other?.startedWith ?? null,
       };
@@ -218,9 +247,10 @@ function mergedRequests(
 }
 
 /**
- * The person's last request in each task, and what the task started with, on
- * this device alone: the host serves neither for a task that is not open.
- * `last-request-recorder.ts` writes it from the chats this window loads.
+ * The person's last request in each task, what the task started with and what
+ * its note says, on this device alone: the host serves none of them for a task
+ * that is not open. `last-request-recorder.ts` writes the request from the chats
+ * this window loads, and `session-note-recorder.ts` the note.
  */
 export const useLastRequestStore = create<LastRequestState>()(
   persist(
@@ -246,6 +276,8 @@ export const useLastRequestStore = create<LastRequestState>()(
               request,
               startedWith: entry?.startedWith ?? null,
               recordedAt: now,
+              note: entry?.note ?? null,
+              noteAt: entry?.noteAt ?? 0,
             },
           }),
         );
@@ -268,6 +300,35 @@ export const useLastRequestStore = create<LastRequestState>()(
                 request: entry?.request ?? null,
                 startedWith,
                 recordedAt: entry?.recordedAt ?? now,
+                note: entry?.note ?? null,
+                noteAt: entry?.noteAt ?? 0,
+              },
+            }),
+          );
+        },
+        setNote: (taskId, note, now) => {
+          const state = get();
+          const entry = entryOf(state.byTaskId, taskId);
+          const kept =
+            note === null
+              ? null
+              : {
+                  goal: note.goal === null ? null : requestExcerpt(note.goal),
+                  standing:
+                    note.standing === null
+                      ? null
+                      : requestExcerpt(note.standing),
+                };
+          if (sameNote(entry?.note ?? null, kept)) return;
+          write(
+            withViewerRequests(state, {
+              ...state.byTaskId,
+              [taskId]: {
+                request: entry?.request ?? null,
+                startedWith: entry?.startedWith ?? null,
+                recordedAt: entry?.recordedAt ?? now,
+                note: kept,
+                noteAt: now,
               },
             }),
           );
