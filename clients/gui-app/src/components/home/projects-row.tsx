@@ -1,11 +1,15 @@
 import { useId, type ReactNode } from "react";
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { OrganizationDot } from "@/components/organization/organization-metadata";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
 import { useIsMobileViewport } from "@/hooks/ui/use-mobile-viewport";
 import type { Project } from "@/lib/projects/project-model";
+import {
+  landingDraftProjectBinding,
+  useLandingDraftStore,
+} from "@/stores/home/landing-draft-store";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
 import {
   selectActiveProjects,
@@ -14,11 +18,16 @@ import {
 
 /**
  * The start page's Projects: a wrapping line of one chip per active project,
- * with "New project" at its end. A phone viewport does not draw it.
+ * with "New project" at its end. The project the page's draft is for is marked.
+ * A phone viewport does not draw it.
  */
-export function ProjectsRow(): ReactNode {
+export function ProjectsRow(props: { readonly draftId: string }): ReactNode {
   const isMobile = useIsMobileViewport();
   const projects = useProjectsStore(selectActiveProjects);
+  const draftProjectId = useLandingDraftStore(
+    (state) =>
+      landingDraftProjectBinding(state, props.draftId)?.projectId ?? null,
+  );
   const headingId = useId();
   if (isMobile) return null;
   return (
@@ -37,7 +46,10 @@ export function ProjectsRow(): ReactNode {
       <ul className="flex max-h-[20dvh] flex-wrap items-center gap-2 overflow-y-auto p-1">
         {projects.map((project) => (
           <li key={project.id} className="max-w-full min-w-0">
-            <ProjectChip project={project} />
+            <ProjectChip
+              project={project}
+              current={project.id === draftProjectId}
+            />
           </li>
         ))}
         <li>
@@ -62,15 +74,21 @@ export function ProjectsRow(): ReactNode {
   );
 }
 
-function ProjectChip(props: { readonly project: Project }): ReactNode {
-  const { project } = props;
+function ProjectChip(props: {
+  readonly project: Project;
+  /** Whether the page's draft is for this project. */
+  readonly current: boolean;
+}): ReactNode {
+  const { project, current } = props;
+  const variant = current ? "outline-current" : "outline";
   return (
     <ButtonGroup className="max-w-full">
       <Button
         type="button"
-        variant="outline"
+        variant={variant}
         size="sm"
         className="min-w-0 shrink"
+        aria-current={current ? "true" : undefined}
         onClick={() => {
           useProjectSurfaceStore
             .getState()
@@ -79,6 +97,7 @@ function ProjectChip(props: { readonly project: Project }): ReactNode {
       >
         <OrganizationDot color={project.color} />
         <span className="max-w-60 min-w-0 truncate">{project.name}</span>
+        {current ? <Check aria-hidden /> : null}
       </Button>
       <TooltipWrapper
         label="New task"
@@ -88,7 +107,7 @@ function ProjectChip(props: { readonly project: Project }): ReactNode {
       >
         <Button
           type="button"
-          variant="outline"
+          variant={variant}
           size="icon-sm"
           aria-label={`New task in ${project.name}`}
           onClick={() => {
