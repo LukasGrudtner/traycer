@@ -125,6 +125,7 @@ function sectionKeysOfOpenTask(
     environments,
     viewerId: USER_ID,
     groupBy: "kind",
+    projects: [],
   });
   return model.environmentSections
     .filter((section) => section.rows.some((row) => row.id === TASK_ID))

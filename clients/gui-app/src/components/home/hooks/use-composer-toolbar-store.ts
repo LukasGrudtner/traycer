@@ -28,6 +28,7 @@ import { useSettingsStore } from "@/stores/settings/settings-store";
 import {
   createComposerToolbarStore,
   settingsFromDerived,
+  type ComposerToolbarState,
   type ComposerToolbarStore,
   type ComposerToolbarStoreState,
   type ComposerToolbarValues,
@@ -75,6 +76,35 @@ import {
 } from "@/lib/providers/provider-hidden-model-providers";
 
 const EMPTY_MODELS: ReadonlyArray<ModelOption> = [];
+
+/**
+ * Remembers an edit under its host: the agent's account, model, effort and
+ * speed. On a signed-out default account the account is not remembered.
+ */
+function recordAgentMemory(
+  state: ComposerToolbarState,
+  settings: ChatRunSettings,
+): void {
+  const memory = useComposerHarnessMemoryStore.getState();
+  const { hostId, defaultsSignedOutAccount } = state.catalog;
+  const signedOut = defaultsSignedOutAccount && !state.accountChosen;
+  const writes = state.agentMemoryWrites?.(hostId, settings) ?? null;
+  if (writes === null) {
+    if (signedOut) memory.recordModelSelection(hostId, settings);
+    else memory.record(hostId, settings);
+    return;
+  }
+  // The surface put some of the model's values there; the account is still the
+  // person's.
+  if (!signedOut) {
+    memory.recordProfileSelection(
+      hostId,
+      settings.harnessId,
+      settings.profileId ?? null,
+    );
+  }
+  for (const write of writes) memory.recordModelSelection(hostId, write);
+}
 
 /**
  * The catalog a composer's toolbar store resolves selections against: WHICH
@@ -286,12 +316,7 @@ export function useComposerToolbarStore(
       // fetched from - so the record can never land in another host's bucket.
       const state = store.getState();
       if (state.selectionCatalogConfirmed) {
-        const memory = useComposerHarnessMemoryStore.getState();
-        if (state.catalog.defaultsSignedOutAccount && !state.accountChosen) {
-          memory.recordModelSelection(state.catalog.hostId, settings);
-        } else {
-          memory.record(state.catalog.hostId, settings);
-        }
+        recordAgentMemory(state, settings);
       }
       onSettingsChange?.(
         settings,

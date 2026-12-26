@@ -41,6 +41,7 @@ import {
   saveBoundCanvasAnnotations,
 } from "@/stores/composer/composer-canvas-persistence";
 import { contentIsSubmittable } from "@/lib/composer/composer-content";
+import { parseLandingProjectBinding } from "@/lib/projects/landing-project-binding";
 import { v4 as uuidv4 } from "uuid";
 import { pendingSandboxSendChatId } from "@traycer-clients/shared/sandboxes/pending-sandbox-send-ids";
 export { pendingSandboxSendChatId } from "@traycer-clients/shared/sandboxes/pending-sandbox-send-ids";
@@ -379,6 +380,7 @@ export interface PendingSandboxSendInput {
   readonly intro?: PendingSandboxSend["intro"];
   readonly sandboxSetupOrigin?: PendingSandboxSend["sandboxSetupOrigin"];
   readonly sandboxSetupStage?: PendingSandboxSend["sandboxSetupStage"];
+  readonly projectBinding?: PendingSandboxSend["projectBinding"];
   readonly text: string;
   /**
    * What the box showed, captured as it stands. Only the account is chosen
@@ -429,6 +431,7 @@ type SandboxDraftSource = Pick<
   | "intro"
   | "sandboxSetupOrigin"
   | "sandboxSetupStage"
+  | "projectBinding"
 >;
 
 function sandboxDraftSource(
@@ -442,6 +445,7 @@ function sandboxDraftSource(
     intro,
     sandboxSetupOrigin,
     sandboxSetupStage,
+    projectBinding,
     taskHostId,
     sourceMirrorHostId,
   } = input;
@@ -466,6 +470,7 @@ function sandboxDraftSource(
     ...(intro === undefined ? {} : { intro }),
     ...(sandboxSetupOrigin === undefined ? {} : { sandboxSetupOrigin }),
     ...(sandboxSetupStage === undefined ? {} : { sandboxSetupStage }),
+    ...(projectBinding === undefined ? {} : { projectBinding }),
   };
 }
 
@@ -3988,6 +3993,7 @@ function installReturnedLandingDraft(
   content: JsonContent,
 ): void {
   const intro = parseLandingDraftIntro(send.intro);
+  const projectBinding = parseLandingProjectBinding(send.projectBinding);
   useLandingDraftStore.getState().installLandingDraft({
     id: draftId,
     content,
@@ -4012,6 +4018,7 @@ function installReturnedLandingDraft(
     ...(send.sandboxSetupStage === undefined
       ? {}
       : { sandboxSetupStage: send.sandboxSetupStage }),
+    ...(projectBinding === null ? {} : { projectBinding }),
     durability: "saved",
   });
 }

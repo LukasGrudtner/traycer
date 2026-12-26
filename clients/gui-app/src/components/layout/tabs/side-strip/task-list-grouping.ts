@@ -11,6 +11,7 @@ import {
   type ListedTaskKind,
 } from "@/lib/epics/listed-task-kind";
 import { hostNameFromLabel } from "@/lib/host/host-name";
+import type { Project } from "@/lib/projects/project-model";
 import { TASK_LIST_BADGE_COLORS } from "@traycer-clients/shared/landing-draft-intro";
 
 export { TASK_LIST_BADGE_COLORS } from "@traycer-clients/shared/landing-draft-intro";
@@ -160,6 +161,7 @@ export const TASK_LIST_GROUPINGS = [
   "kind",
   "ownership",
   "environment",
+  "project",
 ] as const;
 
 export type TaskListGroupBy = (typeof TASK_LIST_GROUPINGS)[number];
@@ -173,14 +175,23 @@ export type TaskListHeadingKind =
   | "mine"
   | "others"
   | "factories"
-  | "tasks";
+  | "tasks"
+  | "project";
 
-export interface TaskListHeading {
-  readonly title: string;
-  readonly kind: TaskListHeadingKind;
-  /** The computer of a group of computer-only tasks; `null` for any other. */
-  readonly hostId: string | null;
-}
+export type TaskListHeading =
+  | {
+      readonly title: string;
+      readonly kind: Exclude<TaskListHeadingKind, "project">;
+      /** The computer of a group of computer-only tasks; `null` for any other. */
+      readonly hostId: string | null;
+    }
+  | {
+      readonly title: string;
+      readonly kind: "project";
+      readonly hostId: null;
+      /** The project's colour; `null` for "No project". */
+      readonly color: string | null;
+    };
 
 /**
  * A section of the list under one heading (or an unheaded trailing run such as
@@ -196,7 +207,7 @@ export interface TaskListSection<
   /**
    * What its fold and saved order are stored by: `"factories"`, `"tasks"`,
    * `"mine"`, `"others"`, an environment's id, {@link TASK_LIST_SHARED_KEY},
-   * or an unheaded run's key.
+   * a project's id, `"no-project"`, or an unheaded run's key.
    */
   readonly key: string;
   /** `null` for rows drawn under no heading, which never fold or reorder. */
@@ -228,6 +239,7 @@ const DRAFT_KEY = "draft";
 const FLAT_KEY = "all";
 const MINE_KEY = "mine";
 const OTHERS_KEY = "others";
+const NO_PROJECT_KEY = "no-project";
 
 interface Placement {
   readonly environmentId: string;
@@ -462,6 +474,8 @@ export function reorderGlobalCloudPinsForSection(
  * - "environment": a heading for each environment that holds a sent row, then
  *   "Shared" ({@link sectionsByEnvironment}); unsent drafts sit below under no
  *   heading.
+ * - "project": a heading for each of `projects` that holds a row, in their
+ *   order, then "No project" for every other row, drafts included.
  *
  * Pinning is a property of each task, never a separate section: every section
  * carries its own open `pinnedEntries` in global pin order above its unpinned
@@ -478,12 +492,18 @@ export function groupTaskList<
   readonly environments: readonly TaskListEnvironmentOption[];
   readonly viewerId: string | null;
   readonly groupBy: TaskListGroupBy;
+  /**
+   * The projects "project" draws sections for. A task filed in none of them,
+   * an archived project's included, is under "No project".
+   */
+  readonly projects: readonly Project[];
   readonly directoryLoaded?: boolean;
   readonly sectionOrder?: readonly string[];
   readonly pinnedOpenItemIds?: ReadonlySet<string>;
   readonly pinnedEntries?: readonly Pinned[];
 }): TaskListModel<Row, Pinned> {
-  const { rows, environments, viewerId, groupBy, pinnedOpenItemIds } = input;
+  const { rows, environments, viewerId, groupBy, projects, pinnedOpenItemIds } =
+    input;
   const pinnedEntries = input.pinnedEntries ?? [];
   const sectionOrder = input.sectionOrder ?? [];
   const directoryLoaded = input.directoryLoaded ?? true;
@@ -513,6 +533,7 @@ export function groupTaskList<
       environments,
       viewerId,
       directoryLoaded,
+      projects,
     }),
     sectionOrder,
   );
@@ -533,6 +554,7 @@ function drawnSectionsFor<
     readonly environments: readonly TaskListEnvironmentOption[];
     readonly viewerId: string | null;
     readonly directoryLoaded: boolean;
+    readonly projects: readonly Project[];
   },
 ): readonly TaskListSection<Row, Pinned>[] {
   switch (groupBy) {
@@ -564,6 +586,12 @@ function drawnSectionsFor<
         grouped.rows,
         grouped.pinnedEntries,
         grouped.viewerId,
+      );
+    case "project":
+      return sectionsByProject(
+        grouped.rows,
+        grouped.pinnedEntries,
+        grouped.projects,
       );
   }
 }
@@ -788,6 +816,57 @@ function sectionsByOwnership<
         { title: "By others", kind: "others", hostId: null },
         othersPinned,
         othersRows,
+      ),
+    );
+  }
+  return sections;
+}
+
+/**
+ * Each project's rows, in the order of `projects`, then "No project"; a
+ * section that holds no row is not drawn.
+ */
+function sectionsByProject<
+  Row extends TaskListGroupInput,
+  Pinned extends { readonly row: TaskListGroupInput },
+>(
+  rows: readonly Row[],
+  pinnedEntries: readonly Pinned[],
+  projects: readonly Project[],
+): readonly TaskListSection<Row, Pinned>[] {
+  const sections: TaskListSection<Row, Pinned>[] = [];
+  const filed = new Set<string>();
+  for (const project of projects) {
+    const taskIds = new Set(project.tasks.map((task) => task.taskId));
+    for (const taskId of taskIds) filed.add(taskId);
+    const projectPinned = pinnedEntries.filter((entry) =>
+      taskIds.has(entry.row.id),
+    );
+    const projectRows = rows.filter((row) => taskIds.has(row.id));
+    if (projectPinned.length === 0 && projectRows.length === 0) continue;
+    sections.push(
+      sectionOf(
+        project.id,
+        {
+          title: project.name,
+          kind: "project",
+          hostId: null,
+          color: project.color,
+        },
+        projectPinned,
+        projectRows,
+      ),
+    );
+  }
+  const otherPinned = pinnedEntries.filter((entry) => !filed.has(entry.row.id));
+  const otherRows = rows.filter((row) => !filed.has(row.id));
+  if (otherPinned.length > 0 || otherRows.length > 0) {
+    sections.push(
+      sectionOf(
+        NO_PROJECT_KEY,
+        { title: "No project", kind: "project", hostId: null, color: null },
+        otherPinned,
+        otherRows,
       ),
     );
   }

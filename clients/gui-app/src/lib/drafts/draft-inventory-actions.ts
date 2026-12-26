@@ -455,6 +455,9 @@ function restoreLandingDraft(
     // And its marker: a New task comes back as one, so it stays on this
     // device.
     ...(draft.intro === undefined ? {} : { intro: draft.intro }),
+    ...(draft.projectBinding === undefined
+      ? {}
+      : { projectBinding: draft.projectBinding }),
     undoStillCurrent: canRestore,
     // The deleted row is gone: memory is the last copy of it.
     durability: "in-memory",

@@ -89,6 +89,7 @@ import type {
 } from "../../ipc-contracts/desktop-state-types";
 import { parseJsonValue } from "../../ipc-contracts/window-state-parsers";
 import { PENDING_INDEX_WRITE_ID } from "./pending-index-write";
+import { KEPT_THROUGH_WIPE_ROUTE_KEYS } from "./desktop-state-routes";
 import { syncDirectory, writeFileDurably } from "../app/durable-file-write";
 import { DRAFT_IMAGES_DIRECTORY_NAME } from "../draft-images/draft-image-store";
 import {
@@ -1392,7 +1393,10 @@ export class DesktopStateService {
     return unit;
   }
 
-  /** A write made before the latest clear: refused, and nothing changes. */
+  /**
+   * Refused, and nothing changes: a write made before the latest clear, or one
+   * to a kept record main has not read.
+   */
   private refuseStale(
     unit: RecordUnit,
     requestId: string,
@@ -1830,7 +1834,8 @@ export class DesktopStateService {
   /**
    * The explicit reset: retire every routed key, serve and broadcast the
    * defaults for every record ("cleared"), and owe the deletion of every file
-   * the folder lists now, set-aside and blocked ones included.
+   * the folder lists now, set-aside and blocked ones included. The routes in
+   * `KEPT_THROUGH_WIPE_ROUTE_KEYS` are left out of all three.
    *
    * Main takes the Clear only once its ledger is proven on disk: before
    * then no record, revision or cutoff changes, so nothing any window reads
@@ -1880,12 +1885,16 @@ export class DesktopStateService {
     }
     if (recovered !== null) {
       this.rememberLedgerRead(recovered);
+      await this.loadKeptRecords();
       await this.readLegacyStages();
     }
-    const keys = this.options.routes.map((route) =>
-      route.scope === "device" ? route.key : everyAccountRetireKey(route),
-    );
+    const keys = this.options.routes
+      .filter((route) => !keptThroughWipe(route))
+      .map((route) =>
+        route.scope === "device" ? route.key : everyAccountRetireKey(route),
+      );
     for (const unit of this.records.values()) {
+      if (keptThroughWipe(unit.route)) continue;
       keys.push(unit.retireKey, ...emailSourceKeys(unit));
     }
     for (const deletion of this.scopedDeletes) {
@@ -1969,9 +1978,10 @@ export class DesktopStateService {
     this.heldAccountScans.length = 0;
     this.heldDeviceScan = null;
     for (const unit of this.records.values()) {
+      this.dropHeldEdits(unit);
+      if (keptThroughWipe(unit.route)) continue;
       // Until a by-name read, an unlisted bucket still owns no file.
       if (!unit.undiscovered) unit.blocked = false;
-      this.dropHeldEdits(unit);
       this.acceptDelete(unit, revision);
       unit.unlinkOwed = false;
       unit.checkUnlink = false;
@@ -2017,7 +2027,7 @@ export class DesktopStateService {
 
   private async removeAccountFileCopies(hash: string): Promise<void> {
     const prefixes = [...this.routesByKey.values()]
-      .filter(({ scope }) => scope === "account")
+      .filter((route) => route.scope === "account" && !keptThroughWipe(route))
       .map(({ file }) => `${file}.${hash}.`);
     let removed = false;
     for (const name of await this.listDirectory()) {
@@ -2045,7 +2055,7 @@ export class DesktopStateService {
     }
   }
 
-  /** Renew account views when the ledger becomes readable. */
+  /** Renew account views when the ledger, or a kept record, becomes readable. */
   onAccountFence(listener: () => void): () => void {
     this.accountFenceListeners.add(listener);
     return () => {
@@ -2098,7 +2108,11 @@ export class DesktopStateService {
     };
   }
 
-  /** Fence the departing account synchronously and persist its cutoff in the lane. */
+  /**
+   * Fence the departing account synchronously and persist its cutoff in the
+   * lane. The records a wipe keeps are not deleted: they are served again when
+   * the account signs back in.
+   */
   retireAccount(request: DesktopStateAccountRetirement): Promise<void> {
     const hash = accountHash(request.accountId);
     const email = request.legacyEmail;
@@ -2116,7 +2130,9 @@ export class DesktopStateService {
       await loaded;
       await this.readUndiscoveredRecords(request.accountId);
       const deletion: ScopedDelete = {
-        units: this.accountRecords(request.accountId),
+        units: this.accountRecords(request.accountId).filter(
+          (unit) => !keptThroughWipe(unit.route),
+        ),
         requestId: request.requestId,
         account: { hash, emailHash },
       };
@@ -2156,6 +2172,8 @@ export class DesktopStateService {
       this.ledger.blocked ||
       this.hasPendingDelete(unit) ||
       (unit.route.scope === "account" &&
+        // A sign-out's cleanup does not touch a kept record, so none holds it.
+        !keptThroughWipe(unit.route) &&
         this.accountFences.has(unit.stem.slice(unit.route.file.length + 1)))
     );
   }
@@ -2992,10 +3010,27 @@ export class DesktopStateService {
 
   private cutoffFor(unit: RecordUnit): number {
     const cutoffs = this.ledger.cutoffs;
-    return Math.max(
-      cutoffs.clearCutoff,
-      cutoffs.recordCutoffs.get(unit.retireKey) ?? 0,
-    );
+    const recordCutoff = cutoffs.recordCutoffs.get(unit.retireKey) ?? 0;
+    // A Clear keeps these records, so its cutoff does not reach them.
+    return keptThroughWipe(unit.route)
+      ? recordCutoff
+      : Math.max(cutoffs.clearCutoff, recordCutoff);
+  }
+
+  /**
+   * A held ledger left every record unread. A Clear makes them all defaults
+   * without reading them, except the ones it keeps, which are read here.
+   */
+  private async loadKeptRecords(): Promise<void> {
+    for (const unit of this.records.values()) {
+      if (!keptThroughWipe(unit.route) || unit.undiscovered) continue;
+      unit.blocked = false;
+      unit.rereadOwed = false;
+      await this.loadRecord(unit);
+      if (unit.marked) {
+        this.retireInMemory([unit.retireKey, ...emailSourceKeys(unit)]);
+      }
+    }
   }
 
   private async loadRecord(unit: RecordUnit): Promise<void> {
@@ -3088,6 +3123,10 @@ export class DesktopStateService {
       !unit.unlinkOwed
     ) {
       await this.applyScan(scan.values, scan.requestId);
+    }
+    // A window was answered `held` for it: have it load the account again.
+    if (keptThroughWipe(unit.route)) {
+      for (const listener of this.accountFenceListeners) listener();
     }
     return true;
   }
@@ -3590,7 +3629,12 @@ export class DesktopStateService {
         name !== IMPORT_FILE_NAME &&
         name !== DRAFT_IMAGES_DIRECTORY_NAME &&
         !UNDELIVERED_SENDS_CLEARED_BY_STORE.has(name) &&
-        !LANDING_SENDS_CLEARED_BY_STORE.has(name),
+        !LANDING_SENDS_CLEARED_BY_STORE.has(name) &&
+        // A kept route's files, set-aside copies included.
+        !this.options.routes.some(
+          (route) =>
+            keptThroughWipe(route) && name.startsWith(`${route.file}.`),
+        ),
     );
     const named = [...this.clearNameSources].flatMap((source) => source());
     return [...new Set([...listed, ...named])];
@@ -3933,6 +3977,7 @@ export class DesktopStateService {
     requestId: string,
     admit: () => void,
   ): DesktopStateWriteResult {
+    if (this.keptUnread(unit)) return this.refuseStale(unit, requestId);
     if (this.holdsEdits(unit)) {
       unit.heldEdits.push({ edit, requestId, admit });
       this.owe(unit, requestId, null);
@@ -3954,6 +3999,17 @@ export class DesktopStateService {
       record: published ?? this.servedRecord(unit, unit.current),
       ...applied,
     };
+  }
+
+  /**
+   * A kept record main has not read. An edit held for it would replay over
+   * what its writer never saw, replacing whole arrays.
+   */
+  private keptUnread(unit: RecordUnit): boolean {
+    return (
+      keptThroughWipe(unit.route) &&
+      (this.ledger.blocked || unit.rereadOwed || unit.undiscovered)
+    );
   }
 
   /** Edits wait: the ledger, the account evidence, a delete, or the record's own read. */
@@ -5051,10 +5107,16 @@ export class DesktopStateService {
     const records: Record<string, DesktopStateRecord> = {};
     const retiredKeys: string[] = [];
     const retiredEmailKeys: string[] = [];
+    const units = this.accountRecords(accountId);
+    // `held`: a default here stands in for a stored record main has not read:
+    // every one while the ledger is unreadable, or a kept one. A sign-out
+    // still being cleaned up withholds only the records it deletes.
     const held =
-      this.ledger.blocked || this.accountFences.has(accountHash(accountId));
-    for (const unit of this.accountRecords(accountId)) {
-      if (held) {
+      this.ledger.blocked ||
+      units.some((unit) => keptThroughWipe(unit.route) && unit.blocked);
+    const fenced = this.accountFences.has(accountHash(accountId));
+    for (const unit of units) {
+      if (this.ledger.blocked || (fenced && !keptThroughWipe(unit.route))) {
         records[unit.route.key] = DEFAULT_RECORD;
         continue;
       }
@@ -5496,6 +5558,10 @@ function newRecordUnit(
     scanned: DRAFT_RECORD_KEY_SET.has(route.key),
     legacyApplyOwed: false,
   };
+}
+
+function keptThroughWipe(route: DesktopStateRoute): boolean {
+  return KEPT_THROUGH_WIPE_ROUTE_KEYS.has(route.key);
 }
 
 /** The retired-list entry of an account key's old bucket named by the email with `hash`. */

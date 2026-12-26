@@ -56,6 +56,9 @@ const RUN_KEY = "traycer-gui-app:composer-run-settings";
 const PINS_KEY = "traycer-gui-app:surface-host-selection";
 const RUN_FILE = "composer-run-settings";
 const PINS_FILE = "surface-host-selection";
+const PROJECTS_KEY = "traycer-gui-app:projects";
+const PROJECTS_FILE = "projects";
+const HISTORY_KEY = "traycer-gui-app:history-search";
 const ACCOUNT_A = "account-a";
 const ACCOUNT_B = "account-b";
 const EMAIL_E = "legacy@example.com";
@@ -82,6 +85,10 @@ const accountRoutes = DESKTOP_STATE_ROUTES.filter(
   (route) => route.scope === "account",
 );
 
+/** The account routes a sign-out deletes: all but projects. */
+const retiredRoutes = accountRoutes.filter(
+  (route) => route.key !== PROJECTS_KEY,
+);
 interface Harness {
   readonly clock: FakeClock;
   readonly fs: TrackedFs;
@@ -627,11 +634,40 @@ function serviceHoldingSettingsReread(
   };
 }
 
-function expectAccountPicksAbsent(loaded: DesktopStateAccountRecords): void {
-  expect(accountRoutes).toHaveLength(7);
-  for (const route of accountRoutes) {
+/** Projects, which a wipe keeps, and a record it deletes, for two accounts. */
+async function seedProjectsAndHistory(directory: string): Promise<void> {
+  for (const accountId of [ACCOUNT_A, ACCOUNT_B]) {
+    for (const key of [PROJECTS_KEY, HISTORY_KEY]) {
+      await seedAccountRecord(
+        directory,
+        accountId,
+        key,
+        record(`${accountId}-${key}`),
+      );
+    }
+  }
+}
+
+async function expectOnlyProjects(
+  service: DesktopStateService,
+  accountId: string,
+): Promise<void> {
+  const loaded = await load(service, `load-${accountId}`, accountId, scan({}));
+  expect(valueOf(loaded, PROJECTS_KEY)).toEqual(
+    record(`${accountId}-${PROJECTS_KEY}`),
+  );
+  expect(valueOf(loaded, HISTORY_KEY)).toBeNull();
+}
+
+/** A retired account's records: the seeded projects and nothing else. */
+function expectOnlySeededProjects(loaded: DesktopStateAccountRecords): void {
+  expect(retiredRoutes).toHaveLength(7);
+  for (const route of retiredRoutes) {
     expect(valueOf(loaded, route.key)).toBeNull();
   }
+  expect(valueOf(loaded, PROJECTS_KEY)).toEqual(
+    record(`on-disk-${PROJECTS_KEY}`),
+  );
 }
 
 async function loadFreshAccount(
@@ -894,7 +930,7 @@ describe("account records", () => {
     });
     expect(accepted).toBe(true);
     await service.flush();
-    for (const route of accountRoutes) {
+    for (const route of retiredRoutes) {
       expect(await fileExists(accountPath(dir, route.file, ACCOUNT_A))).toBe(
         false,
       );
@@ -909,11 +945,14 @@ describe("account records", () => {
     });
     await service.flush();
     const fresh = await loadFreshAccount(dir);
-    for (const route of accountRoutes) {
+    for (const route of retiredRoutes) {
       expect(valueOf(fresh, route.key)).toEqual(
         route.key === RUN_KEY ? written : null,
       );
     }
+    expect(valueOf(fresh, PROJECTS_KEY)).toEqual(
+      record(`on-disk-${PROJECTS_KEY}`),
+    );
   });
 
   it("unlinks undiscovered account files after the folder becomes listable", async () => {
@@ -946,8 +985,8 @@ describe("account records", () => {
     await service.flush();
 
     const fresh = await loadFreshAccount(dir);
-    expectAccountPicksAbsent(fresh);
-    for (const route of accountRoutes) {
+    expectOnlySeededProjects(fresh);
+    for (const route of retiredRoutes) {
       expect(await fileExists(accountPath(dir, route.file, ACCOUNT_A))).toBe(
         false,
       );
@@ -967,8 +1006,9 @@ describe("account records", () => {
         "utf8",
       );
     }
+    // No build has kept the projects in Local Storage, so none has a bucket.
     const legacyValues: Record<string, string> = {};
-    for (const route of accountRoutes) {
+    for (const route of retiredRoutes) {
       legacyValues[route.key] = JSON.stringify(record(`legacy-${route.key}`));
     }
     const legacyReport = scan(legacyValues);
@@ -1008,10 +1048,13 @@ describe("account records", () => {
     await service.flush();
     expect(await retiredList(dir)).toEqual(
       expect.arrayContaining(
-        accountRoutes.map((route) => `${route.key}@${accountHash(ACCOUNT_A)}`),
+        retiredRoutes.map((route) => `${route.key}@${accountHash(ACCOUNT_A)}`),
       ),
     );
-    for (const route of accountRoutes) {
+    expect(await retiredList(dir)).not.toContain(
+      `${PROJECTS_KEY}@${accountHash(ACCOUNT_A)}`,
+    );
+    for (const route of retiredRoutes) {
       expect(await fileExists(accountPath(dir, route.file, ACCOUNT_A))).toBe(
         false,
       );
@@ -1025,7 +1068,7 @@ describe("account records", () => {
       ACCOUNT_A,
       legacyReport,
     );
-    expectAccountPicksAbsent(loaded);
+    expectOnlySeededProjects(loaded);
   });
 
   it("imports an account's own bucket into its file", async () => {
@@ -2364,6 +2407,156 @@ describe("account records", () => {
     );
   });
 
+  it("keeps every account's projects through a Clear and a restart", async () => {
+    const dir = requireDirectory();
+    await seedProjectsAndHistory(dir);
+    const { service } = startWithRoutes(
+      dir,
+      new FsControl(),
+      DESKTOP_STATE_ROUTES,
+    );
+    await service.load();
+    // One account's records are in memory at the Clear, the other's are not.
+    await load(service, "before-clear", ACCOUNT_A, scan({}));
+
+    await service.clear({ requestId: "clear-keeping-projects" });
+    await service.flush();
+
+    await expectOnlyProjects(service, ACCOUNT_A);
+    await expectOnlyProjects(service, ACCOUNT_B);
+    const restarted = startWithRoutes(
+      dir,
+      new FsControl(),
+      DESKTOP_STATE_ROUTES,
+    );
+    await restarted.service.load();
+    await expectOnlyProjects(restarted.service, ACCOUNT_A);
+    await expectOnlyProjects(restarted.service, ACCOUNT_B);
+  });
+
+  it("keeps projects when the Clear is what recovers an unreadable ledger", async () => {
+    const dir = requireDirectory();
+    await seedProjectsAndHistory(dir);
+    const fs = createTrackedFs(new FsControl());
+    const readFile = fs.readFile;
+    let ledgerUnavailable = true;
+    fs.readFile = async (path) => {
+      if (ledgerUnavailable && basename(path) === "import.json") {
+        throw transientIoError();
+      }
+      return readFile(path);
+    };
+    const { service } = startWithFs(dir, fs, DESKTOP_STATE_ROUTES);
+    await service.load();
+
+    ledgerUnavailable = false;
+    await service.clear({ requestId: "clear-recovering-ledger" });
+    await service.flush();
+
+    await expectOnlyProjects(service, ACCOUNT_A);
+  });
+
+  it("keeps a retired account's projects, set-aside copies included, for it to read again", async () => {
+    const dir = requireDirectory();
+    await seedProjectsAndHistory(dir);
+    const setAside = (file: string): string =>
+      join(dir, `${file}.${accountHash(ACCOUNT_A)}.unreadable-1.json`);
+    await writeFile(setAside(PROJECTS_FILE), "set aside");
+    await writeFile(setAside("history-search"), "set aside");
+    const { service } = startWithRoutes(
+      dir,
+      new FsControl(),
+      DESKTOP_STATE_ROUTES,
+    );
+    await service.load();
+
+    await service.retireAccount({
+      requestId: "retire-a",
+      accountId: ACCOUNT_A,
+      accepted: () => undefined,
+    });
+    await service.flush();
+
+    expect(await fileExists(setAside(PROJECTS_FILE))).toBe(true);
+    expect(await fileExists(setAside("history-search"))).toBe(false);
+    const restarted = startWithRoutes(
+      dir,
+      new FsControl(),
+      DESKTOP_STATE_ROUTES,
+    );
+    await restarted.service.load();
+    await expectOnlyProjects(restarted.service, ACCOUNT_A);
+    const other = await load(
+      restarted.service,
+      "load-other",
+      ACCOUNT_B,
+      scan({}),
+    );
+    expect(valueOf(other, PROJECTS_KEY)).toEqual(
+      record(`${ACCOUNT_B}-${PROJECTS_KEY}`),
+    );
+    expect(valueOf(other, HISTORY_KEY)).toEqual(
+      record(`${ACCOUNT_B}-${HISTORY_KEY}`),
+    );
+  });
+
+  it("serves and writes a retired account's projects while its sign-out is still being cleaned up", async () => {
+    const dir = requireDirectory();
+    await seedProjectsAndHistory(dir);
+    const { service } = startWithRoutes(
+      dir,
+      new FsControl(),
+      DESKTOP_STATE_ROUTES,
+    );
+    await service.load();
+    service.onAccountRetirementCleanup(async () => {
+      throw transientIoError();
+    });
+    await service.retireAccount({
+      requestId: "retire-a",
+      accountId: ACCOUNT_A,
+      accepted: () => undefined,
+    });
+
+    const other = await load(
+      service,
+      "other-while-fenced",
+      ACCOUNT_B,
+      scan({}),
+    );
+    expect(valueOf(other, PROJECTS_KEY)).toEqual(
+      record(`${ACCOUNT_B}-${PROJECTS_KEY}`),
+    );
+    const loaded = await load(service, "a-while-fenced", ACCOUNT_A, scan({}));
+    expect(loaded.held).toBe(false);
+    expect(valueOf(loaded, PROJECTS_KEY)).toEqual(
+      record(`${ACCOUNT_A}-${PROJECTS_KEY}`),
+    );
+    expect(valueOf(loaded, HISTORY_KEY)).toBeNull();
+
+    await service.setItem({
+      requestId: "edit-while-fenced",
+      id: { key: PROJECTS_KEY, accountId: ACCOUNT_A },
+      edit: {
+        version: 1,
+        fields: [{ kind: "set", path: ["added"], value: "later" }],
+      },
+    });
+
+    await service.flush();
+
+    // The edit lands on the stored value, not over a default.
+    expect(await readBody(accountPath(dir, PROJECTS_FILE, ACCOUNT_A))).toEqual({
+      version: 1,
+      state: { label: `${ACCOUNT_A}-${PROJECTS_KEY}`, added: "later" },
+    });
+    expect(service.stagingCutoffs()?.pendingAccounts).toContain(
+      accountHash(ACCOUNT_A),
+    );
+  });
+
+  // No flush after the Clear: a retry of the removal's own delete must not be
+  // what removes the file, since a quit can come first.
   it("reports retiredKeys only after the import commit", async () => {
     const dir = requireDirectory();
     const control = new FsControl();

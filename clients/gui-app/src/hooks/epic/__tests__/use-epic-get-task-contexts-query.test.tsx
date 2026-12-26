@@ -965,6 +965,7 @@ describe("a task the list reads by id", () => {
       environments: taskListEnvironments([], []),
       viewerId: USER_ID,
       groupBy: "kind",
+      projects: [],
     });
     expect(
       model.environmentSections.map((section) => [

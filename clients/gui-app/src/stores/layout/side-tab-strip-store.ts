@@ -35,14 +35,15 @@ const DEFAULT_SECTION_ORDER_BY_GROUP: TaskListSectionOrderByGroup = {
   kind: [],
   ownership: [],
   environment: [],
+  project: [],
 };
 
 const DEFAULT_SECTION_WEIGHTS_BY_KEY: TaskListSectionWeightsByKey = {};
 
 /**
  * The vertical tab strip's width, collapsed state, task list grouping, folded
- * sections and per-grouping section order. Global across windows and persisted
- * outside the layout arrangement.
+ * sections, per-grouping section order and Projects fold. Global across
+ * windows and persisted outside the layout arrangement.
  */
 export interface SideTabStripState {
   readonly widthPx: number;
@@ -59,6 +60,8 @@ export interface SideTabStripState {
   readonly sectionOrderByGroup: TaskListSectionOrderByGroup;
   /** Saved split height weights per section key (matches task sidebar panels). */
   readonly sectionWeightsByKey: TaskListSectionWeightsByKey;
+  /** Whether the strip's Projects section is folded to its heading. */
+  readonly projectsFolded: boolean;
   /** Clamped to the strip's minimum and maximum. */
   readonly setWidthPx: (widthPx: number) => void;
   readonly setCollapsed: (collapsed: boolean) => void;
@@ -71,6 +74,7 @@ export interface SideTabStripState {
   readonly setSectionWeights: (
     updates: ReadonlyArray<{ readonly key: string; readonly weight: number }>,
   ) => void;
+  readonly setProjectsFolded: (folded: boolean) => void;
   /** Back to the default width. */
   readonly resetWidth: () => void;
   /**
@@ -130,6 +134,7 @@ function persistedSectionOrderByGroup(
     kind: persistedIdList(Reflect.get(value, "kind")),
     ownership: persistedIdList(Reflect.get(value, "ownership")),
     environment: persistedIdList(Reflect.get(value, "environment")),
+    project: persistedIdList(Reflect.get(value, "project")),
   };
 }
 
@@ -162,6 +167,7 @@ export const useSideTabStripStore = create<SideTabStripState>()(
       foldedSectionKeys: [],
       sectionOrderByGroup: DEFAULT_SECTION_ORDER_BY_GROUP,
       sectionWeightsByKey: DEFAULT_SECTION_WEIGHTS_BY_KEY,
+      projectsFolded: false,
       setWidthPx: (widthPx) => {
         set({ widthPx: clampSideStripWidth(widthPx) });
       },
@@ -220,6 +226,9 @@ export const useSideTabStripStore = create<SideTabStripState>()(
           return changed ? { sectionWeightsByKey: next } : state;
         });
       },
+      setProjectsFolded: (projectsFolded) => {
+        set({ projectsFolded });
+      },
       resetWidth: () => {
         set({ widthPx: SIDE_STRIP_DEFAULT_WIDTH_PX });
       },
@@ -238,6 +247,7 @@ export const useSideTabStripStore = create<SideTabStripState>()(
         foldedSectionKeys: state.foldedSectionKeys,
         sectionOrderByGroup: state.sectionOrderByGroup,
         sectionWeightsByKey: state.sectionWeightsByKey,
+        projectsFolded: state.projectsFolded,
       }),
       // Field by field: a record from another build, or hand-edited storage,
       // cannot put an out-of-range width, a non-boolean flag or an unknown
@@ -262,6 +272,8 @@ export const useSideTabStripStore = create<SideTabStripState>()(
           sectionWeightsByKey: persistedSectionWeightsByKey(
             persistedField(persistedState, "sectionWeightsByKey"),
           ),
+          projectsFolded:
+            persistedField(persistedState, "projectsFolded") === true,
         };
       },
     },

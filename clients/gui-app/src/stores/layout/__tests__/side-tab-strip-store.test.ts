@@ -29,7 +29,13 @@ beforeEach(() => {
     collapsed: false,
     dragCollapsed: null,
     groupBy: "none",
-    sectionOrderByGroup: { none: [], kind: [], ownership: [], environment: [] },
+    sectionOrderByGroup: {
+      none: [],
+      kind: [],
+      ownership: [],
+      environment: [],
+      project: [],
+    },
     foldedSectionKeys: [],
   });
 });
@@ -41,7 +47,13 @@ afterEach(() => {
     collapsed: false,
     dragCollapsed: null,
     groupBy: "none",
-    sectionOrderByGroup: { none: [], kind: [], ownership: [], environment: [] },
+    sectionOrderByGroup: {
+      none: [],
+      kind: [],
+      ownership: [],
+      environment: [],
+      project: [],
+    },
     foldedSectionKeys: [],
   });
 });
@@ -125,6 +137,7 @@ describe("sectionOrderByGroup", () => {
       kind: ["tasks", "factories"],
       ownership: ["others"],
       environment: [],
+      project: [],
     });
     expect(JSON.parse(window.localStorage.getItem(KEY) ?? "{}")).toMatchObject({
       state: {
@@ -134,6 +147,24 @@ describe("sectionOrderByGroup", () => {
         },
       },
     });
+  });
+});
+
+describe("grouped by project", () => {
+  it("restores the saved grouping and the order of its sections", async () => {
+    const { setGroupBy, setSectionOrder } = useSideTabStripStore.getState();
+    setGroupBy("project");
+    setSectionOrder("project", ["no-project", "project-a"]);
+    const saved = window.localStorage.getItem(KEY) ?? "";
+    useSideTabStripStore.setState(useSideTabStripStore.getInitialState(), true);
+    window.localStorage.setItem(KEY, saved);
+
+    await useSideTabStripStore.persist.rehydrate();
+
+    expect(useSideTabStripStore.getState().groupBy).toBe("project");
+    expect(useSideTabStripStore.getState().sectionOrderByGroup.project).toEqual(
+      ["no-project", "project-a"],
+    );
   });
 });
 

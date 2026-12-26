@@ -129,7 +129,7 @@ export function MobileHistoryRowMenu(
   );
 }
 
-/** Labels, Type and Move to, for a task the account holds. */
+/** Labels, Project, Type and Move to, for a task the account holds. */
 function OrganizeItems(props: {
   readonly item: HistoryItem;
   readonly canEdit: boolean;

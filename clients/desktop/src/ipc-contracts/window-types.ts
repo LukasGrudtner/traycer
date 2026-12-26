@@ -165,6 +165,8 @@ export interface PerWindowLandingDraft {
   readonly sandboxSetupOrigin?: JsonValue;
   /** The new sandbox a setup draft was opened staged for, as opaque JSON. */
   readonly sandboxSetupStage?: JsonValue;
+  /** The draft's project, as the renderer stored it. Main never reads into it. */
+  readonly projectBinding?: JsonValue;
 }
 
 /** The renderer's identity for one marked move of a source incarnation. */

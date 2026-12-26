@@ -403,6 +403,7 @@ function TaskListGroups(props: {
     environments,
     viewerId: facts.viewerId,
     groupBy: "kind",
+    projects: [],
     directoryLoaded,
   });
   useLayoutEffect(() => {
@@ -1383,6 +1384,7 @@ describe("a computer's group, as the list lays it out", () => {
       environments,
       viewerId: USER_1,
       groupBy: "kind",
+      projects: [],
     });
     expect(
       model.environmentSections.map((section) => [

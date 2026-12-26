@@ -136,6 +136,12 @@ import {
   type TaskSyncTarget,
 } from "@/stores/layout/host-local-tasks-store";
 import {
+  fileHeldProjectTask,
+  holdProjectFiling,
+  landingDraftLastUsedSettings,
+  unfileDiscardedTask,
+} from "@/stores/projects/landing-project-store";
+import {
   markEpicCreatedThisSession,
   unmarkEpicCreatedThisSession,
 } from "@/lib/epics/session-created-epics";
@@ -512,11 +518,13 @@ function settleRetiredCreateResponse(input: {
   readonly chatId: string;
   readonly clearPassed: boolean;
   readonly recordConfirmedDelivery: () => void;
+  readonly fileUnsettledTask: () => void;
 }): void {
   const { response, runtime, attempt, epicId, chatId } = input;
   const intentStep = response.intent?.step;
-  if (!epicCreateResponseUncommitted(response) && input.clearPassed) {
-    input.recordConfirmedDelivery();
+  if (!epicCreateResponseUncommitted(response)) {
+    input.fileUnsettledTask();
+    if (input.clearPassed) input.recordConfirmedDelivery();
   }
   if (response.refusal !== undefined) {
     runtime.pendingTask.refused(
@@ -891,6 +899,7 @@ function settleConfirmedOpening(
   useFirstTaskGuideStore.getState().dismiss();
   rememberTaskEnvironment(userId, epicId, hostId, row.taskEnvironment);
   markEpicCreatedThisSession(epicId, hostId);
+  fileHeldProjectTask(epicId);
   markInitialChatLanded(hostId, epicId, chatId);
   draftRuntimeRegistry
     .getOrHydrate(opening.draftId)
@@ -1487,6 +1496,7 @@ export function useLandingComposerActions(
                   return "unknown";
                 if (result === "exists") {
                   markEpicCreatedThisSession(input.epicId, hostId);
+                  fileHeldProjectTask(input.epicId);
                   placeCreatedEpicInBackground(input.epicId, input.title);
                 }
                 return result;
@@ -1807,6 +1817,7 @@ export function useLandingComposerActions(
         ): void => {
           // The placement takes the Start page away, with what was typed there.
           deliverStartPageOpening(attempt.draftId, sentTask);
+          fileHeldProjectTask(epicId);
           // The task's surface has shown this tab's record since the press;
           // the placement opens that record rather than a new one.
           const landed = runtime.pendingTask.landed(attempt);
@@ -1921,6 +1932,11 @@ export function useLandingComposerActions(
           );
         };
 
+        /** A created task nothing else settles is still filed, by its sender only. */
+        const fileUnsettledTask = (): void => {
+          if (sameSendingAccount()) fileHeldProjectTask(epicId);
+        };
+
         const ownsDeadline = landingSendHasDeadline(initialMessage !== null);
         // The deadline starts once the create's content is final, after any
         // upload, and only for a desktop first message, as main stamps it.
@@ -1999,8 +2015,10 @@ export function useLandingComposerActions(
                 writePressEnded(input.press) ||
                 settlement.kind === "retired"
               ) {
-                if (outcome === "landed" && clearPassed())
-                  recordConfirmedDelivery();
+                if (outcome === "landed") {
+                  fileUnsettledTask();
+                  if (clearPassed()) recordConfirmedDelivery();
+                }
                 discardRetiredLandingEpic({ epicId, chatId });
               } else if (outcome === "landed") {
                 useFirstTaskGuideStore.getState().dismiss();
@@ -2205,11 +2223,14 @@ export function useLandingComposerActions(
             const lastRunSettings = { ...settings, ...toolbar.historyOverride };
             applyAccountWrite(workspaceContext.lifetime, () => {
               const preferences = useComposerRunSettingsStore.getState();
-              preferences.setGlobalRunSettings(
-                activeHostId,
+              const lastUsed = landingDraftLastUsedSettings(
+                workspaceContext.draftId,
                 lastRunSettings,
-                now,
+                preferences.getGlobalRunSettings(activeHostId),
               );
+              if (lastUsed !== null) {
+                preferences.setGlobalRunSettings(activeHostId, lastUsed, now);
+              }
               preferences.setEpicRunSettings(
                 epicId,
                 activeHostId,
@@ -2284,6 +2305,7 @@ export function useLandingComposerActions(
             // that holds the local-first warm slot - any other host cold-opens into
             // a cloud NOT_FOUND until the create host's background connect lands.
             markEpicCreatedThisSession(epicId, activeHostId);
+            holdProjectFiling(attempt.draftId, epicId, text);
 
             // The opt-in, on the four facts this surface has in hand. It travels with
             // the UI for the state it produces (the queued row, the setup card and
@@ -2482,6 +2504,7 @@ export function useLandingComposerActions(
                   chatId,
                   clearPassed: clearPassed(),
                   recordConfirmedDelivery,
+                  fileUnsettledTask,
                 });
                 return;
               }
@@ -2565,6 +2588,7 @@ export function useLandingComposerActions(
                     chatId,
                     clearPassed: clearPassed(),
                     recordConfirmedDelivery,
+                    fileUnsettledTask,
                   });
               })
               .catch((error: unknown) => {
@@ -2684,6 +2708,7 @@ export function useLandingComposerActions(
                       !sameSendingAccount() ||
                       settled.kind === "retired"
                     ) {
+                      fileUnsettledTask();
                       if (clearPassed()) recordConfirmedDelivery();
                       discardRetiredLandingEpic({ epicId, chatId });
                       draftRuntimeRegistry.complete(attempt);
@@ -3441,6 +3466,7 @@ export function useLandingComposerActions(
       if (refusal !== null) return refusal;
       const hostId = placement.hostId;
       const epicId = uuidv4();
+      holdProjectFiling(args.draftId, epicId, args.text);
       const desktopAtPress = args.stagedDesktop === true;
       const desktopNow = (): boolean =>
         desktopLandingSends() &&
@@ -3680,7 +3706,9 @@ export function useLandingComposerActions(
         if (line !== null) toastSendRefusal(error, line);
         if (returned === null || !isAttachPromotionPending(error)) return;
         void discardCreatedIfEmpty({ epicId, hostId }).then((discarded) => {
-          if (discarded) forgetCreate();
+          if (!discarded) return;
+          forgetCreate();
+          unfileDiscardedTask(epicId);
         });
       };
       /** The unused tab goes, and the draft the person sees next takes its place. */
@@ -3780,6 +3808,8 @@ export function useLandingComposerActions(
       const settleCreated = async (
         createdOwner: EpicCreateOwner | null,
       ): Promise<void> => {
+        // The task exists whether or not this screen still settles it.
+        if (sameAccount()) fileHeldProjectTask(epicId);
         if (desktop !== undefined && !currentDesktopIssue()) {
           skipSettle("created");
           return;

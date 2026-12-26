@@ -56,6 +56,7 @@ import { TaskListChatIndicatorScope } from "./task-summary-bots";
 import { TaskNeedsYouCountsScope } from "./task-needs-you-counts-scope";
 import { SideStripSkeleton } from "./side-strip-skeleton";
 import { SideStripTopBlock } from "./side-strip-top-block";
+import { ProjectsSection } from "./projects-section";
 import { StripNeedsYouScope } from "./strip-needs-you-scope";
 import { StripSectionsScope } from "./strip-sections-scope";
 import type { SideTabRowVariant } from "./side-tab-row";
@@ -191,6 +192,7 @@ export function SideTabStrip(props: {
                 taskHistory={mobileForm !== null}
               />
             </TooltipProvider>
+            <ProjectsSection variant={variant} />
             <TabStripIndicatorScope indicators={controller.indicators}>
               <FixedSystemItemsContext value={fixedSystemItems}>
                 <StripSectionsScope controller={controller}>

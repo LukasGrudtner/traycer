@@ -24,8 +24,10 @@ import { useTabCloseCommand } from "@/components/layout/tabs/use-tab-close-comma
 import { useNeighborTabPicker } from "@/components/layout/tabs/use-neighbor-tab-picker";
 import { Analytics, AnalyticsEvent } from "@/lib/analytics";
 import { useWindowsBridge } from "@/providers/windows-bridge-context";
-import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
-import { isEmptyLandingDraftContent } from "@/lib/composer/landing-draft-empty";
+import {
+  isLandingDraftEmpty,
+  useLandingDraftStore,
+} from "@/stores/home/landing-draft-store";
 
 export interface CloseTabFlow {
   readonly requestCloseTab: (tab: HeaderTab) => void;
@@ -228,5 +230,5 @@ function isOnlyBlankStartPage(tab: HeaderTab): boolean {
   const draft = useLandingDraftStore
     .getState()
     .drafts.find((candidate) => candidate.id === tab.id);
-  return draft !== undefined && isEmptyLandingDraftContent(draft.content);
+  return draft !== undefined && isLandingDraftEmpty(draft);
 }

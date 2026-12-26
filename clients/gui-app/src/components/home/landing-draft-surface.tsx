@@ -8,12 +8,17 @@ import {
 import { landingDraftPresentation } from "@/lib/drafts/landing-draft-retirement";
 import { HomeHero } from "@/components/home/home-hero";
 import { LandingComposer } from "@/components/home/composer/landing-composer";
+import {
+  LandingProjectNotice,
+  LandingProjectPicker,
+} from "@/components/home/composer/landing-project-picker";
 import { SurfaceActivityProvider } from "@/components/home/composer/surface-activity-context";
 import { HostUpdateBanner } from "@/components/home/host-update-banner";
 import { AccessCheckNotice } from "@/components/home/access-check-notice";
 import { HostWorkspaceSelector } from "@/components/home/host-workspace-selector/host-workspace-selector";
 import { useHostReadinessController } from "@/components/layout/host-readiness-controller-context";
 import { CurrentTasksSection } from "@/components/home/current-tasks-section";
+import { ProjectsRow } from "@/components/home/projects-row";
 import { useCloudDraftListsFollowChanges } from "@/hooks/drafts/use-pool-drafts";
 import { useTabSurfaceActivity } from "@/components/layout/tab-surface-activity-hooks";
 import { useServedByCloud } from "@/lib/host/serving-decision";
@@ -110,8 +115,13 @@ export function LandingDraftSurface() {
   );
   const hostStarting = useHostReadinessController().startPageAwaitingHost;
   const workspaceControls = useMemo(
-    () => renderLandingWorkspaceControls.bind(null, workspaceSurface),
-    [workspaceSurface],
+    () =>
+      renderLandingWorkspaceControls.bind(
+        null,
+        workspaceSurface,
+        composerMountId,
+      ),
+    [composerMountId, workspaceSurface],
   );
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const appearanceSurfaceRef = useRef<HTMLDivElement | null>(null);
@@ -299,6 +309,7 @@ export function LandingDraftSurface() {
               View history
             </button>
           ) : null}
+          <ProjectsRow />
           {layout.recentTasks && !isMobile ? (
             <div className="flex min-h-0 flex-1 flex-col pb-6">
               {!systemModalOpen && activity.visible ? (
@@ -505,12 +516,17 @@ function firstTaskGuideEnabled(
 
 function renderLandingWorkspaceControls(
   surface: { readonly kind: "home"; readonly draftId: string | null },
+  composerMountId: string,
   disabled: boolean,
 ) {
   // The eye that picks the view new bots start in, at the row's right end.
   return (
-    <ComposerRowLead eye={<DefaultViewToggle />}>
-      <HostWorkspaceSelector surface={surface} disabled={disabled} />
-    </ComposerRowLead>
+    <>
+      <ComposerRowLead eye={<DefaultViewToggle />}>
+        <HostWorkspaceSelector surface={surface} disabled={disabled} />
+        <LandingProjectPicker draftId={composerMountId} disabled={disabled} />
+      </ComposerRowLead>
+      <LandingProjectNotice draftId={composerMountId} />
+    </>
   );
 }

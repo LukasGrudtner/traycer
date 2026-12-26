@@ -24,7 +24,10 @@ import {
 } from "@/lib/auth/auth-service";
 import { AuthTokenStore } from "@/lib/auth/auth-token-store";
 import { useAuthStore } from "@/stores/auth/auth-store";
-import { ACCOUNT_PREFERENCE_KEYS } from "@/lib/persist/routed-preference-keys";
+import {
+  ACCOUNT_PREFERENCE_KEYS,
+  KEPT_THROUGH_WIPE_ACCOUNT_KEYS,
+} from "@/lib/persist/routed-preference-keys";
 import {
   DesktopStateTestMain,
   freshAccountRecords,
@@ -406,9 +409,11 @@ describe("AuthService", () => {
     await main.flush();
     const reopened = await freshAccountRecords(main, "user-1");
     expect(reopened).not.toBeNull();
-    for (const key of ACCOUNT_PREFERENCE_KEYS) {
-      expect(reopened?.records[key]?.value ?? null).toBeNull();
-    }
+    expect(
+      ACCOUNT_PREFERENCE_KEYS.filter(
+        (key) => (reopened?.records[key]?.value ?? null) !== null,
+      ),
+    ).toEqual(KEPT_THROUGH_WIPE_ACCOUNT_KEYS);
   });
 
   it("keeps two windows aligned through a failed attempt and account switch", async () => {

@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { SectionHeaderTitle } from "@/components/layout/section-header-title";
+import { OrganizationDot } from "@/components/organization/organization-metadata";
 import { useHostLease } from "@/hooks/host/use-host-lease";
 import { HOST_HEALTH_WORD, hostHealthOf } from "./side-strip-host-health";
 import type {
@@ -16,7 +17,9 @@ import type {
   TaskListHeadingKind,
 } from "./task-list-grouping";
 
-const SECTION_ICON: Readonly<Record<TaskListHeadingKind, LucideIcon>> = {
+const SECTION_ICON: Readonly<
+  Record<Exclude<TaskListHeadingKind, "project">, LucideIcon>
+> = {
   personal: User,
   team: Users,
   local: Monitor,
@@ -29,7 +32,8 @@ const SECTION_ICON: Readonly<Record<TaskListHeadingKind, LucideIcon>> = {
 
 /**
  * A task list section's title, as the task sidebar titles its sections: the
- * icon of what it names, its name in capitals and how many open tabs it holds.
+ * icon of what it names (a project's colour dot), its name in capitals and how
+ * many open tabs it holds.
  * A computer's group says under them, muted, that its computer is connecting
  * or unavailable, in the account row's words, so its tasks read as not
  * answered rather than gone: they stay under it while it cannot answer.
@@ -50,7 +54,13 @@ export function TaskListSectionHeading(props: {
     <>
       <span aria-hidden className="contents">
         <SectionHeaderTitle
-          icon={SECTION_ICON[heading.kind]}
+          icon={
+            heading.kind === "project" ? (
+              <OrganizationDot color={heading.color} />
+            ) : (
+              SECTION_ICON[heading.kind]
+            )
+          }
           title={heading.title}
           count={
             <span className="shrink-0 text-ui-xs text-muted-foreground tabular-nums">

@@ -988,6 +988,35 @@ describe("returnPendingSandboxSend", () => {
     });
   });
 
+  it("keeps the project of a send that comes back as a draft", () => {
+    signInAsPendingSendOwner();
+    useStagedSandboxStore.getState().stage(SURFACE, NEW_TARGET);
+    const projectBinding = { projectId: "project-a", context: null };
+
+    const id = handPendingSandboxSend({
+      fromSurfaceKey: SURFACE,
+      epicId: "project-send",
+      request: { kind: "chat", parentId: null, placement: null },
+      content: MESSAGE_CONTENT,
+      projectBinding,
+      text: "Plan it.",
+      settings: PICKED_SETTINGS,
+      epicConfirmed: false,
+      now: 5_000,
+    });
+    if (id === null) throw new Error("expected the send to be handed");
+
+    const returned = returnPendingSandboxSend(id);
+
+    if (returned.kind !== "landing-draft")
+      throw new Error("expected an unconfirmed send to create a draft");
+    expect(
+      useLandingDraftStore
+        .getState()
+        .drafts.find((draft) => draft.id === returned.draftId),
+    ).toMatchObject({ projectBinding });
+  });
+
   it("keeps an unconfirmed send that this no-lock window did not hand", () => {
     const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
     Reflect.deleteProperty(navigator, "locks");

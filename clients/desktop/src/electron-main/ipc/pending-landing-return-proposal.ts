@@ -60,6 +60,7 @@ export function pendingLandingReturnProposal(
     (setup.sandboxSetupFixFile !== undefined && fix === undefined)
   )
     return null;
+  const projectBinding = parseJsonValue(record.raw.projectBinding);
   const deviceOnly = Object.hasOwn(record.raw, "intro")
     ? parseJsonValue({ content, intro: record.raw.intro })
     : undefined;
@@ -77,6 +78,7 @@ export function pendingLandingReturnProposal(
     ...(returnedSandbox === null ? {} : { returnedSandbox }),
     ...(origin === undefined ? {} : { sandboxSetupOrigin: origin }),
     ...(stage === undefined ? {} : { sandboxSetupStage: stage }),
+    ...(projectBinding === undefined ? {} : { projectBinding }),
     ...(fix === undefined ? {} : { sandboxSetupFixFile: fix }),
     ...(deviceOnly === undefined ? {} : { deviceOnly }),
   };

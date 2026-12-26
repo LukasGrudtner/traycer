@@ -24,6 +24,7 @@ import {
   type LandingDraftTab,
 } from "@/stores/home/landing-draft-store";
 import { draftRuntimeRegistry } from "@/stores/home/draft-runtime-registry";
+import { setLandingDraftProject } from "@/stores/projects/landing-project-store";
 
 /**
  * A Start Page draft opened as a new task. Its marker rides on the draft's
@@ -83,6 +84,11 @@ export function openIntroDraft(
 ): void {
   const existing = openNewTaskDraftId();
   if (existing !== null) {
+    // The reused draft is untouched except on the installed mobile app, and a
+    // plain New task is in no project.
+    if (!isMobileApp()) {
+      setLandingDraftProject(existing, null);
+    }
     navigateToTabIntent(navigate, draftTabIntent(existing), options);
     return;
   }
@@ -223,10 +229,18 @@ function openNewTaskDraftId(): string | null {
   for (const draft of useLandingDraftStore.getState().drafts) {
     if (!isOpenLandingDraft(draft) || draft.intro === undefined) continue;
     if (pendingTasks.getState().has(draft.id)) continue;
-    if (!isMobileApp() && !untouched(draft)) continue;
+    if (!reusableNewTask(draft)) continue;
     if (landingDraftIntroShown(draft.intro, userId)) return draft.id;
   }
   return null;
+}
+
+/**
+ * Whether a press of New task may take this open new task. The installed
+ * mobile app reopens its one whatever it holds.
+ */
+export function reusableNewTask(draft: LandingDraftTab): boolean {
+  return isMobileApp() || untouched(draft);
 }
 
 /**

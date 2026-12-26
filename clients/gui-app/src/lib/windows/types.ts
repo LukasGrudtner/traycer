@@ -138,6 +138,8 @@ export interface DesktopPerWindowLandingDraft {
   readonly sandboxSetupOrigin?: DesktopJsonValue;
   /** The new sandbox a setup draft was opened staged for; present only while set. */
   readonly sandboxSetupStage?: DesktopJsonValue;
+  /** The draft's `LandingProjectBinding`, carried as stored. */
+  readonly projectBinding?: DesktopJsonValue;
 }
 
 /** The renderer's identity for one marked move of a source incarnation. */

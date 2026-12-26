@@ -148,6 +148,7 @@ export function parseLandingDraft(
   const sandboxSetupFixFile = parseJsonValue(obj.sandboxSetupFixFile);
   const sandboxSetupOrigin = parseJsonValue(obj.sandboxSetupOrigin);
   const sandboxSetupStage = parseJsonValue(obj.sandboxSetupStage);
+  const projectBinding = parseJsonValue(obj.projectBinding);
   return {
     id: obj.id,
     content: content ?? null,
@@ -198,6 +199,7 @@ export function parseLandingDraft(
     ...(deviceOnlyRow ? { deviceOnly } : {}),
     ...(sandboxSetupOrigin === undefined ? {} : { sandboxSetupOrigin }),
     ...(sandboxSetupStage === undefined ? {} : { sandboxSetupStage }),
+    ...(projectBinding === undefined ? {} : { projectBinding }),
   };
 }
 
