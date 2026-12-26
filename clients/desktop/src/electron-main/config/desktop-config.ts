@@ -42,9 +42,9 @@ export function resolveDesktopConfig(): DesktopConfig {
 
 function resolveAppPicturePath(fileName: string): string {
   // Shipped: bundled under `<resources>/app`. Dev slot: the bundle runs from
-  // `dist/main`, so the workspace picture sits at `../../resources/app`
-  // relative to it.
+  // `dist/main`, so the workspace pictures sit at `../../resources/dev`
+  // relative to it. Those are green, to tell a dev build from the installed app.
   return isDevBuild
-    ? join(__dirname, "..", "..", "resources", "app", fileName)
+    ? join(__dirname, "..", "..", "resources", "dev", fileName)
     : join(process.resourcesPath, "app", fileName);
 }
