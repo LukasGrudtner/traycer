@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { OrganizationDot } from "@/components/organization/organization-metadata";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,9 +58,9 @@ export function LandingProjectPicker(props: {
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          variant="muted"
+          variant={project === null ? "muted" : "outline-current"}
           size="sm"
-          className="min-w-0 max-w-40 shrink"
+          className="min-w-0 max-w-44 shrink"
           disabled={props.disabled}
           data-testid="landing-project-chip"
         >
@@ -71,6 +72,7 @@ export function LandingProjectPicker(props: {
               <span className="truncate">{project.name}</span>
             </>
           )}
+          <ChevronDown aria-hidden data-icon="inline-end" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto min-w-48 max-w-xs">

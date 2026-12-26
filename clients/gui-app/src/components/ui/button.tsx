@@ -68,6 +68,11 @@ const buttonVariants = cva(
         // to a visible 1.087. The `dark:*-input/*` fills stay: `--input`
         // never collapses.
         outline: `border-border bg-background hover:bg-foreground/5 hover:text-foreground active:press-scrim dark:border-input dark:bg-input/30 dark:hover:bg-input/50 ${ON_STATE}`,
+        // A choice that is made: the current one of several `outline` buttons,
+        // or a picker holding one. In the primary, since a neutral fill reads
+        // as weaker than `outline`'s border.
+        "outline-current":
+          "border-primary bg-primary/15 text-foreground hover:bg-primary/20 active:press-scrim aria-expanded:bg-primary/20",
         // `outline`'s border with a translucent fill: a clickable ROW sitting
         // over other rows scrolling underneath it (session import's
         // already-imported task), where `outline`'s opaque `bg-background`

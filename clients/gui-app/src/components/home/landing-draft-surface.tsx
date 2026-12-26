@@ -245,7 +245,7 @@ export function LandingDraftSurface() {
               View history
             </button>
           ) : null}
-          <ProjectsRow />
+          <ProjectsRow draftId={composerMountId} />
           {showRecentHistory && !isMobile ? (
             <div className="flex min-h-0 flex-1 flex-col pb-6">
               {!systemModalOpen && activity.visible ? (
