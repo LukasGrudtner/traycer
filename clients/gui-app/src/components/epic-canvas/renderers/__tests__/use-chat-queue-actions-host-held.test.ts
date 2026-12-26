@@ -23,6 +23,11 @@ import { createChatSessionStore } from "@/stores/chats/chat-session-store";
 import { IMMEDIATE_STREAM_FLUSH_COORDINATOR } from "@/stores/chats/stream-flush-coordinator";
 import { CHAT_STORE_TEST_ENVIRONMENT } from "@/stores/chats/test-support/chat-store-test-environment";
 import { useComposerDraftStore } from "@/stores/composer/composer-draft-store";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import {
+  buildProjectContextBlock,
+  withProjectContext,
+} from "@/lib/projects/project-context-block";
 import {
   __resetHostHeldImageHashesForTests,
   hostHeldImageHashes,
@@ -466,4 +471,45 @@ describe("R1: a successful save (or a switch into same_turn) releases the saved-
 
     expect(landingLiveImageRootHashes().has(SAVED_HASH)).toBe(false);
   });
+});
+
+describe("queue edit and the project context mark", () => {
+  const typed: JsonContent = {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }],
+  };
+  const carrying = withProjectContext(
+    typed,
+    buildProjectContextBlock(projectFixture({ description: "Background" })),
+  );
+
+  it.each([
+    { queued: carrying, queuedMark: true, ownMark: false },
+    { queued: typed, queuedMark: false, ownMark: true },
+  ])(
+    "takes the queued message's mark ($queuedMark), and Cancel puts the draft's own back ($ownMark)",
+    ({ queued, queuedMark, ownMark }) => {
+      const store = useComposerDraftStore.getState();
+      store.replaceDraft(NODE_ID, typed, null);
+      store.setProjectContextIncluded(NODE_ID, ownMark);
+      const { result } = renderHook(() =>
+        useChatQueueActions(
+          baseInput({
+            replaceDraftContent: store.replaceDraft,
+            clearDraftContent: store.clearDraft,
+          }),
+        ),
+      );
+      const draft = () => useComposerDraftStore.getState().drafts[NODE_ID];
+
+      result.current.editQueuedItem(queuedPromptItem("next_turn", queued));
+
+      expect(draft()?.includesProjectContext).toBe(queuedMark);
+      expect(draft()?.content).toEqual(typed);
+
+      result.current.cancelQueueEditMode();
+
+      expect(draft()?.includesProjectContext).toBe(ownMark);
+    },
+  );
 });

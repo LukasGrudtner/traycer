@@ -6,11 +6,9 @@ import {
   stagedSandboxDestination,
   type PendingSandboxSendInput,
 } from "@/lib/sandboxes/pending-sandbox-send";
-import type { LandingProjectBinding } from "@/lib/projects/landing-project-binding";
 import { useAuthStore } from "@/stores/auth/auth-store";
 import { readStagedSandbox } from "@/stores/composer/staged-sandbox-store";
 import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
-import { restoreLandingDraftProject } from "@/stores/projects/landing-project-store";
 import {
   pendingSendSurfaceKey,
   usePendingSandboxSendStore,
@@ -79,24 +77,6 @@ export function handLandingSandboxSend(
         .getState()
         .setDraftReturnedSandbox(returned.draftId, returnedSandbox);
       return { kind: "opened", draftId: returned.draftId };
-    },
-  };
-}
-
-/** `handed`, whose given-back draft is for the project it was sent from. */
-export function givingBackToProject(
-  handed: LandingSandboxSendHandoff | null,
-  binding: LandingProjectBinding | null,
-): LandingSandboxSendHandoff | null {
-  if (handed === null || binding === null) return handed;
-  return {
-    ...handed,
-    giveBack: (taskCreated) => {
-      const returned = handed.giveBack(taskCreated);
-      if (returned !== null) {
-        restoreLandingDraftProject(returned.draftId, binding);
-      }
-      return returned;
     },
   };
 }

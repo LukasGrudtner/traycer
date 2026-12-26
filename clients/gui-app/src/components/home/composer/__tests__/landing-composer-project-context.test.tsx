@@ -45,7 +45,7 @@ const PROJECT_B = projectFixture({
 });
 const EMPTY_PROJECT = projectFixture({ id: "empty", name: "Empty" });
 
-const CHIP = "landing-project-context-chip";
+const CHIP = "project-context-chip";
 
 function blockOf(project: Project): string {
   const block = buildProjectContextBlock(project);
@@ -97,6 +97,15 @@ describe("the project context on a new task", () => {
         (handoff) => handoff.content,
       ),
     ).toEqual([sent]);
+  });
+
+  it("adds its block beside one the person pasted, which is sent as typed", async () => {
+    projectDraft("project-a");
+    const pasted = withProjectContext(doc(["ship it"]), blockOf(PROJECT_B));
+
+    expect(await sendMessage(pasted)).toEqual(
+      withProjectContext(pasted, blockOf(PROJECT_A)),
+    );
   });
 
   it("follows a message that opens with a command, which stays first", async () => {

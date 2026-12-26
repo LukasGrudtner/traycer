@@ -9,6 +9,7 @@ import {
   useGuiHarnessModelsQueryForClient,
 } from "@/hooks/harnesses/use-gui-harness-catalog";
 import type { HostRpcRegistry } from "@/lib/host";
+import { NOTHING_PICKED } from "@/lib/projects/landing-project-binding";
 import type { ProjectTaskDefaults } from "@/lib/projects/project-model";
 import {
   blankAppliedDefaults,
@@ -249,6 +250,9 @@ function applyProjectDefaults(input: {
         : memory.resolveHarnessSwitch(hostId, defaults.harnessId).modelSlug,
   });
   if (availability.kind === "reading") return;
+  const picked =
+    landingDraftProjectBinding(useLandingDraftStore.getState(), draftId)
+      ?.picked ?? NOTHING_PICKED;
   const toolbar = toolbarStore.getState();
   const current = pickedRunSettings(toolbar);
   const record = blankAppliedDefaults(
@@ -282,6 +286,7 @@ function applyProjectDefaults(input: {
     defaults,
     pick,
     record,
+    picked,
     harnesses: catalog.harnesses ?? [],
     hostKnowsAutoMode: autoModeOfferableHere(
       getNegotiatedHostMethodVersion(hostId, "agent.gui.listHarnesses"),
@@ -295,7 +300,7 @@ function applyProjectDefaults(input: {
   recordLandingDraftApplied(draftId, write.applied);
   settleProjectDefaults(
     draftId,
-    availability.kind === "unavailable" && !record.picked.model
+    availability.kind === "unavailable" && !picked.model
       ? { projectId, reason: "unavailable" }
       : null,
   );

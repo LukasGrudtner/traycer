@@ -25,8 +25,13 @@ const BINDING: LandingProjectBinding = {
     model: "gpt-project",
     reasoningEffort: "high",
     permissionMode: null,
-    picked: { model: false, reasoningEffort: false, permissionMode: true },
     replaced: null,
+  },
+  picked: {
+    model: false,
+    reasoningEffort: false,
+    permissionMode: true,
+    folders: ["host-a:/work/app"],
   },
 };
 
@@ -197,8 +202,15 @@ describe("a Start page draft's project", () => {
       .getState()
       .releaseDraftProjects(new Set(["project-a"]));
 
-    expect(bindingOf(draftId)).toBeNull();
-    expect(bindingOf(unminted)).toBeNull();
+    // What the person picked stays theirs, in no project.
+    const released = {
+      projectId: null,
+      includeContext: true,
+      applied: null,
+      picked: BINDING.picked,
+    };
+    expect(bindingOf(draftId)).toEqual(released);
+    expect(bindingOf(unminted)).toEqual(released);
     expect(bindingOf(other)?.projectId).toBe("project-b");
   });
 });

@@ -5,7 +5,10 @@ import {
   type HarnessOption,
   type ModelOption,
 } from "@/components/home/data/landing-options";
-import type { AppliedProjectDefaults } from "@/lib/projects/landing-project-binding";
+import type {
+  AppliedProjectDefaults,
+  ProjectPickedFields,
+} from "@/lib/projects/landing-project-binding";
 import type { ProjectTaskDefaults } from "@/lib/projects/project-model";
 
 /** A project's default model, resolved on the draft's computer. */
@@ -119,11 +122,6 @@ export function blankAppliedDefaults(
     model: null,
     reasoningEffort: null,
     permissionMode: null,
-    picked: previous?.picked ?? {
-      model: false,
-      reasoningEffort: false,
-      permissionMode: false,
-    },
     replaced: previous === null ? withModel(current) : previous.replaced,
   };
 }
@@ -163,11 +161,11 @@ export function projectDraftWrite(input: {
   readonly defaults: ProjectTaskDefaults;
   readonly pick: ProjectModelPick | null;
   readonly record: AppliedProjectDefaults;
+  readonly picked: ProjectPickedFields;
   readonly harnesses: ReadonlyArray<HarnessOption>;
   readonly hostKnowsAutoMode: boolean;
 }): ProjectDraftWrite | null {
-  const { current, defaults, record } = input;
-  const { picked } = record;
+  const { current, defaults, record, picked } = input;
   const run = picked.model ? null : input.pick;
   const permission = picked.permissionMode ? null : defaults.permissionMode;
   if (run === null && permission === null) {

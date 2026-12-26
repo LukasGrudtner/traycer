@@ -19,6 +19,11 @@ import {
   type DraftState,
 } from "@/stores/composer/composer-draft-store";
 import { contentIsSubmittable } from "@/lib/composer/composer-content";
+import { parseLandingProjectBinding } from "@/lib/projects/landing-project-binding";
+import {
+  changingAroundProjectContext,
+  withoutProjectContext,
+} from "@/lib/projects/project-context-block";
 import { v4 as uuidv4, v5 as uuidv5 } from "uuid";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { OpencodeLine } from "@traycer/protocol/common/opencode-line";
@@ -196,6 +201,8 @@ export interface PendingSandboxSendInput {
   readonly epicId: string;
   readonly request: PendingSandboxSendRequest;
   readonly content: JsonContent;
+  readonly projectBinding?: PendingSandboxSend["projectBinding"];
+  readonly projectContextAdded?: PendingSandboxSend["projectContextAdded"];
   readonly text: string;
   /** The person's pick, captured as it stands: never re-resolved on the sandbox. */
   readonly settings: ChatRunSettings;
@@ -238,6 +245,8 @@ export function handPendingSandboxSend(
     epicId: input.epicId,
     request: input.request,
     content: input.content,
+    projectBinding: input.projectBinding,
+    projectContextAdded: input.projectContextAdded,
     text: input.text,
     settings: input.settings,
     createdAt: input.now,
@@ -814,7 +823,9 @@ async function returnBoundMessage(
     const qualified =
       reason === "Your message wasn't sent."
         ? send.content
-        : appendPromptQualification(send.content, `Unsent — ${reason}`);
+        : changingAroundProjectContext(send.content, (typed) =>
+            appendPromptQualification(typed, `Unsent — ${reason}`),
+          );
     drafts.replaceDraft(request.chatId, qualified, null);
     drafts.restoreBrowserAnnotations(
       request.chatId,
@@ -852,15 +863,22 @@ function restoreSavedPendingMessage(
   return { kind: "landing-draft", draftId };
 }
 
+/** The message as the person wrote it, without any block the send added. */
+function typedContent(send: PendingSandboxSend): JsonContent {
+  return send.projectContextAdded === true
+    ? withoutProjectContext(send.content)
+    : send.content;
+}
+
 /** A closed start-task draft holding the message, on its sandbox when it has one. */
 function installReturnedLandingDraft(
   draftId: string,
   send: PendingSandboxSend,
   destination: ReturnedSandbox | null,
 ): void {
-  useLandingDraftStore.getState().installLandingDraft({
+  const installed = useLandingDraftStore.getState().installLandingDraft({
     id: draftId,
-    content: send.content,
+    content: typedContent(send),
     selection: null,
     lastTouchedAt: Date.now(),
     settings: send.settings,
@@ -871,6 +889,10 @@ function installReturnedLandingDraft(
     returnedSandbox: destination,
     durability: "saved",
   });
+  const binding = parseLandingProjectBinding(send.projectBinding);
+  if (installed && binding !== null) {
+    useLandingDraftStore.getState().setDraftProjectBinding(draftId, binding);
+  }
 }
 
 /** Preserves an occupied task draft by putting this message in its own closed draft. */
@@ -888,7 +910,7 @@ function restorePendingMessage(
   const draft = modal.draftPatchesByEpicId[send.epicId];
   const occupied = isNewConversationDraftOccupied(draft);
   if (send.epicConfirmed && !occupied) {
-    modal.setContent(send.epicId, send.content);
+    modal.setContent(send.epicId, typedContent(send));
     modal.setSettings(send.epicId, send.settings);
     modal.clearSelection(send.epicId);
     modal.setReturnedSandbox(send.epicId, destination);

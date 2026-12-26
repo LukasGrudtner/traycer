@@ -51,8 +51,10 @@ function onlyDraft(): LandingDraftTab {
 }
 
 function boundProjectId(draftId: string): string | undefined {
-  return landingDraftProjectBinding(useLandingDraftStore.getState(), draftId)
-    ?.projectId;
+  return (
+    landingDraftProjectBinding(useLandingDraftStore.getState(), draftId)
+      ?.projectId ?? undefined
+  );
 }
 
 function requestNewTask(projectId: string): void {
@@ -160,7 +162,7 @@ describe("ProjectNewTaskHost", () => {
     },
   );
 
-  it("binds the phone's composer and keeps the folders under what is typed in it", () => {
+  it("leaves the phone's written composer as it was and opens a new task for the project", () => {
     setMobileApp(true);
     const id = useLandingDraftStore.getState().createDraft(null);
     useLandingDraftStore.getState().addDraftResolvedFolders(id, [
@@ -171,24 +173,27 @@ describe("ProjectNewTaskHost", () => {
         repoIdentifier: null,
       },
     ]);
-    useLandingDraftStore.getState().setDraftContent(
-      id,
-      {
-        type: "doc",
-        content: [
-          { type: "paragraph", content: [{ type: "text", text: "half" }] },
-        ],
-      },
-      null,
-    );
+    const typed = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "half" }] },
+      ],
+    };
+    useLandingDraftStore.getState().setDraftContent(id, typed, null);
     setLandingDraftProject(id, "project-remote");
     render(<ProjectNewTaskHost />);
 
     requestNewTask("project-a");
 
-    expect(onlyDraft().id).toBe(id);
-    expect(boundProjectId(id)).toBe("project-a");
-    expect(onlyDraft().workspace.folders).toEqual(["/work/old"]);
+    const written = drafts().find((draft) => draft.id === id);
+    const opened = drafts().filter((draft) => draft.id !== id);
+    expect(opened).toHaveLength(1);
+    expect(boundProjectId(opened[0].id)).toBe("project-a");
+    expect(opened[0].workspace.folders).toEqual(["/work/web", "/work/api"]);
+    expect(useLandingDraftStore.getState().activeDraftId).toBe(opened[0].id);
+    expect(written?.content).toEqual(typed);
+    expect(boundProjectId(id)).toBe("project-remote");
+    expect(written?.workspace.folders).toEqual(["/work/old"]);
   });
 
   it.each([

@@ -222,7 +222,7 @@ vi.mock("@/components/home/composer/landing-composer", () => ({
     pendingCreateId: string | null;
     initialPrompt: string | undefined;
     initialSettings: unknown;
-    workspaceControls: ReactNode;
+    workspaceControls: (disabled: boolean) => ReactNode;
     workspaceSlot: ReactNode;
   }) => {
     // The real composer reads surface activity from context (provided by
@@ -370,7 +370,7 @@ vi.mock("@/components/home/composer/landing-composer", () => ({
         <div data-testid="landing-initial-prompt">
           {props.initialPrompt ?? ""}
         </div>
-        {props.workspaceControls}
+        {props.workspaceControls(false)}
         {props.workspaceSlot}
       </div>
     );
@@ -379,9 +379,19 @@ vi.mock("@/components/home/composer/landing-composer", () => ({
 
 vi.mock(
   "@/components/home/host-workspace-selector/host-workspace-selector",
-  () => ({
-    HostWorkspaceSelector: () => <div data-testid="host-workspace-selector" />,
-  }),
+  async () => {
+    const { use } = await import("react");
+    const { LandingDraftKeyContext } =
+      await import("@/components/home/composer/landing-draft-key-context");
+    return {
+      HostWorkspaceSelector: () => (
+        <div
+          data-testid="host-workspace-selector"
+          data-draft-key={use(LandingDraftKeyContext) ?? ""}
+        />
+      ),
+    };
+  },
 );
 
 vi.mock("@/components/home/host-update-banner", () => ({
@@ -728,6 +738,26 @@ describe("<HomePage />", () => {
     );
     expect(useLandingDraftStore.getState().activeDraftId).toBe(draft.id);
     expect(useEpicCanvasStore.getState().openTabOrder).toEqual([]);
+    queryClient.clear();
+  });
+
+  it("tells the folder picker which draft it is choosing for", () => {
+    const draftId = useLandingDraftStore.getState().createDraft(null);
+    useLandingDraftStore.getState().setActiveDraft(draftId);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HomePage />
+      </QueryClientProvider>,
+    );
+
+    // What a folder pick is recorded against, so a project's default leaves it.
+    expect(screen.getByTestId("host-workspace-selector").dataset.draftKey).toBe(
+      draftId,
+    );
     queryClient.clear();
   });
 

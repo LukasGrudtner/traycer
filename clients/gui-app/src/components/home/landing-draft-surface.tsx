@@ -11,6 +11,7 @@ import {
   LandingProjectNotice,
   LandingProjectPicker,
 } from "@/components/home/composer/landing-project-picker";
+import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
 import { CurrentTasksSection } from "@/components/home/current-tasks-section";
 import { ProjectsRow } from "@/components/home/projects-row";
 import { useTabSurfaceActivity } from "@/components/layout/tab-surface-activity-hooks";
@@ -415,7 +416,9 @@ function renderLandingWorkspaceControls(
 ) {
   return (
     <>
-      <HostWorkspaceSelector surface={surface} disabled={disabled} />
+      <LandingDraftKeyContext value={composerMountId}>
+        <HostWorkspaceSelector surface={surface} disabled={disabled} />
+      </LandingDraftKeyContext>
       <LandingProjectPicker draftId={composerMountId} disabled={disabled} />
       <LandingProjectNotice draftId={composerMountId} />
     </>

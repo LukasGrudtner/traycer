@@ -1852,6 +1852,7 @@ describe("<ChatTile />", () => {
           content: PENDING_DRAFT_CONTENT,
           selection: null,
           browserAnnotations: [],
+          includesProjectContext: false,
           resetEpoch: 0,
           revision: 0,
           draftId: null,

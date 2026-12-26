@@ -37,6 +37,11 @@ import type { ChatForkDialogTarget } from "@/components/chat/chat-fork-dialog";
 import type { StagedSandboxTarget } from "@/stores/composer/staged-sandbox-store";
 import type { ChatSurfaceNode } from "./chat-tile-types";
 import {
+  splitProjectContext,
+  withoutProjectContext,
+  withProjectContext,
+} from "@/lib/projects/project-context-block";
+import {
   editSubmitNeedsRevertPrompt,
   resolveRevertScope,
   revertPromptArtifactCount,
@@ -400,6 +405,15 @@ function inlineEditSendOutstanding(
   );
 }
 
+/**
+ * The project context block the message being edited was sent with, which the
+ * edited message carries again.
+ */
+function sentProjectContext(editing: InlineEditState | null): string | null {
+  const sent = editing?.originalMessage.structuredContent ?? null;
+  return sent === null ? null : (splitProjectContext(sent)?.text ?? null);
+}
+
 export function useChatMessageActions(
   input: ChatMessageActionsInput,
 ): ChatMessageActionsResult {
@@ -526,7 +540,10 @@ export function useChatMessageActions(
       ) {
         return;
       }
-      const content = structuredClone(message.structuredContent);
+      // The editor holds what the person wrote; the send puts the block back.
+      const content = structuredClone(
+        withoutProjectContext(message.structuredContent),
+      );
       // Minted here, not in the reducer: React may invoke a reducer twice and
       // `uuidv4()` would answer differently each time.
       const sessionId = uuidv4();
@@ -585,9 +602,12 @@ export function useChatMessageActions(
       if (sender === null) return;
       const sent = chatActions.editUserMessage({
         targetMessageId: edit.targetMessageId,
-        content: buildSubmittedChatJSONContent(
-          inlineHashOnlyImageBytes(edit.content, draftImageBase64ByHash),
-          slashCatalog,
+        content: withProjectContext(
+          buildSubmittedChatJSONContent(
+            inlineHashOnlyImageBytes(edit.content, draftImageBase64ByHash),
+            slashCatalog,
+          ),
+          sentProjectContext(committedInlineEditRef.current),
         ),
         sender,
         settings: editSettings,

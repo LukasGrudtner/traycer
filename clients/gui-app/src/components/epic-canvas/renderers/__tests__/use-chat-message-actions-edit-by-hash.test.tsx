@@ -1,4 +1,5 @@
 import { renderHook, act, waitFor } from "@testing-library/react";
+import { withProjectContext } from "@/lib/projects/project-context-block";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
@@ -443,5 +444,77 @@ describe("useChatMessageActions: edit-and-resend by-hash arm", () => {
     expect(atoms).toHaveLength(1);
     expect(atoms[0]?.hash).toBe(hash);
     expect(atoms[0]?.b64content).toBeNull();
+  });
+});
+
+describe("useChatMessageActions: editing a message sent with project context", () => {
+  const sent = withProjectContext(
+    textDoc(),
+    "<project-context>\nIntro.\n\n# Project: Project A\n</project-context>",
+  );
+
+  it("opens the editor on the typed text alone", () => {
+    const dispatchUi = vi.fn<ChatMessageActionsInput["dispatchUi"]>();
+    const message = originalMessage(sent);
+    const { result } = renderHook(() =>
+      useChatMessageActions({
+        ...inputFor(
+          inlineEdit({ initialContent: sent, currentContent: sent }),
+          true,
+        ),
+        activeInlineEdit: null,
+        dispatchUi,
+      }),
+    );
+    const actions = result.current.messageActionsFor(message);
+    if (actions?.type !== "user") throw new Error("expected user actions");
+
+    act(() => {
+      actions.onEdit();
+    });
+
+    expect(dispatchUi).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "beginInlineEdit",
+        initialContent: textDoc(),
+      }),
+    );
+  });
+
+  it("resubmits the edited text with the block the message was sent with", async () => {
+    const edited: JsonContent = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "after" }] },
+      ],
+    };
+    const { result } = renderHook(() =>
+      useChatMessageActions(
+        inputFor(
+          {
+            ...inlineEdit({
+              initialContent: textDoc(),
+              currentContent: edited,
+            }),
+            originalMessage: originalMessage(sent),
+          },
+          true,
+        ),
+      ),
+    );
+
+    act(() => {
+      result.current.revertOnEdit.onDontRevert();
+    });
+    await waitFor(() => {
+      expect(editUserMessage).toHaveBeenCalledTimes(1);
+    });
+
+    expect(dispatchedContent()).toEqual(
+      withProjectContext(
+        edited,
+        "<project-context>\nIntro.\n\n# Project: Project A\n</project-context>",
+      ),
+    );
   });
 });

@@ -2432,6 +2432,8 @@ describe("<ChatMessage /> sender overline timestamp", () => {
 });
 
 describe("<UserMessageBody /> a message sent in a project", () => {
+  afterEach(cleanup);
+
   it("folds the project context into one row above what the person wrote", () => {
     render(
       <UserMessageBody
@@ -2454,5 +2456,43 @@ describe("<UserMessageBody /> a message sent in a project", () => {
 
     expect(row.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText(/Keep it short/)).not.toBeNull();
+  });
+});
+
+describe("<UserMessageBody /> copying a message sent in a project", () => {
+  afterEach(cleanup);
+
+  it("copies what the person wrote, plain and rich, without the project context", async () => {
+    const clipboard = installRichClipboardMock();
+    try {
+      render(
+        <TooltipProvider>
+          <UserMessageBody
+            actions={null}
+            message={{
+              ...plainUserMessage("unused"),
+              structuredContent: withProjectContext(
+                STRUCTURED_USER_CONTENT,
+                buildProjectContextBlock(
+                  projectFixture({ instructions: "Keep it short." }),
+                ),
+              ),
+            }}
+          />
+        </TooltipProvider>,
+      );
+
+      fireEvent.click(screen.getByLabelText("Copy message"));
+
+      await waitFor(() => {
+        expect(clipboard.write).toHaveBeenCalledTimes(1);
+      });
+      const payload = clipboard.payloads[0];
+      const html = await payload["text/html"].text();
+      expect(parseComposerClipboardHtml(html)).toEqual(STRUCTURED_USER_CONTENT);
+      expect(await payload["text/plain"].text()).not.toContain("Keep it short");
+    } finally {
+      clipboard.restore();
+    }
   });
 });

@@ -37,6 +37,7 @@ import { CHAT_STORE_TEST_ENVIRONMENT } from "@/stores/chats/test-support/chat-st
 import type { ChatStreamCallbacks } from "@traycer-clients/shared/host-transport/chat-stream-client";
 import type { Chat } from "@traycer/protocol/persistence/epic/schemas";
 
+import { carryingProjectContext } from "@/lib/projects/__tests__/project-context-fixtures";
 import { tooltipTextNear } from "@/components/ui/__tests__/tooltip-probe";
 interface TestDndEvent {
   readonly active: {
@@ -272,6 +273,28 @@ describe("<QueuedMessagePanel />", () => {
     // deliberately not focusable, so reading its text would be testing the
     // probe's reach rather than the handle.
     expect(handles[0].getAttribute("data-slot")).toBe("tooltip-trigger");
+  });
+
+  it("previews a queued message without its project context block", () => {
+    renderPanel({
+      queue: queueState([
+        {
+          ...queuedItem("queue-1", "Fix the bug", "pending"),
+          message: {
+            kind: "user",
+            content: carryingProjectContext(content("Fix the bug")),
+            browserAnnotations: [],
+          },
+        },
+      ]),
+      readOnly: false,
+      canAct: true,
+      onReorder: null,
+    });
+
+    expect(
+      screen.getByTestId("queued-message-content-preview").textContent,
+    ).toBe("Fix the bug");
   });
 
   it("collapses and expands queued rows from the header", () => {

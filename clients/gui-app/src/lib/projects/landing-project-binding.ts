@@ -17,8 +17,6 @@ export interface AppliedProjectDefaults {
   readonly model: string | null;
   readonly reasoningEffort: string | null;
   readonly permissionMode: string | null;
-  /** What the person picked, which another computer must not write over. */
-  readonly picked: ProjectPickedFields;
   /**
    * What the draft showed before the project first wrote on it: the model to
    * go back to where this computer remembers none.
@@ -26,23 +24,47 @@ export interface AppliedProjectDefaults {
   readonly replaced: ChatRunSettings | null;
 }
 
-interface ProjectPickedFields {
+/**
+ * What the person picked in a draft, which no project's defaults write over,
+ * whether it was picked before the project or after.
+ */
+export interface ProjectPickedFields {
   /** The agent or its model. */
   readonly model: boolean;
   readonly reasoningEffort: boolean;
   readonly permissionMode: boolean;
+  /** `projectFolderKey`s of the folders whose workspace mode they chose. */
+  readonly folders: ReadonlyArray<string>;
 }
 
+export const NOTHING_PICKED: ProjectPickedFields = {
+  model: false,
+  reasoningEffort: false,
+  permissionMode: false,
+  folders: [],
+};
+
 /**
- * The project a Start page draft is for. Saved with the draft on this device;
- * no host document carries it.
+ * The project a Start page draft is for, and what was picked in it. Saved with
+ * the draft on this device; no host document carries it.
  */
 export interface LandingProjectBinding {
-  readonly projectId: string;
+  /** `null` for a draft in no project, which keeps only the picks. */
+  readonly projectId: string | null;
   /** False once the person leaves the project context out of this draft. */
   readonly includeContext: boolean;
   /** `null` until the project's defaults have written on the draft. */
   readonly applied: AppliedProjectDefaults | null;
+  readonly picked: ProjectPickedFields;
+}
+
+/** A draft in no project: `null` when there is nothing picked to keep. */
+export function bindingWithoutProject(
+  picked: ProjectPickedFields,
+): LandingProjectBinding | null {
+  return samePickedFields(picked, NOTHING_PICKED)
+    ? null
+    : { projectId: null, includeContext: true, applied: null, picked };
 }
 
 const appliedSchema = z.object({
@@ -51,19 +73,22 @@ const appliedSchema = z.object({
   model: z.string().nullable(),
   reasoningEffort: z.string().nullable(),
   permissionMode: z.string().nullable(),
-  picked: z.object({
-    model: z.boolean(),
-    reasoningEffort: z.boolean(),
-    permissionMode: z.boolean(),
-  }),
   replaced: chatRunSettingsSchema.nullable(),
 });
 
+const pickedSchema = z.object({
+  model: z.boolean(),
+  reasoningEffort: z.boolean(),
+  permissionMode: z.boolean(),
+  folders: z.array(z.string()),
+});
+
 const bindingSchema = z.object({
-  projectId: z.string().min(1),
+  projectId: z.string().min(1).nullable(),
   includeContext: z.boolean(),
   // A malformed record reads as nothing applied.
   applied: appliedSchema.nullable().catch(null),
+  picked: pickedSchema.catch({ ...NOTHING_PICKED, folders: [] }),
 });
 
 /** A stored value is not trusted: a malformed one reads as no project. */
@@ -86,10 +111,10 @@ export function landingProjectBindingToDesktopValue(
         ? null
         : {
             ...applied,
-            picked: { ...applied.picked },
             replaced:
               applied.replaced === null ? null : { ...applied.replaced },
           },
+    picked: { ...binding.picked, folders: [...binding.picked.folders] },
   };
 }
 
@@ -101,7 +126,21 @@ export function sameLandingProjectBinding(
   return (
     left.projectId === right.projectId &&
     left.includeContext === right.includeContext &&
-    sameAppliedDefaults(left.applied, right.applied)
+    sameAppliedDefaults(left.applied, right.applied) &&
+    samePickedFields(left.picked, right.picked)
+  );
+}
+
+function samePickedFields(
+  left: ProjectPickedFields,
+  right: ProjectPickedFields,
+): boolean {
+  return (
+    left.model === right.model &&
+    left.reasoningEffort === right.reasoningEffort &&
+    left.permissionMode === right.permissionMode &&
+    left.folders.length === right.folders.length &&
+    left.folders.every((key, index) => key === right.folders[index])
   );
 }
 
@@ -116,9 +155,6 @@ function sameAppliedDefaults(
     left.model === right.model &&
     left.reasoningEffort === right.reasoningEffort &&
     left.permissionMode === right.permissionMode &&
-    left.picked.model === right.picked.model &&
-    left.picked.reasoningEffort === right.picked.reasoningEffort &&
-    left.picked.permissionMode === right.picked.permissionMode &&
     // Set once, with the record.
     left.replaced?.harnessId === right.replaced?.harnessId &&
     left.replaced?.model === right.replaced?.model

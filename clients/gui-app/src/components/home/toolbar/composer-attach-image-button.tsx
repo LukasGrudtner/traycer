@@ -1,11 +1,13 @@
 import {
+  use,
   useCallback,
   useRef,
   type ButtonHTMLAttributes,
   type Ref,
   type ChangeEvent,
 } from "react";
-import { ImagePlus } from "lucide-react";
+import { Folders, ImagePlus } from "lucide-react";
+import { ProjectContextAttachContext } from "@/components/chat/composer/project-context-attach-context";
 import { ToolbarIconButton } from "@/components/home/toolbar/toolbar-buttons";
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
 import { useRegionShown } from "@/lib/layout-overrides";
@@ -29,6 +31,9 @@ interface ComposerAttachImageButtonProps {
  * the file input exists only to be driven by this button. Attaching itself is
  * untouched: `onAttachImages` is the same callback the composer's paste and
  * drag-drop handlers call, and neither passes through here.
+ *
+ * A composer providing `ProjectContextAttachContext` gets a second button in
+ * the same unit, removed with it.
  */
 export function ComposerAttachImageButton(
   props: ComposerAttachImageButtonProps,
@@ -44,6 +49,7 @@ export function ComposerAttachImageButton(
   // button and its file input draw from props alone, so a preview starts
   // nothing.
   const shown = useRegionShown("attachImage") || ghost;
+  const projectContext = use(ProjectContextAttachContext);
 
   const handleOpenImagePicker = useCallback(() => {
     const input = inputRef.current;
@@ -87,6 +93,22 @@ export function ComposerAttachImageButton(
           onClick={handleOpenImagePicker}
         />
       </TooltipWrapper>
+      {projectContext === null ? null : (
+        <TooltipWrapper
+          label="Add project context"
+          side="top"
+          sideOffset={undefined}
+          align={undefined}
+        >
+          <ToolbarIconButton
+            aria-label="Add project context"
+            disabled={projectContext.disabled}
+            onClick={projectContext.attach}
+          >
+            <Folders className="size-4" />
+          </ToolbarIconButton>
+        </TooltipWrapper>
+      )}
     </>
   );
 }

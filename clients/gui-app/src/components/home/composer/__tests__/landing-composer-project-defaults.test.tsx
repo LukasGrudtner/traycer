@@ -347,6 +347,56 @@ describe("the project's folders on a chip pick", () => {
   });
 });
 
+describe("what the person picked before picking the project", () => {
+  it("keeps their model, and takes the project's permission mode", async () => {
+    seedProject(CODEX_DEFAULTS);
+    const draftId = newDraft();
+    renderStartPage(draftId, null);
+    act(() => {
+      toolbar()
+        .getState()
+        .applyComposerSelection({
+          selection: {
+            harnessId: "codex",
+            modelSlug: "gpt-older",
+            profileId: null,
+          },
+          reasoning: "medium",
+          serviceTier: "",
+        });
+    });
+
+    await pickProject("Project A");
+
+    await waitFor(() => {
+      expect(draftSettings(draftId)).toMatchObject({
+        model: "gpt-older",
+        permissionMode: "full_access",
+      });
+    });
+    expectShownModel("codex", "gpt-older");
+  });
+
+  it("keeps their permission mode, and takes the project's model", async () => {
+    seedProject(CODEX_DEFAULTS);
+    const draftId = newDraft();
+    renderStartPage(draftId, null);
+    act(() => {
+      // The mode the composer already shows, chosen on purpose.
+      toolbar().getState().setPermission("supervised");
+    });
+
+    await pickProject("Project A");
+
+    await waitFor(() => {
+      expect(draftSettings(draftId)).toMatchObject({
+        model: "gpt-6-astra",
+        permissionMode: "supervised",
+      });
+    });
+  });
+});
+
 describe("leaving a project's values", () => {
   it("goes back to the person's model for a project that names none, which stays their last used after a send", async () => {
     useProjectsStore.setState({

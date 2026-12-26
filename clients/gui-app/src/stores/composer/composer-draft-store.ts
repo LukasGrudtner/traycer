@@ -5,6 +5,7 @@ import type { PendingHostDelete } from "@/lib/drafts/draft-mirror-session";
 import type { DraftDocument, DraftPublication } from "@traycer/protocol/host";
 import { isJsonContent } from "@/lib/editor/prosemirror-json";
 import { basePersistOptions, persistKey, STORE_KEYS } from "@/lib/persist";
+import { splitProjectContext } from "@/lib/projects/project-context-block";
 import {
   legacyComposerDraftId,
   migratedLegacyComposerDraftId,
@@ -38,6 +39,11 @@ export interface DraftState {
   readonly selection: DraftSelection | null;
   readonly browserAnnotations: ReadonlyArray<BrowserAnnotationRecord>;
   /**
+   * The next send carries the context of the task's project. The block is
+   * built as it is sent, so `content` never holds one.
+   */
+  readonly includesProjectContext: boolean;
+  /**
    * Bumped only when the draft is replaced from outside the editor
    * (queue-edit restore, failed-send handoff, submit-clear). The composer
    * watches this counter to push the new content into Tiptap; routine
@@ -58,7 +64,7 @@ export interface DraftState {
    * acts on this draft while the revision it captured still matches, so an
    * edit made while that read was in flight is kept.
    *
-   * The sidecar mutation bumps it too, unlike `resetEpoch`: such a token
+   * The sidecar mutations bump it too, unlike `resetEpoch`: such a token
    * covers only the DOCUMENT, while a `clearDraft` performed on a match wipes
    * `browserAnnotations` as well. An annotation attached while the read was
    * in flight would otherwise be destroyed with nothing holding it.
@@ -138,10 +144,18 @@ interface ComposerDraftStore {
     selection: DraftSelection | null,
     tabHostId: string,
   ) => void;
+  /**
+   * A message handed back with its project context block marks the draft and
+   * leaves the block out of the document.
+   */
   readonly replaceDraft: (
     chatId: string,
     content: JsonContent,
     selection: DraftSelection | null,
+  ) => void;
+  readonly setProjectContextIncluded: (
+    chatId: string,
+    included: boolean,
   ) => void;
   readonly addBrowserAnnotation: (
     chatId: string,
@@ -249,6 +263,7 @@ export const EMPTY_COMPOSER_DRAFT: DraftState = {
   content: EMPTY_COMPOSER_CONTENT,
   selection: null,
   browserAnnotations: [],
+  includesProjectContext: false,
   resetEpoch: 0,
   revision: 0,
   draftId: null,
@@ -350,13 +365,31 @@ export const useComposerDraftStore = create<ComposerDraftStore>()(
         notifyDraftLocalEdit(draftId);
       },
       replaceDraft: (chatId, content, selection) => {
+        const split = splitProjectContext(content);
+        if (split !== null) get().setProjectContextIncluded(chatId, true);
         const draftId = touchLocalComposerDraft(chatId, {
-          content,
+          content: split?.rest ?? content,
           selection,
           bumpRevision: true,
           bumpResetEpoch: true,
         });
         notifyDraftLocalEdit(draftId);
+      },
+      setProjectContextIncluded: (chatId, included) => {
+        set((state) => {
+          const current = ensureDraft(state.drafts, chatId);
+          if (current.includesProjectContext === included) return state;
+          return {
+            drafts: {
+              ...state.drafts,
+              [chatId]: {
+                ...current,
+                includesProjectContext: included,
+                revision: current.revision + 1,
+              },
+            },
+          };
+        });
       },
       addBrowserAnnotation: (chatId, record) => {
         set((state) => {
@@ -423,11 +456,20 @@ export const useComposerDraftStore = create<ComposerDraftStore>()(
         // be in the state that broadcast is observed against.
         set((state) => {
           const current = ensureDraft(state.drafts, chatId);
-          if (current.browserAnnotations.length === 0) return state;
+          if (
+            current.browserAnnotations.length === 0 &&
+            !current.includesProjectContext
+          ) {
+            return state;
+          }
           return {
             drafts: {
               ...state.drafts,
-              [chatId]: { ...current, browserAnnotations: [] },
+              [chatId]: {
+                ...current,
+                browserAnnotations: [],
+                includesProjectContext: false,
+              },
             },
           };
         });
@@ -680,6 +722,7 @@ function parsePersistedComposerDrafts(
       browserAnnotations: parseBrowserAnnotationRecords(
         value.browserAnnotations,
       ).filter((record) => record.source.kind === "browser"),
+      includesProjectContext: value.includesProjectContext === true,
       resetEpoch: normalizedLegacyResetEpoch(value) + 1,
       revision: normalizedLegacyRevision(value),
       // Deterministic, not minted: this merged state is not persisted
@@ -985,6 +1028,7 @@ export function applyComposerHostDelete(draftId: string): void {
           ...current,
           content: EMPTY_COMPOSER_CONTENT,
           selection: EMPTY_COMPOSER_SELECTION,
+          includesProjectContext: false,
           resetEpoch: current.resetEpoch + 1,
           revision: current.revision + 1,
           generation: current.generation,

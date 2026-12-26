@@ -24,7 +24,10 @@ import {
 import type { KeyboardEvent } from "react";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { ChatMessageProjectContext } from "@/components/chat/chat-message-project-context";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import {
+  splitProjectContext,
+  withoutProjectContext,
+} from "@/lib/projects/project-context-block";
 import {
   ComposerPromptEditor,
   type ComposerPromptEditorHandle,
@@ -417,12 +420,20 @@ function UserMessageDisplayView({
   // keeps measuring the (now uncapped) content, so the toggle stays visible.
   const clamped = isOverflowing && !expanded;
   const findUnitId = chatFindMessageContentUnitId(message.id);
-  const copyText = useMemo(
+  // Copy hands back what the person wrote, never the project context block.
+  const copyContent = useMemo(
     () =>
       message.structuredContent === null
+        ? null
+        : withoutProjectContext(message.structuredContent),
+    [message.structuredContent],
+  );
+  const copyText = useMemo(
+    () =>
+      copyContent === null
         ? message.content
-        : composerClipboardPlainText(message.structuredContent),
-    [message.content, message.structuredContent],
+        : composerClipboardPlainText(copyContent),
+    [message.content, copyContent],
   );
 
   return (
@@ -476,13 +487,13 @@ function UserMessageDisplayView({
           confirmingDelete={confirmingDelete}
           actions={actions}
           copyText={copyText}
-          structuredContent={message.structuredContent}
+          structuredContent={copyContent}
         />
         <UserMessageTouchMenu
           confirmingDelete={confirmingDelete}
           actions={actions}
           copyText={copyText}
-          structuredContent={message.structuredContent}
+          structuredContent={copyContent}
         />
       </div>
       <MessageDeliveryFooter actions={actions} />
@@ -908,6 +919,7 @@ function InlineUserMessageEditor({
       <>
         <ChatComposerAttachmentsStrip
           taskId={null}
+          epicId={null}
           content={editing.currentContent}
           editingQueueItemId={null}
           onCancelQueueEdit={null}

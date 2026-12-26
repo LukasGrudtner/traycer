@@ -122,10 +122,7 @@ import { useProvidersListForClient } from "@/hooks/providers/use-providers-list-
 import { composerDisplayPlainText } from "@/lib/composer/composer-clipboard";
 import { buildSubmittedChatJSONContent } from "@/lib/composer/tiptap-json-content";
 import { pickedRunSettings } from "@/lib/sandboxes/pending-sandbox-send";
-import {
-  givingBackToProject,
-  handLandingSandboxSend,
-} from "@/components/home/hooks/landing-sandbox-send-handoff";
+import { handLandingSandboxSend } from "@/components/home/hooks/landing-sandbox-send-handoff";
 import { useLandingProjectContextAttachment } from "@/components/home/composer/use-landing-project-context-attachment";
 import { useProjectTaskDefaults } from "@/components/home/composer/use-project-task-defaults";
 import { withProjectContext } from "@/lib/projects/project-context-block";
@@ -960,24 +957,22 @@ export function LandingComposer(props: LandingComposerProps) {
                 ? staged.target.configuration.teamId
                 : null,
             text,
-            hand: (epicId) =>
-              givingBackToProject(
-                handLandingSandboxSend({
-                  fromSurfaceKey: composerSurfaceKey,
-                  epicId,
-                  content: withProjectContext(
-                    content,
-                    landingDraftContextBlock(startDraftId),
-                  ),
-                  text,
-                  settings,
-                  now: Date.now(),
-                }),
-                landingDraftProjectBinding(
+            hand: (epicId) => {
+              const contextBlock = landingDraftContextBlock(startDraftId);
+              return handLandingSandboxSend({
+                fromSurfaceKey: composerSurfaceKey,
+                epicId,
+                content: withProjectContext(content, contextBlock),
+                projectBinding: landingDraftProjectBinding(
                   useLandingDraftStore.getState(),
                   startDraftId,
                 ),
-              ),
+                projectContextAdded: contextBlock !== null,
+                text,
+                settings,
+                now: Date.now(),
+              });
+            },
           });
           raiseHostNotice(
             refusal === null
@@ -1090,7 +1085,8 @@ export function LandingComposer(props: LandingComposerProps) {
       );
       const refusal = actions.selectTerminalAgent({
         launch,
-        draftId: picked === null ? draftId : ensureBoundDraftId(),
+        draftId:
+          (picked?.projectId ?? null) === null ? draftId : ensureBoundDraftId(),
         owner,
         teamSandboxHarnessBlocked: teamSandboxHarnessBlockedFor(
           launch.harnessId,
@@ -1408,7 +1404,7 @@ export function LandingComposerAttachmentStrip(props: {
   readonly content: JsonContent;
   readonly onRemoveImage: (id: string) => void;
   readonly hostId: string | null;
-  readonly leadingAttachments?: ReactNode;
+  readonly leadingAttachments: ReactNode | null;
 }): ReactNode {
   // Draft-first, over the local-only landing fetcher rather than instead of it.
   // A restored draft's chip used to have exactly one source - this window's
@@ -1429,7 +1425,8 @@ export function LandingComposerAttachmentStrip(props: {
       onRemoveImage={props.onRemoveImage}
       fetcher={fetcher}
       sessionObjectUrl={sessionObjectUrl}
-      leadingAttachments={props.leadingAttachments}
+      // The strip hides itself only for an absent chip.
+      leadingAttachments={props.leadingAttachments ?? undefined}
     />
   );
 }

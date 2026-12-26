@@ -3,14 +3,13 @@ import { create } from "zustand";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
 import { readComposerHostIdSnapshot } from "@/lib/composer/composer-host-snapshot";
 import { buildChatRunSettings } from "@/lib/composer/chat-run-settings";
-import type {
-  AppliedProjectDefaults,
-  LandingProjectBinding,
-} from "@/lib/projects/landing-project-binding";
 import {
-  buildProjectContextBlock,
-  splitProjectContext,
-} from "@/lib/projects/project-context-block";
+  bindingWithoutProject,
+  NOTHING_PICKED,
+  type AppliedProjectDefaults,
+  type ProjectPickedFields,
+} from "@/lib/projects/landing-project-binding";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
 import {
   projectFolderKey,
   type Project,
@@ -71,16 +70,18 @@ export function setLandingDraftProject(
   draftId: string,
   projectId: string | null,
 ): void {
-  const previousProjectId = currentBinding(draftId)?.projectId ?? null;
+  const previous = currentBinding(draftId);
+  const previousProjectId = previous?.projectId ?? null;
   if (projectId === previousProjectId) return;
+  const picked = previous?.picked ?? NOTHING_PICKED;
   revertProjectValues(draftId, null);
   useLandingDraftStore
     .getState()
     .setDraftProjectBinding(
       draftId,
       projectId === null
-        ? null
-        : { projectId, includeContext: true, applied: null },
+        ? bindingWithoutProject(picked)
+        : { projectId, includeContext: true, applied: null, picked },
     );
   bindProjectFolders(draftId, previousProjectId, projectId);
   queueProjectDefaults(draftId, projectId);
@@ -93,12 +94,13 @@ export function setLandingDraftProject(
  */
 export function reapplyLandingDraftDefaults(draftId: string): void {
   const binding = currentBinding(draftId);
-  if (binding === null) return;
+  if (binding === null || binding.projectId === null) return;
   revertProjectValues(draftId, null);
   useLandingDraftStore.getState().setDraftProjectBinding(draftId, {
     projectId: binding.projectId,
     includeContext: true,
     applied: null,
+    picked: binding.picked,
   });
   queueProjectDefaults(draftId, binding.projectId);
   chooseProjectFoldersAgain(draftId, binding.projectId);
@@ -159,22 +161,28 @@ export function noteProjectDraftPick(
   pick: Partial<ChatRunSettings>,
 ): void {
   settleProjectDefaults(draftId, null);
-  const applied = landingDraftAppliedDefaults(draftId);
-  if (applied === null) return;
-  const { picked } = applied;
-  recordLandingDraftApplied(draftId, {
-    ...applied,
-    picked: {
-      model:
-        picked.model ||
-        pick.harnessId !== undefined ||
-        pick.model !== undefined,
-      reasoningEffort:
-        picked.reasoningEffort || pick.reasoningEffort !== undefined,
-      permissionMode:
-        picked.permissionMode || pick.permissionMode !== undefined,
-    },
-  });
+  recordDraftPick(draftId, (picked) => ({
+    ...picked,
+    model:
+      picked.model || pick.harnessId !== undefined || pick.model !== undefined,
+    reasoningEffort:
+      picked.reasoningEffort || pick.reasoningEffort !== undefined,
+    permissionMode: picked.permissionMode || pick.permissionMode !== undefined,
+  }));
+}
+
+/** The person chose how a folder is worked in: a project's default leaves it. */
+export function noteProjectFolderPick(
+  draftId: string,
+  hostId: string,
+  workspacePath: string,
+): void {
+  const key = projectFolderKey(hostId, workspacePath);
+  recordDraftPick(draftId, (picked) =>
+    picked.folders.includes(key)
+      ? picked
+      : { ...picked, folders: [...picked.folders, key] },
+  );
 }
 
 /** Leaves the drafts of archived or deleted projects with no project. */
@@ -187,7 +195,13 @@ export function releaseLandingDraftProjects(
     ...Object.entries(state.unmintedProjectBindings),
   ];
   for (const [draftId, binding] of bound) {
-    if (binding === undefined || !projectIds.has(binding.projectId)) continue;
+    if (
+      binding === undefined ||
+      binding.projectId === null ||
+      !projectIds.has(binding.projectId)
+    ) {
+      continue;
+    }
     revertProjectValues(draftId, null);
     settleProjectDefaults(draftId, null);
   }
@@ -262,11 +276,13 @@ export function unstageProjectDefaultFolders(
 ): void {
   const { defaults } = project;
   if (defaults === null) return;
+  const chosen = currentBinding(draftId)?.picked.folders ?? [];
   // A page with no draft yet stages under no draft id.
   const minted = landingDraft(draftId) !== undefined;
   for (const { hostId, workspacePath } of project.folders) {
     const key = projectFolderKey(hostId, workspacePath);
     if (!Object.hasOwn(defaults.worktreeByFolderKey, key)) continue;
+    if (chosen.includes(key)) continue;
     useWorktreeIntentStagingStore
       .getState()
       .unstageEntry(
@@ -362,7 +378,8 @@ export function landingDraftContextBlock(
     useLandingDraftStore.getState(),
     draftId,
   );
-  if (binding === null || !binding.includeContext) return null;
+  if (binding === null || binding.projectId === null) return null;
+  if (!binding.includeContext) return null;
   const project = selectProject(useProjectsStore.getState(), binding.projectId);
   return project === null ? null : buildProjectContextBlock(project);
 }
@@ -389,22 +406,6 @@ export function useLandingDraftContextProject(
   );
 }
 
-/**
- * A message handed back to a draft returns without its context block, and the
- * draft is for the project it was sent from again.
- */
-export function restoreLandingDraftProject(
-  draftId: string,
-  binding: LandingProjectBinding,
-): void {
-  const draft = landingDraft(draftId);
-  if (draft === undefined) return;
-  const store = useLandingDraftStore.getState();
-  const split = splitProjectContext(draft.content);
-  if (split !== null) store.setDraftContent(draftId, split.rest, null);
-  store.setDraftProjectBinding(draftId, binding);
-}
-
 /** A task being started from a draft that is for a project. */
 export interface ProjectFiling {
   readonly projectId: string;
@@ -423,9 +424,8 @@ export function projectFilingFor(
     useLandingDraftStore.getState(),
     draftId,
   );
-  return binding === null
-    ? null
-    : { projectId: binding.projectId, title: filedTitle(prompt) };
+  const projectId = binding?.projectId ?? null;
+  return projectId === null ? null : { projectId, title: filedTitle(prompt) };
 }
 
 /** Files a created task. A project that is gone by then takes nothing. */
@@ -453,6 +453,20 @@ function isProjectGone(
 
 function currentBinding(draftId: string) {
   return landingDraftProjectBinding(useLandingDraftStore.getState(), draftId);
+}
+
+function recordDraftPick(
+  draftId: string,
+  add: (picked: ProjectPickedFields) => ProjectPickedFields,
+): void {
+  const binding = currentBinding(draftId);
+  const picked = add(binding?.picked ?? NOTHING_PICKED);
+  useLandingDraftStore
+    .getState()
+    .setDraftProjectBinding(
+      draftId,
+      binding === null ? bindingWithoutProject(picked) : { ...binding, picked },
+    );
 }
 
 function landingDraft(draftId: string): LandingDraftTab | undefined {

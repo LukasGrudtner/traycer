@@ -1,11 +1,14 @@
 import { useEffect } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, type UseNavigateResult } from "@tanstack/react-router";
+import { v4 as uuidv4 } from "uuid";
 import { openNewEpicIntent } from "@/lib/commands/actions/new-epic";
 import { isMobileApp } from "@/lib/mobile-app";
 import { navigateToTabIntent } from "@/lib/tab-navigation";
+import { draftTabIntent } from "@/lib/tab-navigation/intents";
 import { isEmptyLandingDraftContent } from "@/lib/composer/landing-draft-empty";
 import {
   landingDraftProjectBinding,
+  newestLandingDraftId,
   useLandingDraftStore,
 } from "@/stores/home/landing-draft-store";
 import {
@@ -39,39 +42,52 @@ export function ProjectNewTaskHost(): null {
     // Already taken, when this effect runs a second time for one request.
     if (surface.newTaskRequest?.requestId !== request.requestId) return;
     surface.clearNewTaskRequest(request.requestId);
-    const before = useLandingDraftStore.getState().drafts;
-    // The New Task button's own path; it creates the draft as it activates.
-    navigateToTabIntent(navigate, openNewEpicIntent(), undefined);
-    const opened = useLandingDraftStore.getState().activeDraftId;
-    // Only the phone's one composer is reused; elsewhere a draft that was
-    // already there means nothing opened.
-    if (
-      opened === null ||
-      (!isMobileApp() && before.some((draft) => draft.id === opened))
-    ) {
-      return;
-    }
-    setUpProjectDraft(opened, request.projectId);
+    const opened = openEmptyDraft(navigate);
+    if (opened !== null) setUpProjectDraft(opened, request.projectId);
   }, [navigate, request]);
   return null;
 }
 
-/** Binds the draft to the project and, while untouched, to its folders. */
+/**
+ * Opens a new task with nothing written in it, or `null` when none opened. A
+ * message the person has started is never made part of the project.
+ */
+function openEmptyDraft(navigate: UseNavigateResult<string>): string | null {
+  const store = useLandingDraftStore.getState();
+  // The phone has one composer, which the New Task button lands on again.
+  const reused = isMobileApp() ? newestLandingDraftId() : null;
+  if (reused !== null && !holdsNothing(reused)) {
+    // Its message stays in a draft of its own, listed in Drafts.
+    const fresh = store.createDraftWithId(uuidv4(), null);
+    navigateToTabIntent(navigate, draftTabIntent(fresh), undefined);
+    return fresh;
+  }
+  // The New Task button's own path; it creates the draft as it activates.
+  navigateToTabIntent(navigate, openNewEpicIntent(), undefined);
+  const opened = useLandingDraftStore.getState().activeDraftId;
+  // A draft that was already there, other than the phone's, means none opened.
+  const wasThere = store.drafts.some((draft) => draft.id === opened);
+  return wasThere && opened !== reused ? null : opened;
+}
+
+function holdsNothing(draftId: string): boolean {
+  const draft = useLandingDraftStore
+    .getState()
+    .drafts.find((entry) => entry.id === draftId);
+  return draft !== undefined && isEmptyLandingDraftContent(draft.content);
+}
+
+/** Binds the draft to the project and selects the project's folders. */
 function setUpProjectDraft(draftId: string, projectId: string): void {
-  const state = useLandingDraftStore.getState();
   // A reused draft takes the defaults as the project has them now.
-  if (landingDraftProjectBinding(state, draftId)?.projectId === projectId) {
+  if (
+    landingDraftProjectBinding(useLandingDraftStore.getState(), draftId)
+      ?.projectId === projectId
+  ) {
     reapplyLandingDraftDefaults(draftId);
   } else {
     setLandingDraftProject(draftId, projectId);
   }
   const project = selectProject(useProjectsStore.getState(), projectId);
-  const draft = state.drafts.find((entry) => entry.id === draftId);
-  if (
-    project !== null &&
-    draft !== undefined &&
-    isEmptyLandingDraftContent(draft.content)
-  ) {
-    selectProjectFolders(draftId, project);
-  }
+  if (project !== null) selectProjectFolders(draftId, project);
 }

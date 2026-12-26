@@ -24,6 +24,7 @@ import {
   draftImageHashes,
 } from "@/lib/composer/landing-image-move";
 import {
+  bindingWithoutProject,
   landingProjectBindingToDesktopValue,
   parseLandingProjectBinding,
   sameLandingProjectBinding,
@@ -226,7 +227,7 @@ interface LandingDraftStoreState {
     id: string,
     binding: LandingProjectBinding | null,
   ) => void;
-  /** Leaves every draft of these projects with no project. */
+  /** Leaves every draft of these projects with no project, keeping its picks. */
   releaseDraftProjects: (projectIds: ReadonlySet<string>) => void;
   /**
    * Returns an active draft id. Desktop/browser: always creates a fresh
@@ -362,6 +363,22 @@ function withoutKeys<Value>(
   return Object.fromEntries(
     Object.entries(entries).filter(([key]) => !keys.has(key)),
   );
+}
+
+/** `bindings` with each released one left holding only its picks, if any. */
+function releasedBindings(
+  bindings: Readonly<Partial<Record<string, LandingProjectBinding>>>,
+  isReleased: (binding: LandingProjectBinding | undefined) => boolean,
+): Readonly<Partial<Record<string, LandingProjectBinding>>> {
+  const next: Partial<Record<string, LandingProjectBinding>> = {};
+  for (const [id, binding] of Object.entries(bindings)) {
+    if (binding === undefined) continue;
+    const kept = isReleased(binding)
+      ? bindingWithoutProject(binding.picked)
+      : binding;
+    if (kept !== null) next[id] = kept;
+  }
+  return next;
 }
 
 /** The project `draftId` is for, on a draft or on a page yet to make one. */
@@ -1094,21 +1111,24 @@ export const useLandingDraftStore = create<LandingDraftStoreState>()(
       },
 
       releaseDraftProjects: (projectIds) => {
-        const isReleased = (binding: LandingProjectBinding | undefined) =>
-          binding !== undefined && projectIds.has(binding.projectId);
+        const isReleased = (
+          binding: LandingProjectBinding | undefined,
+        ): binding is LandingProjectBinding =>
+          binding !== undefined &&
+          binding.projectId !== null &&
+          projectIds.has(binding.projectId);
         set((state) => ({
           drafts: state.drafts.map((draft) =>
             isReleased(draft.projectBinding)
-              ? withProjectBinding(draft, null)
+              ? withProjectBinding(
+                  draft,
+                  bindingWithoutProject(draft.projectBinding.picked),
+                )
               : draft,
           ),
-          unmintedProjectBindings: withoutKeys(
+          unmintedProjectBindings: releasedBindings(
             state.unmintedProjectBindings,
-            new Set(
-              Object.keys(state.unmintedProjectBindings).filter((id) =>
-                isReleased(state.unmintedProjectBindings[id]),
-              ),
-            ),
+            isReleased,
           ),
         }));
       },

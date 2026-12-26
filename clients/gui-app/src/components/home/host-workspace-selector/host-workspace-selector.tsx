@@ -5,6 +5,7 @@ import {
   useFirstTaskGuideStore,
 } from "@/stores/onboarding/first-task-guide-store";
 import {
+  use,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -86,7 +87,11 @@ import {
   type WorktreeStagingKey,
 } from "@/stores/worktree/worktree-intent-staging-store";
 import { projectFolderKey } from "@/lib/projects/project-model";
-import { useLandingDraftWorktreeDefaults } from "@/stores/projects/landing-project-store";
+import {
+  noteProjectFolderPick,
+  useLandingDraftWorktreeDefaults,
+} from "@/stores/projects/landing-project-store";
+import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
 import {
   selectRememberedEpicIntent,
   selectWorktreeIntentMemoryBucket,
@@ -830,11 +835,22 @@ function HomeWorkspaceRows(props: {
     (state) => state.setFolderIntent,
   );
   const rowsHostId = props.activeHostId;
+  const landingDraftKey = use(LandingDraftKeyContext);
+  // The person's own choice for a folder, never a seed: a project picked
+  // later leaves that folder alone.
+  const noteFolderPick = useCallback(
+    (workspacePath: string): void => {
+      if (landingDraftKey === null || rowsHostId === null) return;
+      noteProjectFolderPick(landingDraftKey, rowsHostId, workspacePath);
+    },
+    [landingDraftKey, rowsHostId],
+  );
   const setFolderIntent = useCallback(
     (intent: WorktreeFolderIntent, updatedAt: number): void => {
       rememberFolderIntent(rowsHostId, intent, updatedAt);
+      noteFolderPick(intent.workspacePath);
     },
-    [rememberFolderIntent, rowsHostId],
+    [noteFolderPick, rememberFolderIntent, rowsHostId],
   );
   const folderIntentByPath = useWorktreeIntentMemoryStore(
     useCallback(
@@ -1243,6 +1259,7 @@ function HomeWorkspaceRows(props: {
             void locateAndReplaceFolder(entry.path);
           },
           resolvedPrimaryPath,
+          noteFolderPick,
           setFolderIntent,
           summariesByPath,
           workspaceSource,
@@ -1257,6 +1274,7 @@ function HomeWorkspaceRows(props: {
       resolvedFolders,
       resolvedPrimaryPath,
       workspaceSource,
+      noteFolderPick,
       setFolderIntent,
       summariesByPath,
       summariesQuery.isFetching,
@@ -1499,6 +1517,7 @@ function workspaceRunItemForResolvedFolder(input: {
   readonly summariesFailed: boolean;
   readonly onLocate: () => void;
   readonly resolvedPrimaryPath: string | null;
+  readonly noteFolderPick: (workspacePath: string) => void;
   readonly setFolderIntent: (
     intent: WorktreeFolderIntent,
     timestamp: number,
@@ -1599,6 +1618,8 @@ function workspaceRunItemForResolvedFolder(input: {
     removePending: false,
     onEmit: emit,
     onSelectMode: (nextMode) => {
+      // A choice even when it is the mode already shown, which emits nothing.
+      input.noteFolderPick(input.entry.path);
       emitRowMode({
         currentBranch,
         currentIntent: capturedEntry,

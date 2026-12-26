@@ -9,6 +9,7 @@ import {
 } from "@/stores/composer/composer-draft-store";
 import { contentIsSubmittable } from "@/lib/composer/composer-content";
 import { appendBlocks } from "@/components/chat/quote/append-quote-to-draft";
+import { changingAroundProjectContext } from "@/lib/projects/project-context-block";
 
 /**
  * Puts a withdrawn opening prompt back in its composer - the one restorer for
@@ -98,5 +99,9 @@ function mergedIntoDraft(
   draft: JsonContent,
 ): JsonContent {
   if (!contentIsSubmittable(draft)) return restored;
-  return appendBlocks(restored, draft.content ?? []);
+  // A context block the prompt trails would land between it and the draft,
+  // where `replaceDraft` no longer finds it.
+  return changingAroundProjectContext(restored, (typed) =>
+    appendBlocks(typed, draft.content ?? []),
+  );
 }

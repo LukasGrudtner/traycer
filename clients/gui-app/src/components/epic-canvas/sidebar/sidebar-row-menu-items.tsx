@@ -10,7 +10,7 @@ import {
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
 import { useColumnOverlayPlacement } from "@/components/layout/column-edge-context";
 
-interface SidebarRowMenuTestIds {
+export interface SidebarRowMenuTestIds {
   readonly dropdown: string;
   readonly context: string;
 }

@@ -292,6 +292,7 @@ function mountSubmit(args: MountArgs) {
       attachmentPreparationPending: false,
       onSubmitMessage: args.onSubmitMessage,
       onSideChat: args.onSideChat ?? null,
+      epicId: null,
       targetHostId: args.targetHostId ?? null,
       queueEditTargetId: args.queueEditTargetId ?? null,
       getDraftBlobBridgeSupported:
@@ -554,6 +555,7 @@ function mountSteerConflictLiveBlock(args: {
         attachmentPreparationPending: false,
         onSubmitMessage: args.onSubmitMessage,
         onSideChat: null,
+        epicId: null,
         targetHostId: GATE_HOST,
         queueEditTargetId: null,
         getDraftBlobBridgeSupported: args.bridgeSupported ?? (() => false),
@@ -766,6 +768,7 @@ function Harness(props: {
     attachmentPreparationPending: false,
     onSubmitMessage: props.onSubmitMessage,
     onSideChat: null,
+    epicId: null,
     targetHostId: props.targetHostId,
     queueEditTargetId: null,
     // The production shape (`chat-tile.tsx`): a STABLE getter bound directly

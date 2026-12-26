@@ -4,17 +4,28 @@
  * faked.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   WorktreeFolderIntent,
   WorktreeWorkspaceSummaryV15,
 } from "@traycer/protocol/host/worktree-schemas";
+import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { projectFolderKey } from "@/lib/projects/project-model";
 import type { ResolvedFolder } from "@/lib/workspace/resolved-folder";
-import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
+import {
+  landingDraftProjectBinding,
+  useLandingDraftStore,
+} from "@/stores/home/landing-draft-store";
 import { setLandingDraftProject } from "@/stores/projects/landing-project-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useSelectionAuthorityStore } from "@/stores/host/selection-authority-store";
@@ -291,16 +302,18 @@ function renderPicker(draftId: string): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <TooltipProvider>
-        <ActiveHostWorkspaceControls
-          sandboxStaging={null}
-          disabled={false}
-          stagingKey={{ surface: "landing", hostId: HOST_ID, draftId }}
-          workspaceSeed={null}
-          seedIntent={null}
-          seedIntentOverride={null}
-          layout="inline"
-          hostScope={{ kind: "active" }}
-        />
+        <LandingDraftKeyContext value={draftId}>
+          <ActiveHostWorkspaceControls
+            sandboxStaging={null}
+            disabled={false}
+            stagingKey={{ surface: "landing", hostId: HOST_ID, draftId }}
+            workspaceSeed={null}
+            seedIntent={null}
+            seedIntentOverride={null}
+            layout="inline"
+            hostScope={{ kind: "active" }}
+          />
+        </LandingDraftKeyContext>
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -415,4 +428,78 @@ describe("a project's folder default on a new task", () => {
     });
     expect(stagedFor(draftId, WORKSPACE_PATH)).toBeUndefined();
   });
+
+  it.each([
+    { picked: "Local", shown: "worktree" },
+    { picked: "New worktree", shown: "local" },
+    // Picking the mode already shown is a choice too.
+    { picked: "Local", shown: "local" },
+    { picked: "New worktree", shown: "worktree" },
+  ])(
+    "leaves the folder on $picked, picked over $shown before the project",
+    async ({ picked, shown }) => {
+      // A project whose default is the other one.
+      const other: WorktreeFolderIntent =
+        picked === "Local" ? PROJECT_CHOICE : REMEMBERED;
+      const [project] = useProjectsStore.getState().projects;
+      useProjectsStore.setState({
+        projects: [
+          {
+            ...project,
+            defaults: {
+              harnessId: null,
+              model: null,
+              reasoningEffort: null,
+              permissionMode: null,
+              worktreeByFolderKey: {
+                [projectFolderKey(HOST_ID, WORKSPACE_PATH)]: other,
+              },
+            },
+          },
+        ],
+      });
+      const draftId = useLandingDraftStore.getState().createDraft(null);
+      useLandingDraftStore.getState().addDraftResolvedFolders(draftId, [
+        {
+          hostId: HOST_ID,
+          path: WORKSPACE_PATH,
+          name: "app",
+          repoIdentifier: REPO,
+        },
+      ]);
+      if (shown === "local") {
+        useWorktreeIntentMemoryStore
+          .getState()
+          .setFolderIntent(HOST_ID, REMEMBERED, 1);
+      }
+      renderPicker(draftId);
+      await waitFor(() => {
+        expect(stagedFor(draftId, WORKSPACE_PATH)?.kind).toBe(shown);
+      });
+      fireEvent.click(screen.getByTestId("workspace-summary-trigger"));
+      fireEvent.pointerDown(
+        await screen.findByLabelText("Choose run location"),
+        { button: 0, ctrlKey: false },
+      );
+      fireEvent.click(
+        await screen.findByRole("menuitem", { name: new RegExp(picked) }),
+      );
+      const kind = picked === "Local" ? "local" : "worktree";
+      await waitFor(() => {
+        expect(stagedFor(draftId, WORKSPACE_PATH)?.kind).toBe(kind);
+      });
+
+      act(() => {
+        setLandingDraftProject(draftId, "project-a");
+      });
+
+      await waitFor(() => {
+        expect(stagedFor(draftId, WORKSPACE_PATH)?.kind).toBe(kind);
+      });
+      expect(
+        landingDraftProjectBinding(useLandingDraftStore.getState(), draftId)
+          ?.picked.folders,
+      ).toEqual([projectFolderKey(HOST_ID, WORKSPACE_PATH)]);
+    },
+  );
 });

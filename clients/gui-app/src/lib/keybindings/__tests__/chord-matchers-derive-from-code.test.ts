@@ -172,6 +172,9 @@ const KEYBOARD_KEY_READS: Readonly<Record<string, number>> = {
   // ContextMenu and Shift+F10, plus Enter and Space on a surface that opts in
   // (the Activity label). Named keys, none of them a registered chord.
   "gui-app/src/components/layout/tabs/group-editor-anchor.tsx": 5,
+  // The menu key and Shift+F10 open a project row's right-click menu. Named
+  // keys, not registered chords.
+  "gui-app/src/components/layout/tabs/side-strip/open-row-menu-from-keyboard.ts": 2,
   // The guided tour's card answers arrows, Enter and Escape by name; none is
   // a registered chord.
   // Arrows, Home and End walking the minimap's own list - named keys inside an

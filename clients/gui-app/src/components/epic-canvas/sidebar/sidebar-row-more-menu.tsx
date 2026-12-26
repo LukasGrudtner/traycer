@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -5,10 +6,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  SidebarDropdownMenuItems,
-  type SidebarRowMenuEntry,
-} from "@/components/epic-canvas/sidebar/sidebar-row-menu-items";
 import { useSidebarRowDropdownMount } from "@/components/epic-canvas/sidebar/use-sidebar-row-dropdown-mount";
 import { useColumnOverlayPlacement } from "@/components/layout/column-edge-context";
 
@@ -17,7 +14,8 @@ export function SidebarRowMoreMenu(props: {
   readonly nodeId: string;
   readonly label: string;
   readonly className: string;
-  readonly entries: ReadonlyArray<SidebarRowMenuEntry>;
+  /** The menu's items, mounted with the open menu. */
+  readonly items: ReactNode;
 }) {
   const {
     mounted,
@@ -64,7 +62,7 @@ export function SidebarRowMoreMenu(props: {
         align={placement?.align ?? "end"}
         className="w-max"
       >
-        <SidebarDropdownMenuItems entries={props.entries} />
+        {props.items}
       </DropdownMenuContent>
     </DropdownMenu>
   );

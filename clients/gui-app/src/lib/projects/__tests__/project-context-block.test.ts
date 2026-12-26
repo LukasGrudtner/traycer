@@ -6,7 +6,9 @@ import {
 } from "@/lib/projects/__tests__/project-fixtures";
 import {
   buildProjectContextBlock,
+  changingAroundProjectContext,
   splitProjectContext,
+  withoutProjectContext,
   withProjectContext,
 } from "@/lib/projects/project-context-block";
 import type { Project, ProjectNote } from "@/lib/projects/project-model";
@@ -211,10 +213,14 @@ describe("withProjectContext", () => {
     expect(splitProjectContext(sent)?.rest).toEqual(message);
   });
 
-  it("never carries the block twice", () => {
-    const once = withProjectContext(MESSAGE, BLOCK);
+  it("adds its block without replacing one the person pasted", () => {
+    const pasted = withProjectContext(MESSAGE, BLOCK);
+    const other = blockFor(projectFixture({ instructions: "Use bun." }));
 
-    expect(withProjectContext(once, BLOCK)).toEqual(once);
+    const sent = withProjectContext(pasted, other);
+
+    expect(splitProjectContext(sent)?.text).toBe(other);
+    expect(withoutProjectContext(sent)).toEqual(pasted);
   });
 
   it("leaves the message alone with no block", () => {
@@ -226,6 +232,28 @@ describe("withProjectContext", () => {
     const trailing = doc([...(sent.content ?? []), { type: "paragraph" }]);
 
     expect(splitProjectContext(trailing)?.text).toBe(BLOCK);
+  });
+});
+
+describe("changingAroundProjectContext", () => {
+  const addEnd = (typed: JsonContent): JsonContent =>
+    doc([...(typed.content ?? []), paragraph("and test it")]);
+
+  it("changes the typed part and keeps the block where it is read from", () => {
+    const sent = withProjectContext(doc([paragraph("/review")]), BLOCK);
+
+    const changed = changingAroundProjectContext(sent, addEnd);
+
+    expect(splitProjectContext(changed)?.text).toBe(BLOCK);
+    expect(withoutProjectContext(changed)).toEqual(
+      addEnd(doc([paragraph("/review")])),
+    );
+  });
+
+  it("changes a message with no block as it is", () => {
+    expect(changingAroundProjectContext(MESSAGE, addEnd)).toEqual(
+      addEnd(MESSAGE),
+    );
   });
 });
 

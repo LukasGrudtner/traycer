@@ -13,7 +13,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ColumnEdgeContext } from "@/components/layout/column-edge-context";
 import { SidebarRowMoreMenu } from "@/components/epic-canvas/sidebar/sidebar-row-more-menu";
-import type { SidebarRowMenuEntry } from "@/components/epic-canvas/sidebar/sidebar-row-menu-items";
+import {
+  SidebarDropdownMenuItems,
+  type SidebarRowMenuEntry,
+} from "@/components/epic-canvas/sidebar/sidebar-row-menu-items";
 
 const ROW_ID = "row-a";
 
@@ -39,7 +42,7 @@ function renderMoreMenu(edge: "left" | "right" | null): void {
       nodeId={ROW_ID}
       label="Row actions"
       className=""
-      entries={entries()}
+      items={<SidebarDropdownMenuItems entries={entries()} />}
     />
   );
   render(

@@ -8,6 +8,8 @@ import {
 import { BrowserAnnotationCard } from "@/components/chat/composer/browser-annotation-card";
 import { AppMessageDraftPill } from "@/components/chat/composer/app-message-draft-pill";
 import { QueueEditDraftPill } from "@/components/chat/composer/queue-edit-draft-pill";
+import { useChatContextProject } from "@/components/chat/composer/use-project-context-attach";
+import { ProjectContextChip } from "@/components/projects/project-context-chip";
 import { useLandingImageFetcher } from "@/hooks/composer/use-landing-image-fetcher";
 import { useChatImageFetcher } from "@/lib/attachments/use-chat-image-fetcher";
 import { scheduleLandingImageReconcile } from "@/lib/composer/landing-image-gc";
@@ -17,6 +19,8 @@ import { useComposerDraftStore } from "@/stores/composer/composer-draft-store";
 interface ChatComposerAttachmentsStripProps {
   readonly content: JsonContent;
   readonly taskId: string | null;
+  /** The task whose project's context the next message may carry. */
+  readonly epicId: string | null;
   readonly editingQueueItemId: string | null;
   readonly onCancelQueueEdit: (() => void) | null;
   readonly onRemoveImage: (id: string) => void;
@@ -30,6 +34,7 @@ export function ChatComposerAttachmentsStrip(
   const fetcher = useChatImageFetcher();
   const annotationImageFetcher = useLandingImageFetcher();
   const taskId = props.taskId;
+  const contextProject = useChatContextProject(taskId, props.epicId);
   const browserAnnotations = useComposerDraftStore(
     (state) =>
       (taskId === null ? null : state.drafts[taskId]?.browserAnnotations) ??
@@ -55,27 +60,45 @@ export function ChatComposerAttachmentsStrip(
         fetcher={fetcher}
         sessionObjectUrl={NO_SESSION_OBJECT_URL}
         leadingAttachments={
-          browserAnnotations.length > 0 ? (
-            <div data-testid="browser-annotation-cards" className="contents">
-              {browserAnnotations.map((record) => (
-                <BrowserAnnotationCard
-                  key={record.annotationId}
-                  record={record}
-                  targetControl={
-                    record.source.kind === "canvas" && taskId !== null ? (
-                      <CanvasAnnotationDraftTarget
-                        chatId={taskId}
-                        record={record}
-                      />
-                    ) : undefined
-                  }
-                  onRemove={removeBrowserAnnotation}
-                  imageFetcher={annotationImageFetcher}
-                  sessionObjectUrl={sessionObjectUrl}
+          browserAnnotations.length === 0 &&
+          contextProject === null ? undefined : (
+            <>
+              {contextProject === null || taskId === null ? null : (
+                <ProjectContextChip
+                  project={contextProject}
+                  onLeaveOut={() => {
+                    useComposerDraftStore
+                      .getState()
+                      .setProjectContextIncluded(taskId, false);
+                  }}
                 />
-              ))}
-            </div>
-          ) : undefined
+              )}
+              {browserAnnotations.length === 0 ? null : (
+                <div
+                  data-testid="browser-annotation-cards"
+                  className="contents"
+                >
+                  {browserAnnotations.map((record) => (
+                    <BrowserAnnotationCard
+                      key={record.annotationId}
+                      record={record}
+                      targetControl={
+                        record.source.kind === "canvas" && taskId !== null ? (
+                          <CanvasAnnotationDraftTarget
+                            chatId={taskId}
+                            record={record}
+                          />
+                        ) : undefined
+                      }
+                      onRemove={removeBrowserAnnotation}
+                      imageFetcher={annotationImageFetcher}
+                      sessionObjectUrl={sessionObjectUrl}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )
         }
       />
     </>

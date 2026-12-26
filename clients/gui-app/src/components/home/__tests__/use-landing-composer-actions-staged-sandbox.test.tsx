@@ -7,11 +7,7 @@
  * person asked for is ready there. The action, the stores and the navigation
  * seam are the real ones; `epic.create` is the host's.
  */
-import {
-  givingBackToProject,
-  handLandingSandboxSend,
-} from "@/components/home/hooks/landing-sandbox-send-handoff";
-import { withProjectContext } from "@/lib/projects/project-context-block";
+import { handLandingSandboxSend } from "@/components/home/hooks/landing-sandbox-send-handoff";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { setLandingDraftProject } from "@/stores/projects/landing-project-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
@@ -41,7 +37,6 @@ import { useInitialChatHandoffStore } from "@/stores/epics/initial-chat-handoff-
 import {
   emptyLandingDraftWorkspaceSnapshot,
   LANDING_DRAFT_PERSIST_KEY,
-  landingDraftProjectBinding,
   useLandingDraftStore,
 } from "@/stores/home/landing-draft-store";
 import { useSelectionAuthorityStore } from "@/stores/host/selection-authority-store";
@@ -1117,61 +1112,6 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
         epicIdFromCreatePayload(epicCreatePayload()),
       ]);
     });
-    queryClient.clear();
-  });
-
-  it("gives a project's message back without its context block, on a draft in the project", async () => {
-    useStagedSandboxStore.getState().stage(SURFACE, NEW_TARGET);
-    landingMocks.request.mockImplementation((method: string) =>
-      method === "epic.create"
-        ? Promise.reject(new Error("epic.create failed"))
-        : Promise.resolve({}),
-    );
-    const queryClient = newQueryClient();
-    const { result } = renderHook(
-      () => useLandingComposerActions(useTestPlacementTarget()),
-      { wrapper: queryClientWrapper(queryClient) },
-    );
-    const binding = {
-      projectId: "project-a",
-      includeContext: true,
-      applied: null,
-    };
-    const sentContent = withProjectContext(
-      MESSAGE_CONTENT,
-      "<project-context>\nIntro.\n\n# Project: Project A\n</project-context>",
-    );
-
-    act(() => {
-      result.current.startTaskOnStagedSandbox({
-        draftId: null,
-        owner: null,
-        sandboxTeamId: null,
-        text: SUBMITTED_PROMPT,
-        hand: (epicId) =>
-          givingBackToProject(
-            handLandingSandboxSend({
-              fromSurfaceKey: SURFACE,
-              epicId,
-              content: sentContent,
-              text: SUBMITTED_PROMPT,
-              settings: PICKED_SETTINGS,
-              now: Date.now(),
-            }),
-            binding,
-          ),
-      });
-    });
-
-    await waitFor(() => {
-      expect(usePendingSandboxSendStore.getState().sends).toEqual({});
-    });
-    const drafts = useLandingDraftStore.getState().drafts;
-    expect(drafts).toHaveLength(1);
-    expect(drafts[0].content).toEqual(MESSAGE_CONTENT);
-    expect(
-      landingDraftProjectBinding(useLandingDraftStore.getState(), drafts[0].id),
-    ).toEqual(binding);
     queryClient.clear();
   });
 

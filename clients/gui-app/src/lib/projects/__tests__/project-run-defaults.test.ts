@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
 import type { ModelOption } from "@/components/home/data/landing-options";
-import type { AppliedProjectDefaults } from "@/lib/projects/landing-project-binding";
+import {
+  NOTHING_PICKED,
+  type AppliedProjectDefaults,
+} from "@/lib/projects/landing-project-binding";
 import type { ProjectTaskDefaults } from "@/lib/projects/project-model";
 import {
   agentMemoryWrites,
@@ -49,7 +52,6 @@ const APPLIED: AppliedProjectDefaults = {
   model: "gpt-project",
   reasoningEffort: "high",
   permissionMode: "full_access",
-  picked: { model: false, reasoningEffort: false, permissionMode: false },
   replaced: CURRENT,
 };
 
@@ -215,19 +217,13 @@ describe("projectModelPick", () => {
 });
 
 describe("blankAppliedDefaults", () => {
-  it("keeps the first record's picks and the settings it replaced", () => {
-    const first = {
-      ...APPLIED,
-      picked: { ...APPLIED.picked, permissionMode: true },
-    };
-
-    expect(blankAppliedDefaults("host-b", first, PROJECT_RUN)).toEqual({
+  it("keeps the settings the first record replaced", () => {
+    expect(blankAppliedDefaults("host-b", APPLIED, PROJECT_RUN)).toEqual({
       hostId: "host-b",
       harnessId: null,
       model: null,
       reasoningEffort: null,
       permissionMode: null,
-      picked: first.picked,
       replaced: CURRENT,
     });
   });
@@ -249,6 +245,7 @@ describe("projectDraftWrite", () => {
           profileId: null,
         },
         record,
+        picked: NOTHING_PICKED,
         harnesses: HARNESSES,
         hostKnowsAutoMode: false,
       }),
@@ -256,11 +253,6 @@ describe("projectDraftWrite", () => {
   });
 
   it("writes over nothing the person picked", () => {
-    const picked = {
-      ...record,
-      picked: { model: true, reasoningEffort: true, permissionMode: true },
-    };
-
     expect(
       projectDraftWrite({
         current: CURRENT,
@@ -272,11 +264,17 @@ describe("projectDraftWrite", () => {
           serviceTier: null,
           profileId: null,
         },
-        record: picked,
+        record,
+        picked: {
+          model: true,
+          reasoningEffort: true,
+          permissionMode: true,
+          folders: [],
+        },
         harnesses: HARNESSES,
         hostKnowsAutoMode: false,
       }),
-    ).toEqual({ settings: null, applied: picked });
+    ).toEqual({ settings: null, applied: record });
   });
 
   it("waits while the composer has no model to store a permission mode with", () => {
@@ -286,6 +284,7 @@ describe("projectDraftWrite", () => {
         defaults: DEFAULTS,
         pick: null,
         record,
+        picked: NOTHING_PICKED,
         harnesses: HARNESSES,
         hostKnowsAutoMode: false,
       }),

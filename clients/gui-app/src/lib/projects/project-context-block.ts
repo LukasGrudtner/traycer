@@ -52,25 +52,45 @@ export function buildProjectContextBlock(project: Project): string | null {
 }
 
 /**
- * `content` carrying `block` as a paragraph of its own, in place of any block
- * it already carries. The block leads, except before a message that opens with
- * a command or skill, which has to stay first to be read as one.
+ * `content` with `block` added as a paragraph of its own. The block leads,
+ * except before a message that opens with a command or skill, which has to
+ * stay first to be read as one. What a person typed is never replaced, so
+ * `content` must not be carrying a block that was added for an earlier send.
  */
 export function withProjectContext(
   content: JsonContent,
   block: string | null,
 ): JsonContent {
   if (block === null) return content;
-  const rest = splitProjectContext(content)?.rest ?? content;
-  const nodes = rest.content ?? [];
+  const nodes = content.content ?? [];
   const paragraph = paragraphOfLines(block);
   const opensWithCommand =
-    parseLeadingSlashCommand(extractPlainTextFromComposerJSONContent(rest)) !==
-    null;
+    parseLeadingSlashCommand(
+      extractPlainTextFromComposerJSONContent(content),
+    ) !== null;
   return {
-    ...rest,
+    ...content,
     content: opensWithCommand ? [...nodes, paragraph] : [paragraph, ...nodes],
   };
+}
+
+/** A sent message as the person wrote it: without the context block. */
+export function withoutProjectContext(content: JsonContent): JsonContent {
+  return splitProjectContext(content)?.rest ?? content;
+}
+
+/**
+ * `change` made to the person's part of a sent message, with its block still
+ * where it is read from.
+ */
+export function changingAroundProjectContext(
+  content: JsonContent,
+  change: (typed: JsonContent) => JsonContent,
+): JsonContent {
+  const split = splitProjectContext(content);
+  return split === null
+    ? change(content)
+    : withProjectContext(change(split.rest), split.text);
 }
 
 export interface ProjectContextSplit {
