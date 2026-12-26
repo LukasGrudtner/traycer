@@ -99,6 +99,22 @@ describe("useStripAgentsMode", () => {
     expect(result.current).toBe("preview");
   });
 
+  it("previews no agents in the By project view, which lists none", () => {
+    arrange("left", "project");
+    const { result } = renderHook(() => useStripAgentsMode());
+
+    act(() => {
+      useLayoutEditorStore.getState().setHoveredSetting("sideStripView");
+    });
+    expect(result.current).toBeNull();
+
+    act(() => {
+      useLayoutEditorStore.getState().setHoveredSetting(null);
+      useLayoutEditorStore.getState().selectSetting("sideStripView");
+    });
+    expect(result.current).toBeNull();
+  });
+
   it("has no room for agents at the top placement or on the collapsed rail, pointed at or not", () => {
     const { result } = renderHook(() => useStripAgentsMode());
     act(() => {

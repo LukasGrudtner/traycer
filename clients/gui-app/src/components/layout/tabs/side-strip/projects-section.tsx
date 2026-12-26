@@ -52,7 +52,6 @@ interface ProjectsProps {
 function ExpandedProjects(props: ProjectsProps): ReactNode {
   const folded = useSideTabStripStore((state) => state.projectsFolded);
   const setFolded = useSideTabStripStore((state) => state.setProjectsFolded);
-  const importInput = useRef<HTMLInputElement>(null);
   return (
     <section
       aria-label="Projects"
@@ -80,14 +79,7 @@ function ExpandedProjects(props: ProjectsProps): ReactNode {
           />
           <span className="min-w-0 flex-1 truncate">Projects</span>
         </button>
-        <NewProjectButton
-          onImport={() => importInput.current?.click()}
-          onPicked={ignorePick}
-        />
-        <ProjectImportInput
-          inputRef={importInput}
-          onImported={openImportedProject}
-        />
+        <NewProjectMenu />
       </div>
       {folded ? null : (
         // A long list scrolls here and leaves the task list its room.
@@ -167,6 +159,23 @@ function RailProjects(props: ProjectsProps): ReactNode {
         </PopoverContent>
       </Popover>
     </div>
+  );
+}
+
+/** The "New project" menu button, with the file picker its Import… opens. */
+export function NewProjectMenu(): ReactNode {
+  const importInput = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <NewProjectButton
+        onImport={() => importInput.current?.click()}
+        onPicked={ignorePick}
+      />
+      <ProjectImportInput
+        inputRef={importInput}
+        onImported={openImportedProject}
+      />
+    </>
   );
 }
 

@@ -16,9 +16,8 @@ import type { EdgeSide } from "@/lib/layout/layout-arrangement";
 import { cn } from "@/lib/utils";
 import { useBindingForAction } from "@/stores/settings/keybinding-store";
 import { TalkControl } from "@/components/layout/voice/talk-control";
-import { useVoiceSessionStore } from "@/stores/voice/voice-session-store";
 import { UNRELEASED_FEATURES_ENABLED } from "@/unreleased-features";
-import { ProjectsSection } from "./projects-section";
+import { NewProjectMenu, ProjectsSection } from "./projects-section";
 import { SideHomeRow } from "./side-home-row";
 import { SideTracyRow } from "./side-tracy-row";
 import type { TracyStripEntry } from "../tab-strip-controller";
@@ -28,6 +27,8 @@ import {
   SideStripTasksLabel,
 } from "./side-strip-nav-rows";
 import { useLiveAgentsInStrip, useSectionedStrip } from "./strip-agents-mode";
+import { useProjectGroupedStrip } from "./use-strip-project-groups";
+import { useSideFixedRowsDrawn } from "./use-side-fixed-rows-drawn";
 import type { SideTabRowVariant } from "./side-tab-row";
 import {
   SIDE_STRIP_INSET_CLASS,
@@ -58,7 +59,7 @@ export interface SideStripTopBlockProps {
  * What leads in the header, in the strip (S-03). Expanded: history back and
  * forward beside the collapse toggle, the Notifications and All tasks nav rows (D6),
  * Home, New Task as the primary last row (F7), Projects, then the "Tasks"
- * label over the rows (the Activity view's section headers replace it). On
+ * label over the rows (`SideStripTasksHead` says which of the two draw). On
  * macOS with the strip at the left the first row is the title bar: a drag row
  * that reserves the traffic lights and puts the arrows right of them (S-04).
  *
@@ -74,6 +75,7 @@ export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
   // The Activity rail opens each run of tiles with a hairline, which parts
   // them from New Task where Home does not.
   const sectionedRail = useSectionedStrip() && collapsed;
+  const groupedByProject = useProjectGroupedStrip();
   const toggle = (
     <SideStripCollapseToggle
       edge={props.edge}
@@ -84,13 +86,10 @@ export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
   const newTask = (
     <SideStripNewTask variant={props.variant} onNewTab={props.onNewTab} />
   );
-  // Whether Talk draws (its own gate: voice offered, the session's owner
-  // mounted), read here because the rail's layout around the fixed rows
-  // depends on whether anything is drawn there.
-  const talkDrawn = useVoiceSessionStore(
-    (state) => state.availability === "live" && state.driver !== null,
-  );
-  const home = sideFixedRows(props, talkDrawn);
+  // Read here because the rail's layout around the fixed rows depends on
+  // whether anything is drawn there.
+  const fixedRowsDrawn = useSideFixedRowsDrawn(props.homeTabDrawn, props.tracy);
+  const home = fixedRowsDrawn ? sideFixedRows(props) : null;
   return (
     <div
       data-testid="side-strip-top-block"
@@ -157,13 +156,12 @@ export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
             {home}
             {newTask}
           </div>
-          {/* Its divider spans the strip, so it sits outside the inset. */}
-          <ProjectsSection variant={props.variant} />
-          {sectioned ? null : (
-            <div className={SIDE_STRIP_INSET_CLASS}>
-              <SideStripTasksLabel count={props.taskCount} />
-            </div>
-          )}
+          <SideStripTasksHead
+            variant={props.variant}
+            taskCount={props.taskCount}
+            sectioned={sectioned}
+            groupedByProject={groupedByProject}
+          />
         </>
       )}
     </div>
@@ -171,17 +169,41 @@ export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
 }
 
 /**
- * The fixed rows: Home, the Tracy entry, and Talk, or `null` with none
- * drawn. Talk goes with the fixed rows here as in the header strip (V6),
- * under them when expanded, the glyph alone as a rail tile when collapsed;
- * it does not hang off the Tracy entry, which "Show Tracy" can take away
- * while the bot stays reachable as a tab.
+ * What leads the expanded list: Projects, then the "Tasks" label. The Activity
+ * view's section headers replace the label, and the By project view's headers
+ * replace Projects, whose "New project" button the label's row then carries.
  */
-function sideFixedRows(
-  props: SideStripTopBlockProps,
-  talkDrawn: boolean,
-): ReactNode {
-  if (!props.homeTabDrawn && props.tracy === null && !talkDrawn) return null;
+function SideStripTasksHead(props: {
+  readonly variant: SideTabRowVariant;
+  readonly taskCount: number;
+  readonly sectioned: boolean;
+  readonly groupedByProject: boolean;
+}): ReactNode {
+  return (
+    <>
+      {/* Its divider spans the strip, so it sits outside the inset. */}
+      {props.groupedByProject ? null : (
+        <ProjectsSection variant={props.variant} />
+      )}
+      {props.sectioned ? null : (
+        <div className={SIDE_STRIP_INSET_CLASS}>
+          <SideStripTasksLabel
+            count={props.taskCount}
+            action={props.groupedByProject ? <NewProjectMenu /> : null}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The fixed rows: Home, the Tracy entry, and Talk. Talk goes with the fixed
+ * rows here as in the header strip (V6), under them when expanded, the glyph
+ * alone as a rail tile when collapsed; it does not hang off the Tracy entry,
+ * which "Show Tracy" can take away while the bot stays reachable as a tab.
+ */
+function sideFixedRows(props: SideStripTopBlockProps): ReactNode {
   const collapsed = props.variant === "collapsed";
   const talk = collapsed ? (
     <TalkControl compact />

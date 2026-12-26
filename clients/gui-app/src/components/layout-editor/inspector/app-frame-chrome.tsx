@@ -28,9 +28,9 @@ import {
   BAR_REGION_IDS,
   barClusterRegions,
   barPlacement,
-  liveAgentsInStrip,
   type EdgeSide,
   type LayoutArrangement,
+  type SideStripView,
 } from "@/lib/layout/layout-arrangement";
 import {
   regionValuesHidden,
@@ -61,6 +61,8 @@ import {
   SIDE_STRIP_NAV_TILE_CLASS,
   SIDE_STRIP_RAIL_DIVIDER_CLASS,
   SIDE_STRIP_RAIL_NAV_CLASS,
+  SIDE_STRIP_NESTED_ROW_CLASS,
+  SIDE_STRIP_PROJECT_HEADER_CLASS,
   SIDE_STRIP_SECTION_HEADER_CLASS,
   SIDE_STRIP_SECTION_LABEL_CLASS,
   SIDE_TAB_ACTIVE_CLASS,
@@ -82,6 +84,8 @@ import {
   joinedAttribute,
   type SheetJoin,
 } from "@/components/layout/tabs/side-strip/side-tab-join";
+import { OrganizationDot } from "@/components/organization/organization-metadata";
+import { TAB_COLORS } from "@/stores/tabs/tab-groups";
 import { cn } from "@/lib/utils";
 
 /**
@@ -230,11 +234,6 @@ export function AppFrameSideStrip({
   readonly edge: EdgeSide;
   readonly collapsed: boolean;
 }): ReactNode {
-  const liveAgents = liveAgentsInStrip(
-    arrangement.tabStripPlacement,
-    collapsed,
-    arrangement.sideStripView,
-  );
   const CollapseIcon = COLLAPSE_ICON[edge][collapsed ? "expand" : "collapse"];
   const home = values.homeTab.shown === "shown";
   const join: SheetJoin = {
@@ -312,7 +311,7 @@ export function AppFrameSideStrip({
           ))
         ) : (
           <AppFrameStripTaskRows
-            liveAgents={liveAgents}
+            view={arrangement.sideStripView}
             joined={join}
             startAtActive={false}
           />
@@ -421,12 +420,12 @@ function AppFrameHomeTile(): ReactNode {
 
 /**
  * The expanded strip's task rows. The Activity view draws them in its
- * sections, the active task's live agents under its row (D9), as the strip
- * does; each Side tab view picture draws them without the sheet join a lone
- * picture has no sheet for.
+ * sections, the active task's live agents under its row (D9), and the By
+ * project view under project headers, as the strip does; each Side tab view
+ * picture draws them without the sheet join a lone picture has no sheet for.
  */
 export function AppFrameStripTaskRows(props: {
-  readonly liveAgents: boolean;
+  readonly view: SideStripView;
   readonly joined: SheetJoin | null;
   /** From the active task's row down, which is all a small picture needs. */
   readonly startAtActive: boolean;
@@ -434,8 +433,11 @@ export function AppFrameStripTaskRows(props: {
   const tasks = props.startAtActive
     ? APP_FRAME_TABS.slice(APP_FRAME_TABS.indexOf(APP_FRAME_ACTIVE_TASK))
     : APP_FRAME_TABS;
-  if (props.liveAgents) {
+  if (props.view === "activity") {
     return <AppFrameSectionedRows tasks={tasks} joined={props.joined} />;
+  }
+  if (props.view === "project") {
+    return <AppFrameProjectRows tasks={tasks} joined={props.joined} />;
   }
   return tasks.map((task) => (
     <AppFrameTaskRow
@@ -443,8 +445,57 @@ export function AppFrameStripTaskRows(props: {
       task={task}
       joined={props.joined}
       section={null}
+      nested={false}
     />
   ));
+}
+
+/**
+ * The By project view as the strip draws it: every task but the last under one
+ * project's header, the last under "No project".
+ */
+function AppFrameProjectRows(props: {
+  readonly tasks: ReadonlyArray<AppFrameTask>;
+  readonly joined: SheetJoin | null;
+}): ReactNode {
+  const row = (task: AppFrameTask): ReactNode => (
+    <AppFrameTaskRow
+      key={task.id}
+      task={task}
+      joined={props.joined}
+      section={null}
+      nested
+    />
+  );
+  return (
+    <>
+      <AppFrameProjectHeader name="Website" color={TAB_COLORS[0].value} />
+      {props.tasks.slice(0, -1).map(row)}
+      <AppFrameProjectHeader name="No project" color={null} />
+      {props.tasks.slice(-1).map(row)}
+    </>
+  );
+}
+
+/** A project's header, or with no colour the "No project" one. */
+function AppFrameProjectHeader(props: {
+  readonly name: string;
+  readonly color: string | null;
+}): ReactNode {
+  return (
+    <span className={SIDE_STRIP_PROJECT_HEADER_CLASS}>
+      <span
+        className={cn(
+          SIDE_TAB_TITLE_CLASS,
+          "flex h-8 items-center gap-2 px-2",
+          props.color === null && "font-medium text-muted-foreground",
+        )}
+      >
+        {props.color === null ? null : <OrganizationDot color={props.color} />}
+        <span className="min-w-0 flex-1 truncate">{props.name}</span>
+      </span>
+    </span>
+  );
 }
 
 /** The picture's tasks in the section a task in its state is in. */
@@ -491,6 +542,7 @@ function AppFrameSectionedRows(props: {
               task={task}
               joined={props.joined}
               section={section}
+              nested={false}
             />
             {task.active ? <AppFrameLiveAgents /> : null}
           </Fragment>
@@ -510,6 +562,8 @@ function AppFrameTaskRow(props: {
   readonly task: AppFrameTask;
   readonly joined: SheetJoin | null;
   readonly section: StripSection | null;
+  /** Under a project's header, so it starts where the header's name does. */
+  readonly nested: boolean;
 }): ReactNode {
   const { task, section } = props;
   const twoLine = section === "needs-you";
@@ -523,6 +577,7 @@ function AppFrameTaskRow(props: {
       className={cn(
         "flex items-center",
         SIDE_TAB_ROW_CLASS,
+        props.nested && SIDE_STRIP_NESTED_ROW_CLASS,
         twoLine && SIDE_TAB_TWO_LINE_ROW_CLASS,
         section === null || section === "idle"
           ? "text-muted-foreground"

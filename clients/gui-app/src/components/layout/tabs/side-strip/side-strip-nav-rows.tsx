@@ -139,6 +139,8 @@ const NEW_TASK_LABEL = "New Task";
 /** "Tasks" and the task count, above the task rows (expanded only). */
 export function SideStripTasksLabel(props: {
   readonly count: number;
+  /** A button at the row's end, or `null`. */
+  readonly action: ReactNode | null;
 }): ReactNode {
   return (
     <div
@@ -150,6 +152,16 @@ export function SideStripTasksLabel(props: {
     >
       <span className="min-w-0 flex-1">Tasks</span>
       <span className="tabular-nums">{props.count}</span>
+      {props.action === null ? null : (
+        // No taller than the text it sits beside, and clear of the title bar's
+        // drag region; chrome, dimmed while a layout session is live.
+        <span
+          data-layout-passive
+          className="-my-1 ms-1 flex shrink-0 [-webkit-app-region:no-drag]"
+        >
+          {props.action}
+        </span>
+      )}
     </div>
   );
 }

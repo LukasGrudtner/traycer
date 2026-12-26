@@ -350,6 +350,24 @@ describe("the layout payloads survive the analytics sanitizer", () => {
     ).toBeNull();
   });
 
+  it("sends no snapshot while the strip view is By project, which the allow-list does not name", () => {
+    const properties = layoutSnapshotProperties({
+      ...DEFAULT_LAYOUT_SNAPSHOT,
+      arrangement: {
+        ...DEFAULT_ARRANGEMENT,
+        tabStripPlacement: "left",
+        sideStripView: "project",
+      },
+    });
+
+    expect(
+      sanitizeAnalyticsProperties(AnalyticsEvent.LayoutSnapshot, properties),
+    ).toBeNull();
+    expect(
+      Analytics.getInstance().track(AnalyticsEvent.LayoutSnapshot, properties),
+    ).toBe(false);
+  });
+
   it("sends layout_quick_verb for every verb the menu offers", () => {
     // Keyed by `QuickVerbId`, so a verb added to the menu is a compile error
     // here until it has a row - rather than a hand-copied list that the

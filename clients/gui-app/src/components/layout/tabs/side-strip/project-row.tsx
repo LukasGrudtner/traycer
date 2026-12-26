@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { DraggableSyntheticListeners } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Plus } from "lucide-react";
@@ -23,9 +24,8 @@ import {
 } from "./side-strip-tokens";
 
 /**
- * One project of the Projects list: a button that opens its page, a "New task"
- * button shown on hover or focus, and a menu. The row button is also what a
- * drag picks the row up by.
+ * One project of the Projects list, sortable among them; its button is what a
+ * drag picks it up by.
  */
 export function ProjectRow(props: {
   readonly project: Project;
@@ -37,6 +37,37 @@ export function ProjectRow(props: {
   const { project, openTaskCount, onPicked } = props;
   const { listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: project.id });
+  return (
+    <li
+      ref={setNodeRef}
+      data-testid={`side-strip-project-${project.id}`}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition: transition ?? undefined,
+      }}
+      className={cn("relative", isDragging && "z-10 opacity-80")}
+    >
+      <ProjectRowControls
+        project={project}
+        openTaskCount={openTaskCount}
+        dragListeners={listeners}
+        onPicked={onPicked}
+      />
+    </li>
+  );
+}
+
+/**
+ * A project's name as a button that opens its page, a "New task" button shown
+ * on hover or focus, and the project's menu.
+ */
+export function ProjectRowControls(props: {
+  readonly project: Project;
+  readonly openTaskCount: number;
+  readonly dragListeners: DraggableSyntheticListeners;
+  readonly onPicked: () => void;
+}): ReactNode {
+  const { project, openTaskCount, onPicked } = props;
   const open = (): void => {
     useProjectSurfaceStore.getState().openProjectPage(project.id, "tasks");
     onPicked();
@@ -63,72 +94,62 @@ export function ProjectRow(props: {
     onPicked();
   };
   return (
-    <li
-      ref={setNodeRef}
-      data-testid={`side-strip-project-${project.id}`}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition: transition ?? undefined,
-      }}
-      className={cn("relative", isDragging && "z-10 opacity-80")}
-    >
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <div
-            className={cn(
-              "group/project-row flex h-8 items-center gap-1 rounded-lg pe-1",
-              SIDE_TAB_HOVER_CLASS,
-            )}
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          className={cn(
+            "group/project-row flex h-8 items-center gap-1 rounded-lg pe-1",
+            SIDE_TAB_HOVER_CLASS,
+          )}
+        >
+          <button
+            type="button"
+            {...props.dragListeners}
+            onClick={open}
+            onKeyDown={openRowMenuFromKeyboard}
+            className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-start outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <button
-              type="button"
-              {...listeners}
-              onClick={open}
-              onKeyDown={openRowMenuFromKeyboard}
-              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-start outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            <OrganizationDot color={project.color} />
+            <span
+              className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}
             >
-              <OrganizationDot color={project.color} />
-              <span
-                className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}
-              >
-                {project.name}
+              {project.name}
+            </span>
+            {openTaskCount === 0 ? null : (
+              <span className="shrink-0 text-ui-xs text-muted-foreground tabular-nums">
+                {openTaskCount} open
               </span>
-              {openTaskCount === 0 ? null : (
-                <span className="shrink-0 text-ui-xs text-muted-foreground tabular-nums">
-                  {openTaskCount} open
-                </span>
-              )}
-            </button>
-            <TooltipWrapper
-              label="New task"
-              side="top"
-              sideOffset={undefined}
-              align={undefined}
+            )}
+          </button>
+          <TooltipWrapper
+            label="New task"
+            side="top"
+            sideOffset={undefined}
+            align={undefined}
+          >
+            <Button
+              type="button"
+              variant="muted"
+              size="icon-xs"
+              aria-label={`New task in ${project.name}`}
+              className="opacity-0 transition-opacity group-hover/project-row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+              onClick={newTask}
             >
-              <Button
-                type="button"
-                variant="muted"
-                size="icon-xs"
-                aria-label={`New task in ${project.name}`}
-                className="opacity-0 transition-opacity group-hover/project-row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-                onClick={newTask}
-              >
-                <Plus aria-hidden />
-              </Button>
-            </TooltipWrapper>
-          </div>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem onSelect={open}>Open</ContextMenuItem>
-          <ContextMenuItem onSelect={newTask}>New task</ContextMenuItem>
-          <ContextMenuItem onSelect={edit}>Edit</ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={archive}>Archive</ContextMenuItem>
-          <ContextMenuItem variant="destructive" onSelect={askToDelete}>
-            Delete
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
-    </li>
+              <Plus aria-hidden />
+            </Button>
+          </TooltipWrapper>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={open}>Open</ContextMenuItem>
+        <ContextMenuItem onSelect={newTask}>New task</ContextMenuItem>
+        <ContextMenuItem onSelect={edit}>Edit</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={archive}>Archive</ContextMenuItem>
+        <ContextMenuItem variant="destructive" onSelect={askToDelete}>
+          Delete
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

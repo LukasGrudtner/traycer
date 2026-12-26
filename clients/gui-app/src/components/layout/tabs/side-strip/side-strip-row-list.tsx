@@ -30,9 +30,11 @@ import { useStripScroller } from "../use-strip-scroller";
 import type { SideStripHandlers } from "./side-strip-item-input";
 import { blockDropEdge, rowDropSide, stripDropLine } from "../strip-drop-line";
 import { SideStripItem } from "./side-strip-item";
+import { SideStripProjectRows } from "./side-strip-project-rows";
 import { SideStripSections } from "./side-strip-sections";
 import { stripArrowTarget } from "./strip-arrow-keys";
 import { useSectionedStrip } from "./strip-agents-mode";
+import { useProjectGroupedStrip } from "./use-strip-project-groups";
 import {
   SIDE_STRIP_LIST_CLASS,
   SIDE_STRIP_SECTIONED_SCROLL_PADDING_CLASS,
@@ -71,7 +73,8 @@ type ListSegment =
  * The Layered view lists the rows in the user's order under their group
  * headers; the Activity view lists them in its sections, where the expanded
  * list fades at its bottom edge while more lies below, and the rail runs its
- * tiles in the same sections.
+ * tiles in the same sections. The By project view lists them under their
+ * projects, the rail's tiles in the same runs.
  */
 export function SideStripRowList(props: {
   readonly controller: TabStripController;
@@ -121,6 +124,7 @@ export function SideStripRowList(props: {
     );
   }, [drawn, dropIndicatorIndex, dropGroupId, dragSourceItemId]);
   const sectioned = useSectionedStrip();
+  const groupedByProject = useProjectGroupedStrip();
   // Only the expanded list has section headers to stick, fold and scroll to,
   // and group blocks (the rail's groups are columns).
   const expanded = variant === "expanded";
@@ -144,6 +148,69 @@ export function SideStripRowList(props: {
         handlers={handlers}
       />
     );
+  let list: ReactNode;
+  if (sectioned) {
+    list = (
+      <SideStripSections
+        controller={controller}
+        handlers={handlers}
+        variant={variant}
+        scroller={scroller}
+        needsYouAbove={scroll.needsYouAbove}
+        stuck={scroll.stuck}
+      />
+    );
+  } else if (groupedByProject) {
+    list = (
+      <SideStripProjectRows
+        controller={controller}
+        handlers={handlers}
+        variant={variant}
+        scroller={scroller}
+      />
+    );
+  } else {
+    list = segments.map((segment) => {
+      if (segment.kind === "row") return item(segment.row);
+      const { start, run } = segment;
+      const members = run.rows.map((row) => item(row));
+      const dropEdge = blockDropEdge(dropLine, start.groupId);
+      const header = (
+        <SideTabGroupHeader
+          groupId={start.groupId}
+          group={start.group}
+          variant={variant}
+          memberCount={run.memberCount}
+          memberEntities={run.memberEntities}
+          onClose={controller.onCloseGroup}
+        />
+      );
+      return expanded ? (
+        <SideTabGroupBlock
+          key={segment.key}
+          groupId={start.groupId}
+          color={start.group.color}
+          collapsed={start.group.collapsed}
+          lane={null}
+          dropEdge={dropEdge}
+          header={header}
+        >
+          {members}
+        </SideTabGroupBlock>
+      ) : (
+        <SideTabGroupColumn
+          key={segment.key}
+          groupId={start.groupId}
+          color={start.group.color}
+          lane={null}
+          dropEdge={dropEdge}
+          header={{ kind: "tile", tile: header }}
+        >
+          {members}
+        </SideTabGroupColumn>
+      );
+    });
+  }
   return (
     <div
       ref={setScrollerNode}
@@ -156,6 +223,7 @@ export function SideStripRowList(props: {
       data-testid={HEADER_STRIP_SCROLL_TEST_ID}
       data-strip-axis="y"
       data-strip-edge={edge}
+      data-strip-drops={groupedByProject ? "none" : undefined}
       // Out of the Tab order: focus lands on its tabs, and the arrows move it.
       tabIndex={-1}
       onKeyDown={moveFocusByArrow}
@@ -167,57 +235,7 @@ export function SideStripRowList(props: {
           resolveMinimapRailMaskClassName(false, scroll.moreBelow),
       )}
     >
-      {sectioned ? (
-        <SideStripSections
-          controller={controller}
-          handlers={handlers}
-          variant={variant}
-          scroller={scroller}
-          needsYouAbove={scroll.needsYouAbove}
-          stuck={scroll.stuck}
-        />
-      ) : (
-        segments.map((segment) => {
-          if (segment.kind === "row") return item(segment.row);
-          const { start, run } = segment;
-          const members = run.rows.map((row) => item(row));
-          const dropEdge = blockDropEdge(dropLine, start.groupId);
-          const header = (
-            <SideTabGroupHeader
-              groupId={start.groupId}
-              group={start.group}
-              variant={variant}
-              memberCount={run.memberCount}
-              memberEntities={run.memberEntities}
-              onClose={controller.onCloseGroup}
-            />
-          );
-          return expanded ? (
-            <SideTabGroupBlock
-              key={segment.key}
-              groupId={start.groupId}
-              color={start.group.color}
-              collapsed={start.group.collapsed}
-              lane={null}
-              dropEdge={dropEdge}
-              header={header}
-            >
-              {members}
-            </SideTabGroupBlock>
-          ) : (
-            <SideTabGroupColumn
-              key={segment.key}
-              groupId={start.groupId}
-              color={start.group.color}
-              lane={null}
-              dropEdge={dropEdge}
-              header={{ kind: "tile", tile: header }}
-            >
-              {members}
-            </SideTabGroupColumn>
-          );
-        })
-      )}
+      {list}
     </div>
   );
 }

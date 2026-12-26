@@ -277,6 +277,7 @@ export const SIDE_STRIP_VIEW_OPTIONS: ReadonlyArray<{
 }> = [
   { value: "layered", label: "Tabs only" },
   { value: "activity", label: "Tabs and agents" },
+  { value: "project", label: "By project" },
 ];
 
 /** Why Side tab view does nothing at the top: its row and the canvas both say it. */

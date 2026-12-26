@@ -342,6 +342,7 @@ describe("the tab strip bar's View pair", () => {
     expect(Array.from(options).map((option) => option.textContent)).toEqual([
       "Tabs only",
       "Tabs and agents",
+      "By project",
     ]);
   });
 

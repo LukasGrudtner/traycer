@@ -121,7 +121,7 @@ export const LAYOUT = defineSettingsSection("layout", {
     search: { anchor: "layout-side-strip-view" },
     label: "Side tab view",
     description:
-      "Tabs and agents also lists the open task's active agents under its tab, with what each is doing or needs from you.",
+      "Tabs and agents also lists the open task's active agents under its tab, with what each is doing or needs from you. By project lists open tasks under their project.",
     availableWhen: isDesktopLayoutRowAvailable,
     keywords: [
       "view",
@@ -130,6 +130,7 @@ export const LAYOUT = defineSettingsSection("layout", {
       "live agents",
       "agents",
       "needs you",
+      "project",
       "vertical tabs",
     ],
   },

@@ -401,6 +401,13 @@ export const SIDE_STRIP_NAV_TILE_UNKNOWN_DOT_CLASS =
 /** The "Tasks · N" label above the rows. */
 export const SIDE_STRIP_SECTION_LABEL_CLASS =
   "px-2 pt-2 text-overline font-medium uppercase tracking-wide";
+/** A project's header in the By project view: set off from the run above it. */
+export const SIDE_STRIP_PROJECT_HEADER_CLASS =
+  "shrink-0 pt-2 font-semibold [-webkit-app-region:no-drag]";
+/** An expanded row under a header starts where the header's name does. */
+export const SIDE_STRIP_NESTED_ROW_CLASS = "ps-6.5";
+/** A split pair's row under a header: its icon starts there too. */
+export const SIDE_STRIP_NESTED_SPLIT_CLASS = "ps-5.5";
 /** The foot's account row: avatar, name and host line. */
 export const SIDE_STRIP_ACCOUNT_ROW_CLASS = "h-11 rounded-lg px-2 gap-2";
 /**

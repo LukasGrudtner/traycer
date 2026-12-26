@@ -9,6 +9,8 @@ import { useLayoutCanvas } from "@/components/layout-editor/canvas/layout-canvas
 import { LAYOUT_CLUSTER_ATTRIBUTE } from "@/components/layout-editor/canvas/region-drag";
 import { LeftPanelRailDivider } from "@/components/epic-canvas/sidebar/left-panel-rail-divider";
 import { useLayoutRegion } from "@/components/layout-editor/use-layout-region";
+import { SIDE_STRIP_VIEW_COLLAPSED } from "@/components/layout-editor/regions/region-grammar";
+import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
 import { railDividerId } from "@/lib/layout/rail";
 import type { RegionId } from "@/lib/layout/region-id";
 import { useLayoutEditorStore } from "@/stores/layout/layout-editor-store";
@@ -467,6 +469,44 @@ describe("the session's canvas", () => {
     });
 
     expect(ring()?.hidden).toBe(true);
+  });
+});
+
+describe("the Side tab view chip on the strip", () => {
+  it("names the By project view while the strip is expanded, and says why on the rail", () => {
+    useLayoutStore.setState({
+      arrangement: {
+        ...useLayoutStore.getState().arrangement,
+        tabStripPlacement: "left",
+        sideStripView: "project",
+      },
+    });
+    useSideTabStripStore.setState({ collapsed: false, dragCollapsed: null });
+    openSession();
+    const view = render(<Canvas regions={[]} />);
+    act(() => {
+      useLayoutEditorStore.setState({
+        surfaceNodes: new Map([["topBar", view.getByTestId("column")]]),
+      });
+    });
+    const hover = (): void => {
+      act(() => {
+        useLayoutEditorStore.getState().setHoveredSetting(null);
+        useLayoutEditorStore.getState().setHoveredSetting("sideStripView");
+      });
+    };
+
+    hover();
+    expect(chip()?.textContent).toBe("Side tab view · By project");
+
+    act(() => {
+      useSideTabStripStore.setState({ collapsed: true });
+    });
+    hover();
+    expect(chip()?.textContent).toBe(
+      `Side tab view · ${SIDE_STRIP_VIEW_COLLAPSED}`,
+    );
+    useSideTabStripStore.setState({ collapsed: false });
   });
 });
 

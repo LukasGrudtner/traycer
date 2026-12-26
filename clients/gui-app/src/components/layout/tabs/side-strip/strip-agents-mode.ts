@@ -20,6 +20,8 @@ export function useStripAgentsMode(): "live" | "preview" | null {
       state.selectedSetting === "sideStripView",
   );
   if (liveAgentsInStrip(placement, collapsed, view)) return "live";
+  // The By project view shows no agents, ghosted or not.
+  if (view === "project") return null;
   if (!pointed || !liveAgentsInStrip(placement, collapsed, "activity"))
     return null;
   return "preview";

@@ -665,14 +665,17 @@ function updateHeaderStripTearOffPreview(
   const dndStore = useEpicDndStore.getState();
   refs.lastResolved.current = null;
   dndStore.dropPreviewChanged(null);
+  // A strip that takes no drop still owns the frame: no line, no slot.
   dndStore.headerStripDropIndexChanged(
-    resolveHeaderStripDropIndex({
-      slot: headerSlot,
-      pointer: axis.pointerMain(point),
-      slotRect: readOverRect(event),
-      axis,
-      sourceIndex: null,
-    }),
+    stripSession.acceptsDrops
+      ? resolveHeaderStripDropIndex({
+          slot: headerSlot,
+          pointer: axis.pointerMain(point),
+          slotRect: readOverRect(event),
+          axis,
+          sourceIndex: null,
+        })
+      : null,
   );
   return true;
 }
@@ -1426,7 +1429,9 @@ function resolveTearOff(input: {
   }
   const source = readActiveDragSource(event.active);
   if (source?.kind !== ARTIFACT_TAB_DND_TYPE) return null;
-  if (!input.canvasTearOffAllowed) return null;
+  if (!input.canvasTearOffAllowed || isOverRefusingHeaderStrip(event)) {
+    return null;
+  }
   const outsideViewport = pointIsOutsideViewport(point, {
     width: window.innerWidth,
     height: window.innerHeight,
@@ -1438,6 +1443,19 @@ function resolveTearOff(input: {
     getHeaderTabs().find(
       (tab) => tab.kind === "epic" && tab.id === source.viewTabId,
     ) ?? null
+  );
+}
+
+/**
+ * Whether a release is on a strip that takes no drop. A side strip lies along
+ * the window's edge, so with no drop index to say the pointer is on it, a tile
+ * let go there would read as dragged off the window.
+ */
+function isOverRefusingHeaderStrip(event: DragEndEvent): boolean {
+  return (
+    event.over !== null &&
+    readHeaderTabSlotDropData(event.over.data.current) !== null &&
+    readHeaderStripSession()?.acceptsDrops === false
   );
 }
 
@@ -1589,6 +1607,9 @@ export function RootDndProvider(props: RootDndProviderProps) {
   const springLoadRef = useRef<SpringLoadEntry | null>(null);
   const publishStripState = useCallback(
     (headerTab: HeaderTabDragData, point: PointLike) => {
+      // Publishing nothing draws no target and leaves the release nothing to
+      // write. The session stays, for the tear-off and the overlay.
+      if (activeHeaderStripSession?.acceptsDrops === false) return;
       publishHeaderStripDragState({
         headerTab,
         session: activeHeaderStripSession,

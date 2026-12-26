@@ -69,6 +69,24 @@ function ArchivedProjectRow(props: {
   readonly project: Project;
   readonly onPicked: () => void;
 }): ReactNode {
+  return (
+    <li data-testid={`side-strip-archived-project-${props.project.id}`}>
+      <ArchivedProjectControls
+        project={props.project}
+        note={null}
+        onPicked={props.onPicked}
+      />
+    </li>
+  );
+}
+
+/** An archived project's name as a button that opens its page, and its menu. */
+export function ArchivedProjectControls(props: {
+  readonly project: Project;
+  /** What the button says after the name. */
+  readonly note: string | null;
+  readonly onPicked: () => void;
+}): ReactNode {
   const { project, onPicked } = props;
   // An archived project's page is opened where Restore and Delete are.
   const open = (): void => {
@@ -87,35 +105,34 @@ function ArchivedProjectRow(props: {
     onPicked();
   };
   return (
-    <li data-testid={`side-strip-archived-project-${project.id}`}>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <button
-            type="button"
-            onClick={open}
-            onKeyDown={openRowMenuFromKeyboard}
-            className={cn(
-              "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-muted-foreground outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
-              SIDE_TAB_HOVER_CLASS,
-            )}
-          >
-            <OrganizationDot color={project.color} />
-            <span
-              className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}
-            >
-              {project.name}
-            </span>
-          </button>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem onSelect={open}>Open</ContextMenuItem>
-          <ContextMenuItem onSelect={restore}>Restore</ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem variant="destructive" onSelect={askToDelete}>
-            Delete
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
-    </li>
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <button
+          type="button"
+          onClick={open}
+          onKeyDown={openRowMenuFromKeyboard}
+          className={cn(
+            "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-muted-foreground outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            SIDE_TAB_HOVER_CLASS,
+          )}
+        >
+          <OrganizationDot color={project.color} />
+          <span className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}>
+            {project.name}
+          </span>
+          {props.note === null ? null : (
+            <span className="shrink-0 text-ui-xs">{props.note}</span>
+          )}
+        </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={open}>Open</ContextMenuItem>
+        <ContextMenuItem onSelect={restore}>Restore</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem variant="destructive" onSelect={askToDelete}>
+          Delete
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

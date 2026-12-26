@@ -229,9 +229,9 @@ export function TabStripPositionRow(props: AreaRowPlacement): ReactNode {
 /**
  * What the vertical strip shows (D8), each value drawn as the strip itself: the
  * sample task's row and the one below it, with its live agents between them in
- * Tabs and agents. It only means something while the tabs are at an edge, so
- * at the top the pictures are disabled and the row says why; the stored value
- * is kept for the way back.
+ * Tabs and agents and a header over each in By project. It only means something
+ * while the tabs are at an edge, so at the top the pictures are disabled and the
+ * row says why; the stored value is kept for the way back.
  *
  * Its part on the editor's canvas is the list under the active tab, so it is
  * the one area row that selects: pressing or focusing it rings that list, and
@@ -285,7 +285,7 @@ export function SideStripViewRow(props: AreaRowPlacement): ReactNode {
                 style={{ maxWidth: SIDE_STRIP_DEFAULT_WIDTH_PX }}
               >
                 <AppFrameStripTaskRows
-                  liveAgents={option.value === "activity"}
+                  view={option.value}
                   joined={null}
                   startAtActive
                 />

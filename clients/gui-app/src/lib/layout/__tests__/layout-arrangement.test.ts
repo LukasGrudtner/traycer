@@ -2175,6 +2175,16 @@ describe("resolvePersistedArrangement: the enum fields (L-133)", () => {
   );
 });
 
+describe("resolvePersistedArrangement: the By project strip view", () => {
+  it("keeps a stored 'project' through a reload", () => {
+    const stored: unknown = JSON.parse(
+      JSON.stringify({ ...DEFAULT_ARRANGEMENT, sideStripView: "project" }),
+    );
+
+    expect(resolvePersistedArrangement(stored).sideStripView).toBe("project");
+  });
+});
+
 /**
  * `wideReadingWidthPx` is not one of L-133's small enum fields - it is a
  * clamped number, so it gets its own describe rather than joining the

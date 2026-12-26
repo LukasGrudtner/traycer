@@ -94,6 +94,12 @@ import {
   useLayoutStore,
 } from "@/stores/layout/layout-store";
 import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
+import { NOTHING_PICKED } from "@/lib/projects/landing-project-binding";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import type { Project } from "@/lib/projects/project-model";
+import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+import { useTabVisualOrderStore } from "@/stores/tabs/tab-visual-order-store";
 import { tabItemId, tabRefKey } from "@/stores/tabs/layout";
 import { useTabsStore } from "@/stores/tabs/store";
 import { useTitleBarDragStore } from "@/stores/layout/title-bar-drag-store";
@@ -577,7 +583,7 @@ function openSplitPair(focusedSide: "left" | "right"): void {
 
 /** Sets the strip vertical (required for `useLiveAgentsInStrip`) and its
  * view, leaving every other arrangement field. */
-function setSideStripView(view: "layered" | "activity"): void {
+function setSideStripView(view: "layered" | "activity" | "project"): void {
   useLayoutStore.setState({
     arrangement: {
       ...useLayoutStore.getState().arrangement,
@@ -4161,6 +4167,296 @@ describe("<SideTabStrip />", () => {
         dragCollapsed: null,
         widthPx: START_WIDTH,
       });
+    });
+  });
+
+  describe("the By project view", () => {
+    function resetProjectStores(): void {
+      useProjectsStore.setState({ projects: [] });
+      useProjectSurfaceStore.setState({ page: null, newTaskRequest: null });
+      useTabVisualOrderStore.setState({ keys: null });
+    }
+
+    beforeEach(() => {
+      resetProjectStores();
+      setSideStripView("project");
+    });
+    afterEach(resetProjectStores);
+
+    function project(
+      id: string,
+      name: string,
+      archived: boolean,
+      taskIds: ReadonlyArray<string>,
+    ): Project {
+      return projectFixture({
+        id,
+        name,
+        archived,
+        tasks: taskIds.map((taskId) => ({ taskId, title: taskId, addedAt: 1 })),
+      });
+    }
+
+    /**
+     * Strip order Alpha, Beta, Gamma, Delta. Web holds Gamma, Api nothing, the
+     * archived Old holds Alpha, and the archived Done has nothing open.
+     */
+    function openFiledTasks(): void {
+      openEpicTabs(["Alpha", "Beta", "Gamma", "Delta"]);
+      useProjectsStore.setState({
+        projects: [
+          project("old", "Old", true, ["e-alpha"]),
+          project("web", "Web", false, ["e-gamma"]),
+          project("api", "Api", false, []),
+          project("done", "Done", true, ["e-closed"]),
+        ],
+      });
+    }
+
+    /** The list's nodes matching `selector`, by test id, as drawn. */
+    function inList(selector: string): ReadonlyArray<string | null> {
+      return Array.from(
+        screen
+          .getByTestId("header-tab-strip-scroll")
+          .querySelectorAll(selector),
+      ).map((node) => node.getAttribute("data-testid"));
+    }
+
+    const HEADERS_AND_TABS =
+      '[data-testid^="side-strip-project-header-"], [data-testid="side-strip-no-project-header"], [role="tab"]';
+
+    it("lists the tasks under their project's header, the archived one saying so with no New task, and the Archived fold last", async () => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      expect(inList(HEADERS_AND_TABS)).toEqual([
+        "side-strip-project-header-web",
+        "tab-epic-e-gamma",
+        "side-strip-project-header-api",
+        "side-strip-project-header-old",
+        "tab-epic-e-alpha",
+        "side-strip-no-project-header",
+        "tab-epic-e-beta",
+        "tab-epic-e-delta",
+      ]);
+      const archived = screen.getByTestId("side-strip-project-header-old");
+      expect(archived.textContent).toBe("OldArchived");
+      expect(
+        within(archived).queryByRole("button", { name: "New task in Old" }),
+      ).toBeNull();
+      const lastRow = screen.getByTestId("tab-epic-e-delta");
+      const fold = screen.getByRole("button", { name: "Archived" });
+      expect(
+        lastRow.compareDocumentPosition(fold) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).not.toBe(0);
+    });
+
+    it("lists a New Task draft under the project it is bound to", async () => {
+      const draftId = openDraftTab();
+      useLandingDraftStore.getState().setDraftProjectBinding(draftId, {
+        projectId: "web",
+        includeContext: true,
+        applied: null,
+        picked: NOTHING_PICKED,
+      });
+      useProjectsStore.setState({
+        projects: [
+          project("web", "Web", false, []),
+          project("api", "Api", false, []),
+        ],
+      });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      expect(inList(HEADERS_AND_TABS)).toEqual([
+        "side-strip-project-header-web",
+        `tab-draft-${draftId}`,
+        "side-strip-project-header-api",
+      ]);
+    });
+
+    it("asks for a new task in the header's project from its +, without opening its page", async () => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      fireEvent.click(screen.getByRole("button", { name: "New task in Api" }));
+
+      expect(useProjectSurfaceStore.getState().newTaskRequest?.projectId).toBe(
+        "api",
+      );
+      expect(useProjectSurfaceStore.getState().page).toBeNull();
+    });
+
+    it.each([
+      { id: "web", name: "Web", tab: "tasks" },
+      { id: "old", name: "Old", tab: "settings" },
+    ])("opens $name's $tab from its header", async ({ id, name, tab }) => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      fireEvent.click(
+        within(screen.getByTestId(`side-strip-project-header-${id}`)).getByRole(
+          "button",
+          { name: new RegExp(`^${name}`) },
+        ),
+      );
+
+      expect(useProjectSurfaceStore.getState().page).toEqual({
+        projectId: id,
+        tab,
+        noteId: null,
+      });
+    });
+
+    it("replaces the Projects section, whose New project button moves to the Tasks row, and gives it back in the other views", async () => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+      expect(screen.queryByTestId("side-strip-projects")).toBeNull();
+      expect(
+        screen.getAllByRole("button", { name: "New project" }),
+      ).toHaveLength(1);
+
+      for (const view of ["layered", "activity"] as const) {
+        act(() => {
+          setSideStripView(view);
+        });
+
+        // The section's own is then the only one.
+        expect(screen.getByRole("button", { name: "New project" })).toBe(
+          within(screen.getByTestId("side-strip-projects")).getByRole(
+            "button",
+            { name: "New project" },
+          ),
+        );
+      }
+    });
+
+    it("hides no row of a collapsed label and draws no label header", async () => {
+      openGroupWithTabAndSplit();
+      useTabsStore.setState({
+        groups: {
+          g: {
+            name: "Work",
+            color: "#8ab4f8",
+            collapsed: true,
+            organizationOwnerId: "user-1",
+          },
+        },
+      });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      expect(inList('[role="tab"]')).toEqual([
+        "tab-epic-e-one",
+        "tab-epic-e-two",
+        "tab-epic-e-three",
+        "tab-epic-e-four",
+      ]);
+      expect(screen.queryByTestId("side-tab-group-header-g")).toBeNull();
+    });
+
+    it("publishes the drawn tab order for the shortcuts, and clears it on leaving the view", async () => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      expect(useTabVisualOrderStore.getState().keys).toEqual([
+        "epic:e-gamma",
+        "epic:e-alpha",
+        "epic:e-beta",
+        "epic:e-delta",
+      ]);
+
+      act(() => {
+        setSideStripView("layered");
+      });
+
+      expect(useTabVisualOrderStore.getState().keys).toBeNull();
+    });
+
+    it("walks from one project's last tab to the next project's first with the down arrow", async () => {
+      openFiledTasks();
+      await renderStrip("/elsewhere", LEFT_STRIP);
+      const gamma = screen.getByTestId("tab-epic-e-gamma");
+      act(() => {
+        gamma.focus();
+      });
+
+      fireEvent.keyDown(gamma, { key: "ArrowDown" });
+
+      expect(document.activeElement).toBe(
+        screen.getByTestId("tab-epic-e-alpha"),
+      );
+    });
+
+    it.each([
+      { view: "project", scrolled: 100 },
+      { view: "layered", scrolled: 0 },
+    ] as const)(
+      "scrolls $scrolled px when the active task is filed in another project in the $view view",
+      async ({ view, scrolled }) => {
+        openFiledTasks();
+        setSideStripView(view);
+        let selected = { top: 0, bottom: 32 };
+        const geometry = installRevealGeometry(() => selected);
+        try {
+          await renderStrip("/elsewhere", LEFT_STRIP);
+          await screen.findByTestId("tab-epic-e-alpha");
+          expect(geometry.scrolled()).toBe(0);
+
+          // Alpha, the active task, moves to Api, 100px past the 300px edge.
+          selected = { top: 368, bottom: 400 };
+          act(() => {
+            useProjectsStore.setState({
+              projects: [
+                project("web", "Web", false, ["e-gamma"]),
+                project("api", "Api", false, ["e-alpha"]),
+              ],
+            });
+          });
+
+          expect(geometry.scrolled()).toBe(scrolled);
+        } finally {
+          geometry.restore();
+        }
+      },
+    );
+
+    it("draws the rail's tiles in the same order, a hairline before each run that has a tile and no header", async () => {
+      openFiledTasks();
+      useSideTabStripStore.setState({ collapsed: true });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      const separator = "side-strip-rail-project-separator";
+      const tiles = `[data-testid="${separator}"], [role="tab"]`;
+      // Home off: nothing is fixed above the list, so Web's run opens it
+      // unmarked. Api has no tile and no hairline.
+      expect(inList(tiles)).toEqual([
+        "tab-epic-e-gamma",
+        separator,
+        "tab-epic-e-alpha",
+        separator,
+        "tab-epic-e-beta",
+        "tab-epic-e-delta",
+      ]);
+      expect(
+        screen.queryByTestId(/^side-strip-(project-header|no-project-header)/),
+      ).toBeNull();
+      expect(screen.getByTestId("side-strip-projects-tile")).toBeDefined();
+
+      act(() => {
+        useLayoutStore
+          .getState()
+          .setRegionValues("homeTab", { shown: "shown" });
+      });
+
+      expect(inList(tiles)).toEqual([
+        separator,
+        "tab-epic-e-gamma",
+        separator,
+        "tab-epic-e-alpha",
+        separator,
+        "tab-epic-e-beta",
+        "tab-epic-e-delta",
+      ]);
     });
   });
 });
