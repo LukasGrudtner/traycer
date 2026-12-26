@@ -131,6 +131,7 @@ interface PreloadBridge {
   onLocalHostChange(
     handler: (snapshot: PreloadLocalHostSnapshot | null) => void,
   ): { dispose: () => void };
+  readonly isDevBuild: boolean;
   readonly authnBaseUrl: string;
   readonly poolBaseUrl: string;
   readonly windows: {
@@ -1861,6 +1862,29 @@ describe("preload host-token era reads", () => {
       expect(fakeElectron.syncCalls).toHaveLength(2);
     },
   );
+});
+
+describe("preload build identity", () => {
+  afterEach(() => {
+    fakeElectron.reset();
+    vi.unstubAllGlobals();
+    vi.doUnmock("../../config");
+  });
+
+  it.each([true, false])("exposes isDevBuild %s", async (isDevBuild) => {
+    vi.doMock("../../config", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("../../config")>()),
+      isDevBuild,
+    }));
+    const bridge = await loadPreload({
+      authnApiUrl: undefined,
+      desktopDev: undefined,
+      invokeFn: undefined,
+      sendSyncFn: undefined,
+    });
+
+    expect(bridge.isDevBuild).toBe(isDevBuild);
+  });
 });
 
 describe("preload pool address", () => {
