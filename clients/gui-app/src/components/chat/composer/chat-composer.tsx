@@ -1122,6 +1122,7 @@ function ChatComposerImpl(props: ChatComposerProps) {
                     <ChatComposerAttachmentsStrip
                       taskId={taskId}
                       epicId={currentEpicId}
+                      editedContextChip={null}
                       content={draftContent}
                       editingQueueItemId={editingQueueItemId}
                       onCancelQueueEdit={onCancelQueueEdit}

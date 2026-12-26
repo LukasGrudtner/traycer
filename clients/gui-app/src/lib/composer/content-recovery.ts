@@ -4,7 +4,7 @@ import {
   extractPlainTextFromComposerJSONContent,
   isTransparentToLeadingScan,
 } from "@/lib/composer/tiptap-json-content";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 
 /**
  * What a plain-text projection of composer content LOSES.
@@ -392,7 +392,7 @@ export const CLASSIFIED_LABELS_FOR_TESTS: ReadonlySet<string> = new Set([
  */
 export function recoveryTextFromContent(content: JsonContent): string {
   // The project context block is added at send; the person never wrote it.
-  const typed = splitProjectContext(content)?.rest ?? content;
+  const typed = withoutProjectContext(content);
   // NO post-projection line stripping. The strip this replaced could not tell
   // an editor-contributed blank line from one the user typed - a shell script
   // starting with a blank line above `#!/bin/sh` lost it - because by then

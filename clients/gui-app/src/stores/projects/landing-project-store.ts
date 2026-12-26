@@ -9,7 +9,11 @@ import {
   type AppliedProjectDefaults,
   type ProjectPickedFields,
 } from "@/lib/projects/landing-project-binding";
-import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import type { JsonContent } from "@traycer/protocol/common/registry";
+import {
+  buildProjectContextBlock,
+  splitProjectContext,
+} from "@/lib/projects/project-context-block";
 import {
   projectFolderKey,
   type Project,
@@ -29,6 +33,7 @@ import {
   type LandingDraftTab,
 } from "@/stores/home/landing-draft-store";
 import {
+  selectActiveTaskProject,
   selectProject,
   useProjectsStore,
 } from "@/stores/projects/projects-store";
@@ -404,6 +409,29 @@ export function useLandingDraftContextProject(
         : project,
     [project],
   );
+}
+
+/**
+ * A message handed back as a draft of its own lost its context block with the
+ * task it was for. Where it carried one, the draft takes that task's project,
+ * so sending it again carries the context.
+ */
+export function bindReturnedDraftToTaskProject(
+  draftId: string | null,
+  taskId: string,
+  sent: JsonContent,
+): void {
+  if (draftId === null || splitProjectContext(sent) === null) return;
+  const project = selectActiveTaskProject(useProjectsStore.getState(), taskId);
+  const binding = currentBinding(draftId);
+  // A project the draft already has is the person's.
+  if (project === null || (binding?.projectId ?? null) !== null) return;
+  useLandingDraftStore.getState().setDraftProjectBinding(draftId, {
+    projectId: project.id,
+    includeContext: true,
+    applied: null,
+    picked: binding?.picked ?? NOTHING_PICKED,
+  });
 }
 
 /** A task being started from a draft that is for a project. */

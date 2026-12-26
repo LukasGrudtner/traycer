@@ -76,7 +76,7 @@ In a Task filed in an active project, open the menu of a spec, ticket, story or 
 
 ### Add Project Context To An Agent
 
-In a Task filed in a project, click **Add project context** beside the composer's **Attach image** button. A **Project context** chip appears, and your next message carries the context as it is when you send. Click **×** on the chip to leave it out.
+In a Task filed in a project that isn't archived, click **Add project context** beside the composer's **Attach image** button. A **Project context** chip appears, and your next message carries the context as it is when you send. Click **×** on the chip to leave it out. If you move the Task to another project before you send, the first project's context isn't sent; click the button again to add the new one's.
 
 The button shows when the project has something to send. It isn't shown on phone-sized screens, or when **Attach image** is hidden in [Layout](/settings/layout#composer).
 
@@ -85,11 +85,11 @@ The button shows when the project has something to send. It isn't shown on phone
 - **From the project.** Click **New task** on its page, or use the **+** or command palette entry described above. The new Task has the project picked and the project's folders on this computer selected.
 - **From the start page.** Click **No project** below the composer and choose a project, or **New project…** to create one. The project's folders are selected if you haven't selected any. When your folders match only one project, **Add to _name_?** appears; click it to pick that project.
 
-Picking a project adds its context to your first message and applies its new Task defaults in place of what the composer showed. Anything you change afterwards stays. The Task is filed in the project when you send it.
+Picking a project adds its context to your first message and applies its new Task defaults. The defaults don't replace what you chose yourself in this draft, whether you chose it before picking the project or after: the agent and model, reasoning effort, permission mode, and how each folder is worked in. If you chose an agent or model, the project's default agent, model and reasoning effort are all left out. The Task is filed in the project when you send it.
 
-If you switch to another project, its context replaces the first one's. The agent, model, reasoning effort and permission mode the first project set are undone, and the new project's defaults apply, including over your own choice of a setting it has a default for. The folders change too, unless you changed them; a folder that stays keeps its worktree choice unless the new project has a default for it.
+If you switch to another project, its context replaces the first one's. What the first project's defaults set for the agent, model, reasoning effort and permission mode is undone, and the new project's defaults apply, again keeping your own choices. The folders change too, unless you changed them. A folder that stays keeps the way it's worked in, unless you didn't choose it yourself and the new project has a default for that folder.
 
-**No project** removes the context and undoes the agent, model, reasoning effort and permission mode the project set. The folders stay, including a worktree choice that came from the project, and so do the settings you changed yourself.
+**No project** removes the context and undoes the agent, model, reasoning effort and permission mode the project set. The folders stay, including a worktree choice that came from the project, and so do your own choices.
 
 A draft's project doesn't follow the draft to your other devices.
 
@@ -124,7 +124,7 @@ A filed Task shows its project's name and color in History, in the start page's 
 
 ## Archive Or Delete A Project
 
-**Archive** a project you're done with for now, from its right-click menu or with **Archive project** in its **Settings** tab. An archived project is read-only, leaves the start page and the **Project** menu, and drafts that had it picked lose it. Find it under **Archived** at the bottom of the sidebar's **Projects** list, or in the command palette. Choose **Restore** or **Restore project** to bring it back.
+**Archive** a project you're done with for now, from its right-click menu or with **Archive project** in its **Settings** tab. An archived project is read-only, leaves the start page, isn't offered in the **Project** menu, and drafts that had it picked lose it. Its context is no longer added to messages in its Tasks. Find it under **Archived** at the bottom of the sidebar's **Projects** list, or in the command palette. Choose **Restore** or **Restore project** to bring it back.
 
 **Delete** removes the project, including its instructions and notes. Its Tasks are kept.
 

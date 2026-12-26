@@ -28,6 +28,10 @@ import {
 import { blobHashesFromContent } from "@/lib/drafts/draft-write-codec";
 import type { QueueEditFollowUpReplacement } from "@/stores/chats/queue-edit-custody";
 import { splitProjectContext } from "@/lib/projects/project-context-block";
+import {
+  selectActiveTaskProject,
+  useProjectsStore,
+} from "@/stores/projects/projects-store";
 import type { ChatTileUiAction } from "./chat-tile-session-state";
 
 const SETTINGS_RESTART_REASONS: ReadonlyArray<ChatQueueSteerRestartReason> = [
@@ -38,14 +42,25 @@ interface QueuedEditDraftSnapshot {
   readonly hadDraft: boolean;
   readonly content: JsonContent;
   readonly selection: { readonly from: number; readonly to: number } | null;
-  readonly includesProjectContext: boolean;
+  readonly projectContextProjectId: string | null;
 }
 
-/** The composer's next send carries the project context if `content` does. */
-function takeProjectContextMark(chatId: string, content: JsonContent): void {
+/**
+ * The composer's next send carries the project context if `content` does, of
+ * the project the task is in now.
+ */
+function takeProjectContextMark(
+  chatId: string,
+  epicId: string,
+  content: JsonContent,
+): void {
+  const project =
+    splitProjectContext(content) === null
+      ? null
+      : selectActiveTaskProject(useProjectsStore.getState(), epicId);
   useComposerDraftStore
     .getState()
-    .setProjectContextIncluded(chatId, splitProjectContext(content) !== null);
+    .setProjectContextProject(chatId, project?.id ?? null);
 }
 
 export interface ChatQueueActionsInput {
@@ -305,7 +320,7 @@ export function useChatQueueActions(
     replaceDraftContent(nodeId, snapshot.content, snapshot.selection);
     useComposerDraftStore
       .getState()
-      .setProjectContextIncluded(nodeId, snapshot.includesProjectContext);
+      .setProjectContextProject(nodeId, snapshot.projectContextProjectId);
     dropQueuedEditSnapshot();
   }, [clearDraftContent, dropQueuedEditSnapshot, nodeId, replaceDraftContent]);
 
@@ -335,7 +350,7 @@ export function useChatQueueActions(
         if (actionId === null) return;
         inheritQueuedItemImageCustody(item.message.content);
         replaceDraftContent(nodeId, item.message.content, null);
-        takeProjectContextMark(nodeId, item.message.content);
+        takeProjectContextMark(nodeId, currentEpicId, item.message.content);
         dispatchUi({ type: "setEditingQueueItemId", editingQueueItemId: null });
         return;
       }
@@ -345,7 +360,7 @@ export function useChatQueueActions(
           hadDraft: draft !== undefined,
           content: draft?.content ?? EMPTY_COMPOSER_DRAFT.content,
           selection: draft?.selection ?? null,
-          includesProjectContext: draft?.includesProjectContext ?? false,
+          projectContextProjectId: draft?.projectContextProjectId ?? null,
         };
         queuedEditRestoreDraftRef.current = snapshot;
         // Held from capture until restored or discarded. The row this content
@@ -354,7 +369,7 @@ export function useChatQueueActions(
       }
       inheritQueuedItemImageCustody(item.message.content);
       replaceDraftContent(nodeId, item.message.content, null);
-      takeProjectContextMark(nodeId, item.message.content);
+      takeProjectContextMark(nodeId, currentEpicId, item.message.content);
       dispatchUi({
         type: "setEditingQueueItemId",
         editingQueueItemId: item.queueItemId,
@@ -362,6 +377,7 @@ export function useChatQueueActions(
     },
     [
       chatActions,
+      currentEpicId,
       dispatchUi,
       inheritQueuedItemImageCustody,
       nodeId,

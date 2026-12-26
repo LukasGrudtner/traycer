@@ -289,6 +289,7 @@ import {
   buildTextOnlyPromptHandoff,
   buildUnrecordedPromptHandoff,
 } from "@/lib/drafts/unrecorded-prompt-handoff";
+import { bindReturnedDraftToTaskProject } from "@/stores/projects/landing-project-store";
 import { resolveDraftImageBytes } from "@/lib/drafts/resolve-draft-image-bytes";
 import { draftImageByteTargetForHost } from "@/lib/drafts/draft-image-byte-target";
 import { hashOnlyImageHashes } from "@/lib/composer/image-atoms";
@@ -7362,7 +7363,14 @@ export function createChatSessionStoreWithNotificationDependencies(
           )
           // The roots outlive the INSTALL, not just the call: see
           // `releaseCaptureRoots` above.
-          .then((outcome) => outcome.readsSettled)
+          .then((outcome) => {
+            bindReturnedDraftToTaskProject(
+              outcome.draftId,
+              options.epicId,
+              source.content,
+            );
+            return outcome.readsSettled;
+          })
           // Swallowed to match this store's own fire-and-forget convention,
           // and because there is nothing left to fall back to: the session is
           // already torn down by the time this settles. A draft that cannot be

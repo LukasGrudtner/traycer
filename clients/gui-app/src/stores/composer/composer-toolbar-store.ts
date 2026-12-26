@@ -400,11 +400,8 @@ export function createComposerToolbarStore(
       // calls would produce. Owns the `HarnessChanged` analytics for this path,
       // which a `"setting"` store skips: its switches are not a composer's.
       applyComposerSelection: ({ selection, reasoning, serviceTier }) => {
-        get().onExplicitPick?.({
-          harnessId: selection.harnessId,
-          model: selection.modelSlug,
-        });
-        const previous = get().values;
+        const shown = get();
+        const previous = shown.values;
         if (
           purpose === "run" &&
           previous.selection.harnessId !== selection.harnessId
@@ -438,6 +435,14 @@ export function createComposerToolbarStore(
           serviceTier,
           ultracode: selection.harnessId === "claude" && previous.ultracode,
         });
+        // Re-committing what the composer already shows, as a click on the
+        // current provider does while browsing, is not a pick.
+        if (!showsSameRun(shown, get())) {
+          get().onExplicitPick?.({
+            harnessId: selection.harnessId,
+            model: selection.modelSlug,
+          });
+        }
       },
       setReasoning: (next) => {
         get().onExplicitPick?.({ reasoningEffort: next });
@@ -522,6 +527,18 @@ export function settingsFromDerived(
 interface ToolbarSurfacePolicy {
   readonly purpose: ComposerToolbarPurpose;
   readonly reasoningFallback: ReasoningFallback;
+}
+
+function showsSameRun(
+  left: ComposerToolbarDerived,
+  right: ComposerToolbarDerived,
+): boolean {
+  return (
+    left.selection.harnessId === right.selection.harnessId &&
+    left.selection.modelSlug === right.selection.modelSlug &&
+    left.reasoning === right.reasoning &&
+    left.serviceTier === right.serviceTier
+  );
 }
 
 function deriveToolbarState(

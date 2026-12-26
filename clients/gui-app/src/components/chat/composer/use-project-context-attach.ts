@@ -8,28 +8,45 @@ import {
   useComposerDraftStore,
 } from "@/stores/composer/composer-draft-store";
 import {
-  selectTaskProject,
+  selectActiveTaskProject,
   useProjectsStore,
 } from "@/stores/projects/projects-store";
 
 /**
+ * The context block of the active project `epicId` is filed in, built from the
+ * project as it is now; `null` with no such project or nothing to send. The one
+ * rule for whether a message in a task carries project context.
+ */
+export function taskProjectContextBlock(epicId: string | null): string | null {
+  if (epicId === null) return null;
+  const project = selectActiveTaskProject(useProjectsStore.getState(), epicId);
+  return project === null ? null : buildProjectContextBlock(project);
+}
+
+/**
  * The project context the chat's next message carries, or `null`: none was
- * asked for, or the task's project has nothing to send. Read as it is sent.
+ * asked for, it was asked for of another project than the task is filed in now,
+ * or {@link taskProjectContextBlock} has none. Read as it is sent.
  */
 export function chatProjectContextBlock(
   chatId: string,
   epicId: string | null,
 ): string | null {
   if (epicId === null) return null;
-  if (!readComposerDraftSnapshot(chatId).includesProjectContext) return null;
-  const project = selectTaskProject(useProjectsStore.getState(), epicId);
-  return project === null ? null : buildProjectContextBlock(project);
+  const marked = readComposerDraftSnapshot(chatId).projectContextProjectId;
+  const project = selectActiveTaskProject(useProjectsStore.getState(), epicId);
+  return project !== null && project.id === marked
+    ? taskProjectContextBlock(epicId)
+    : null;
 }
 
-/** The project `epicId` is filed in, when it has context to send. */
-function useContextProject(epicId: string | null): Project | null {
+/**
+ * The project whose context a message in the task can carry: the active project
+ * `epicId` is filed in, when it has something to send.
+ */
+export function useTaskContextProject(epicId: string | null): Project | null {
   const project = useProjectsStore((state) =>
-    epicId === null ? null : selectTaskProject(state, epicId),
+    epicId === null ? null : selectActiveTaskProject(state, epicId),
   );
   return useMemo(
     () =>
@@ -45,12 +62,13 @@ export function useChatContextProject(
   chatId: string | null,
   epicId: string | null,
 ): Project | null {
-  const project = useContextProject(epicId);
-  const marked = useComposerDraftStore(
-    (state) =>
-      chatId !== null && state.drafts[chatId]?.includesProjectContext === true,
+  const project = useTaskContextProject(epicId);
+  const marked = useComposerDraftStore((state) =>
+    chatId === null
+      ? null
+      : (state.drafts[chatId]?.projectContextProjectId ?? null),
   );
-  return marked ? project : null;
+  return project !== null && project.id === marked ? project : null;
 }
 
 /**
@@ -64,19 +82,19 @@ export function useProjectContextAttach(input: {
 }): ProjectContextAttach | null {
   const { chatId, epicId } = input;
   const phone = useIsMobileViewport();
-  const available = useContextProject(epicId) !== null;
+  const projectId = useTaskContextProject(epicId)?.id ?? null;
   const marked = useComposerDraftStore(
-    (state) => state.drafts[chatId]?.includesProjectContext === true,
+    (state) => state.drafts[chatId]?.projectContextProjectId ?? null,
   );
   return useMemo(() => {
-    if (phone || !available) return null;
+    if (phone || projectId === null) return null;
     return {
       attach: () => {
         useComposerDraftStore
           .getState()
-          .setProjectContextIncluded(chatId, true);
+          .setProjectContextProject(chatId, projectId);
       },
-      disabled: marked,
+      disabled: marked === projectId,
     };
-  }, [available, chatId, marked, phone]);
+  }, [chatId, marked, phone, projectId]);
 }

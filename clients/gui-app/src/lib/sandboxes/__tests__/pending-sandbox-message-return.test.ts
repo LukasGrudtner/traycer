@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { withProjectContext } from "@/lib/projects/project-context-block";
 import type { BrowserAnnotationRecord } from "@/lib/browser-view/annotation/browser-annotation-record";
 import type { WorktreeIntent } from "@traycer/protocol/host/worktree-schemas";
@@ -141,6 +143,7 @@ beforeEach(() => {
   localStorage.clear();
   usePendingSandboxSendStore.setState({ sends: {} });
   useStagedSandboxStore.setState({ bySurface: {} });
+  useProjectsStore.setState({ projects: [] });
   useLandingDraftStore.setState({ drafts: [], activeDraftId: null });
   // clearDraft drops the annotation sidecar too: an earlier case's annotations
   // would otherwise make this composer read as occupied.
@@ -463,6 +466,7 @@ describe("a message sent with project context, given back to its chat", () => {
           { userId: "user-1", username: "U" },
           [],
         );
+      useProjectsStore.setState({ projects: [projectFixture({})] });
       usePendingSandboxSendStore.getState().add(
         pendingSend({
           id: SEND_ID,
@@ -481,7 +485,7 @@ describe("a message sent with project context, given back to its chat", () => {
       await returnPendingSandboxMessage(SEND_ID, false, true);
 
       const draft = useComposerDraftStore.getState().drafts[CHAT_ID];
-      expect(draft?.includesProjectContext).toBe(true);
+      expect(draft?.projectContextProjectId).toBe("project-a");
       expect(JSON.stringify(draft?.content)).not.toContain("project-context");
       expect(draft?.content.content?.at(0)).toEqual(
         MESSAGE_CONTENT.content?.at(0),
@@ -544,4 +548,76 @@ describe("a project task's message given back before its task had it", () => {
       BINDING,
     );
   });
+});
+
+describe("a message with context saved to Drafts from an occupied chat composer", () => {
+  const filed = projectFixture({
+    tasks: [{ taskId: "epic-1", title: "Fix login", addedAt: 1 }],
+  });
+
+  it.each([
+    {
+      sent: "with a block, its project active",
+      content: WITH_BLOCK,
+      project: filed,
+      bound: "project-a",
+    },
+    {
+      sent: "with no block",
+      content: MESSAGE_CONTENT,
+      project: filed,
+      bound: null,
+    },
+    {
+      sent: "with a block, its project archived",
+      content: WITH_BLOCK,
+      project: { ...filed, archived: true },
+      bound: null,
+    },
+  ])(
+    "binds the recovery draft to the task's project only when due: $sent",
+    async ({ content, project, bound }) => {
+      useProjectsStore.setState({ projects: [project] });
+      useComposerDraftStore
+        .getState()
+        .replaceDraft(CHAT_ID, OCCUPIED_DOC, null);
+      const recoveryId = pendingSandboxRecoveryDraftId(SEND_ID);
+      handoff.mockImplementation(() => {
+        useLandingDraftStore.getState().createDraftWithId(recoveryId, null);
+        const outcome: PromptHandoffOutcome = {
+          draftId: recoveryId,
+          readsSettled: Promise.resolve(),
+        };
+        return Promise.resolve(outcome);
+      });
+      useAuthStore
+        .getState()
+        .setSignedIn(
+          { userId: "user-1", userName: "U", email: "u@example.com" },
+          { userId: "user-1", username: "U" },
+          [],
+        );
+      usePendingSandboxSendStore.getState().add(
+        pendingSend({
+          id: SEND_ID,
+          content,
+          request: { kind: "message", chatId: CHAT_ID },
+        }),
+      );
+      const owner = holdPendingSandboxSendOwnership(SEND_ID);
+      expect(await owner.ready).toBe(true);
+
+      await returnPendingSandboxMessage(SEND_ID, false, true);
+
+      const binding = landingDraftProjectBinding(
+        useLandingDraftStore.getState(),
+        recoveryId,
+      );
+      expect(binding?.projectId ?? null).toBe(bound);
+      expect(binding?.includeContext ?? null).toBe(
+        bound === null ? null : true,
+      );
+      owner.release();
+    },
+  );
 });

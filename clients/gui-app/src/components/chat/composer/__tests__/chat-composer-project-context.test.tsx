@@ -368,6 +368,11 @@ describe("a chat composer's Add project context", () => {
       projects: [projectFixture({ tasks: FILED })],
       phone: false,
     },
+    {
+      where: "a task in an archived project",
+      projects: [{ ...filedProject(), archived: true }],
+      phone: false,
+    },
     { where: "a phone", projects: [filedProject()], phone: true },
   ])("is not offered for $where", ({ projects, phone }) => {
     viewport.phone = phone;
@@ -409,6 +414,34 @@ describe("a chat composer's Add project context", () => {
 
     expect(screen.queryByTestId(CHIP)).toBeNull();
     expect(addButton()?.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("forgets the mark for another project the task moves to, and offers adding again", () => {
+    mountComposer();
+    fireEvent.click(screen.getByRole("button", { name: ADD }));
+
+    act(() => {
+      useProjectsStore.setState({
+        projects: [{ ...filedProject(), id: "project-b", name: "Project B" }],
+      });
+    });
+
+    expect(screen.queryByTestId(CHIP)).toBeNull();
+    expect(addButton()?.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("drops the chip and the button when the project is archived", () => {
+    mountComposer();
+    fireEvent.click(screen.getByRole("button", { name: ADD }));
+
+    act(() => {
+      useProjectsStore.setState({
+        projects: [{ ...filedProject(), archived: true }],
+      });
+    });
+
+    expect(screen.queryByTestId(CHIP)).toBeNull();
+    expect(addButton()).toBeNull();
   });
 
   it("drops the chip and the button when the task leaves its project", () => {

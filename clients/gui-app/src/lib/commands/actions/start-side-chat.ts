@@ -29,7 +29,7 @@ import {
   type CreateChatCommand,
   type CreatedChatOpenIntent,
 } from "./new-chat";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 
 /**
  * The `/btw` side chat (`lib/chats/side-chat-command.ts`): fork the source chat
@@ -93,7 +93,7 @@ export function startSideChat(args: StartSideChatArgs): CancelFn {
   const hasMessage = contentIsSubmittable(args.content);
   const title = sideChatTitle(
     extractPlainTextFromComposerJSONContent(
-      splitProjectContext(args.content)?.rest ?? args.content,
+      withoutProjectContext(args.content),
     ),
     args.sourceChatTitle,
   );

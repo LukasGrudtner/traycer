@@ -105,9 +105,15 @@ function mountSubmit(
   };
 }
 
-function mark(): boolean | undefined {
+function mark(): string | null | undefined {
   return useComposerDraftStore.getState().drafts[TASK_ID]
-    ?.includesProjectContext;
+    ?.projectContextProjectId;
+}
+
+function markProject(): void {
+  useComposerDraftStore
+    .getState()
+    .setProjectContextProject(TASK_ID, PROJECT.id);
 }
 
 function paragraphs(input: {
@@ -120,7 +126,7 @@ function paragraphs(input: {
 
 beforeEach(() => {
   useProjectsStore.setState({ projects: [PROJECT] });
-  useComposerDraftStore.getState().setProjectContextIncluded(TASK_ID, true);
+  markProject();
 });
 
 afterEach(() => {
@@ -139,7 +145,7 @@ describe("a send from a draft marked with project context", () => {
     expect(paragraphs(first.sent[0])).toEqual([BLOCK, "Fix the bug"]);
     expect(first.sent[0].contentText).toBe("Fix the bug");
     expect(first.sent[0].attachments).toEqual([]);
-    expect(mark()).toBe(false);
+    expect(mark()).toBeNull();
 
     const second = mountSubmit("And the other one", true);
     second.send();
@@ -158,8 +164,18 @@ describe("a send from a draft marked with project context", () => {
     },
   );
 
-  it("sends no block once the task has left its project", () => {
-    useProjectsStore.setState({ projects: [] });
+  it.each([
+    { after: "the task left its project", projects: [] },
+    {
+      after: "its project was archived",
+      projects: [{ ...PROJECT, archived: true }],
+    },
+    {
+      after: "the task moved to another project",
+      projects: [{ ...PROJECT, id: "project-b", name: "Project B" }],
+    },
+  ])("sends no block once $after", ({ projects }) => {
+    useProjectsStore.setState({ projects });
     const composer = mountSubmit("Fix the bug", true);
 
     composer.send();
@@ -173,7 +189,7 @@ describe("a send from a draft marked with project context", () => {
     composer.send();
 
     expect(composer.sent).toHaveLength(1);
-    expect(mark()).toBe(true);
+    expect(mark()).toBe(PROJECT.id);
   });
 
   it("gets the text and the mark back when an accepted send is handed back", () => {
@@ -192,19 +208,26 @@ describe("a send from a draft marked with project context", () => {
       ),
     ).toBe("Fix the bug");
     expect(splitProjectContext(draft?.content ?? { type: "doc" })).toBeNull();
-    expect(mark()).toBe(true);
+    expect(mark()).toBe(PROJECT.id);
   });
 
-  it("gives a /btw question the block, and a bare /btw none", () => {
-    const asked = mountSubmit("/btw why is it slow?", true);
-    asked.send();
-    useComposerDraftStore.getState().setProjectContextIncluded(TASK_ID, true);
-    const bare = mountSubmit("/btw ", true);
-    bare.send();
+  it("gives a /btw question the block, which uses up the mark", () => {
+    const composer = mountSubmit("/btw why is it slow?", true);
 
-    expect(paragraphs(asked.forked[0])).toEqual([BLOCK, "why is it slow?"]);
-    expect(splitProjectContext(bare.forked[0].content)).toBeNull();
-    expect(asked.sent).toEqual([]);
-    expect(bare.sent).toEqual([]);
+    composer.send();
+
+    expect(paragraphs(composer.forked[0])).toEqual([BLOCK, "why is it slow?"]);
+    expect(composer.sent).toEqual([]);
+    expect(mark()).toBeNull();
+  });
+
+  it("sends a bare /btw without the block and keeps the mark for this chat", () => {
+    const composer = mountSubmit("/btw ", true);
+
+    composer.send();
+
+    expect(splitProjectContext(composer.forked[0].content)).toBeNull();
+    expect(composer.sent).toEqual([]);
+    expect(mark()).toBe(PROJECT.id);
   });
 });

@@ -79,7 +79,7 @@ function chatDraft(overrides: Partial<DraftState>): DraftState {
     content: doc("chat draft"),
     selection: null,
     browserAnnotations: [],
-    includesProjectContext: false,
+    projectContextProjectId: null,
     resetEpoch: 0,
     revision: 1,
     draftId: "draft-chat",

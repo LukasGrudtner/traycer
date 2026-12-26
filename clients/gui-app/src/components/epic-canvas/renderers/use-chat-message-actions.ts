@@ -37,10 +37,10 @@ import type { ChatForkDialogTarget } from "@/components/chat/chat-fork-dialog";
 import type { StagedSandboxTarget } from "@/stores/composer/staged-sandbox-store";
 import type { ChatSurfaceNode } from "./chat-tile-types";
 import {
-  splitProjectContext,
   withoutProjectContext,
   withProjectContext,
 } from "@/lib/projects/project-context-block";
+import { taskProjectContextBlock } from "@/components/chat/composer/use-project-context-attach";
 import {
   editSubmitNeedsRevertPrompt,
   resolveRevertScope,
@@ -405,15 +405,6 @@ function inlineEditSendOutstanding(
   );
 }
 
-/**
- * The project context block the message being edited was sent with, which the
- * edited message carries again.
- */
-function sentProjectContext(editing: InlineEditState | null): string | null {
-  const sent = editing?.originalMessage.structuredContent ?? null;
-  return sent === null ? null : (splitProjectContext(sent)?.text ?? null);
-}
-
 export function useChatMessageActions(
   input: ChatMessageActionsInput,
 ): ChatMessageActionsResult {
@@ -607,7 +598,9 @@ export function useChatMessageActions(
             inlineHashOnlyImageBytes(edit.content, draftImageBase64ByHash),
             slashCatalog,
           ),
-          sentProjectContext(committedInlineEditRef.current),
+          committedInlineEditRef.current?.includesProjectContext === true
+            ? taskProjectContextBlock(currentEpicId)
+            : null,
         ),
         sender,
         settings: editSettings,
@@ -638,6 +631,7 @@ export function useChatMessageActions(
     [
       canModifyMessages,
       chatActions,
+      currentEpicId,
       dispatchUi,
       editSettings,
       profile,
@@ -1129,6 +1123,10 @@ export function useChatMessageActions(
             if (pending) return;
             liveInlineEditRef.current = null;
             dispatchUi({ type: "clearInlineEdit" });
+          },
+          onLeaveOutProjectContext: () => {
+            if (pending) return;
+            dispatchUi({ type: "leaveOutInlineEditProjectContext" });
           },
         }),
         onEdit: () => beginInlineEdit(message),

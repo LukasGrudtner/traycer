@@ -245,6 +245,10 @@ vi.mock("@/hooks/harnesses/use-gui-harness-catalog", async (importOriginal) => {
     world.catalogCache.set(key, value);
     return value;
   };
+  const hostModels = (harnessId: string) =>
+    harnessId === "codex"
+      ? [model("codex", "gpt-6-astra"), model("codex", "gpt-older")]
+      : [model("claude", "sonnet-5.5")];
   const useWorld = (): string =>
     React.useSyncExternalStore(
       (listener) => {
@@ -257,6 +261,21 @@ vi.mock("@/hooks/harnesses/use-gui-harness-catalog", async (importOriginal) => {
     ...(await importOriginal<
       typeof import("@/hooks/harnesses/use-gui-harness-catalog")
     >()),
+    // What the model picker lists: the same harnesses as below.
+    useGuiHarnessCatalogForClient: (client: object | null) => ({
+      harnesses:
+        client === null
+          ? []
+          : (["claude", "codex"] as const).map((id) => ({
+              ...harnessRow(id, {}),
+              models: hostModels(id),
+              modelsLoading: false,
+              modelsError: null,
+            })),
+      harnessesLoading: false,
+      harnessesError: null,
+      modelsLoading: false,
+    }),
     useGuiHarnessesQueryForClient: (client: object | null) => {
       const answer = useWorld();
       const answered = client !== null && world.harnessRead === "success";
@@ -284,13 +303,7 @@ vi.mock("@/hooks/harnesses/use-gui-harness-catalog", async (importOriginal) => {
             ? undefined
             : cached(`models:${harnessId}`, () => ({
                 harnessId,
-                models:
-                  harnessId === "codex"
-                    ? [
-                        model("codex", "gpt-6-astra"),
-                        model("codex", "gpt-older"),
-                      ]
-                    : [model("claude", "sonnet-5.5")],
+                models: hostModels(harnessId),
               })),
         isError: false,
         isPending: client === null,

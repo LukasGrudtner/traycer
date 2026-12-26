@@ -28,6 +28,8 @@ import {
   splitProjectContext,
   withoutProjectContext,
 } from "@/lib/projects/project-context-block";
+import { useTaskContextProject } from "@/components/chat/composer/use-project-context-attach";
+import { ProjectContextChip } from "@/components/projects/project-context-chip";
 import {
   ComposerPromptEditor,
   type ComposerPromptEditorHandle,
@@ -914,12 +916,24 @@ function InlineUserMessageEditor({
       submit,
     ],
   );
+  const contextProject = useTaskContextProject(
+    editing.includesProjectContext ? editing.currentEpicId : null,
+  );
+  const { onLeaveOutProjectContext } = editing;
   const editorSlot = useMemo(
     () => (
       <>
         <ChatComposerAttachmentsStrip
           taskId={null}
           epicId={null}
+          editedContextChip={
+            contextProject === null ? null : (
+              <ProjectContextChip
+                project={contextProject}
+                onLeaveOut={onLeaveOutProjectContext}
+              />
+            )
+          }
           content={editing.currentContent}
           editingQueueItemId={null}
           onCancelQueueEdit={null}
@@ -928,7 +942,13 @@ function InlineUserMessageEditor({
         {editor}
       </>
     ),
-    [editing.currentContent, editor, removeImageAttachment],
+    [
+      contextProject,
+      editing.currentContent,
+      editor,
+      onLeaveOutProjectContext,
+      removeImageAttachment,
+    ],
   );
   const toolbar = useMemo(
     () => (

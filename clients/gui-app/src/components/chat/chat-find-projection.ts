@@ -1,4 +1,4 @@
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import { lexer, type MarkedToken, type Token, type Tokens } from "marked";
 import {
   paintedBotSendOf,
@@ -432,8 +432,7 @@ function chatFindUnitsForMessage(
     message.structuredContent === null
       ? message.content
       : composerDisplayPlainText(
-          splitProjectContext(message.structuredContent)?.rest ??
-            message.structuredContent,
+          withoutProjectContext(message.structuredContent),
         );
   return compactUnits([
     chatFindUnit({

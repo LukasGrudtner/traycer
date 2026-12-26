@@ -28,6 +28,7 @@ import {
   buildProjectContextBlock,
   withProjectContext,
 } from "@/lib/projects/project-context-block";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import {
   __resetHostHeldImageHashesForTests,
   hostHeldImageHashes,
@@ -478,20 +479,29 @@ describe("queue edit and the project context mark", () => {
     type: "doc",
     content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }],
   };
-  const carrying = withProjectContext(
-    typed,
-    buildProjectContextBlock(projectFixture({ description: "Background" })),
-  );
+  const project = projectFixture({
+    description: "Background",
+    tasks: [{ taskId: "epic-1", title: "Task", addedAt: 1 }],
+  });
+  const carrying = withProjectContext(typed, buildProjectContextBlock(project));
+
+  beforeEach(() => {
+    useProjectsStore.setState({ projects: [project] });
+  });
+
+  afterEach(() => {
+    useProjectsStore.setState({ projects: [] });
+  });
 
   it.each([
-    { queued: carrying, queuedMark: true, ownMark: false },
-    { queued: typed, queuedMark: false, ownMark: true },
+    { queued: carrying, queuedMark: project.id, ownMark: null },
+    { queued: typed, queuedMark: null, ownMark: project.id },
   ])(
     "takes the queued message's mark ($queuedMark), and Cancel puts the draft's own back ($ownMark)",
     ({ queued, queuedMark, ownMark }) => {
       const store = useComposerDraftStore.getState();
       store.replaceDraft(NODE_ID, typed, null);
-      store.setProjectContextIncluded(NODE_ID, ownMark);
+      store.setProjectContextProject(NODE_ID, ownMark);
       const { result } = renderHook(() =>
         useChatQueueActions(
           baseInput({
@@ -504,12 +514,12 @@ describe("queue edit and the project context mark", () => {
 
       result.current.editQueuedItem(queuedPromptItem("next_turn", queued));
 
-      expect(draft()?.includesProjectContext).toBe(queuedMark);
+      expect(draft()?.projectContextProjectId).toBe(queuedMark);
       expect(draft()?.content).toEqual(typed);
 
       result.current.cancelQueueEditMode();
 
-      expect(draft()?.includesProjectContext).toBe(ownMark);
+      expect(draft()?.projectContextProjectId).toBe(ownMark);
     },
   );
 });

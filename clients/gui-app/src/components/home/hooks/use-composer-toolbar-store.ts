@@ -353,6 +353,8 @@ export function useComposerToolbarStore(
       switchHarness: (harnessId: ProviderId) => {
         if (teamSandboxHarnessBlocked(harnessId)) return;
         commitSelection(store, harnessId, null, null);
+        // Chosen from the palette's list: a pick even when nothing changes.
+        store.getState().onExplicitPick?.({ harnessId });
       },
       selectModel: (harnessId: ProviderId, modelSlug: string) => {
         if (teamSandboxHarnessBlocked(harnessId)) return;

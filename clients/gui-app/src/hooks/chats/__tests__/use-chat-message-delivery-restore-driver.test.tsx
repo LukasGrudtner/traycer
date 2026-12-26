@@ -4,6 +4,8 @@ import {
   renderHook,
   type RenderHookResult,
 } from "@testing-library/react";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { withProjectContext } from "@/lib/projects/project-context-block";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
@@ -241,6 +243,7 @@ beforeEach(() => {
     drafts: {},
     pendingSubmittedDraftDeletes: {},
   });
+  useProjectsStore.setState({ projects: [] });
   window.localStorage.clear();
   handles = [];
 });
@@ -287,6 +290,7 @@ describe("useChatMessageDeliveryRestoreDriver: merges with the composer draft", 
     handles.push(harness.handle);
     const callbacks = harness.callbacks();
     const command = typedDraft("/plan it");
+    useProjectsStore.setState({ projects: [projectFixture({})] });
     useComposerDraftStore
       .getState()
       .replaceDraft(CHAT_ID, typedDraft("my typed draft"), null);
@@ -307,8 +311,8 @@ describe("useChatMessageDeliveryRestoreDriver: merges with the composer draft", 
       appendBlocks(command, typedDraft("my typed draft").content ?? []),
     );
     expect(
-      useComposerDraftStore.getState().drafts[CHAT_ID]?.includesProjectContext,
-    ).toBe(true);
+      useComposerDraftStore.getState().drafts[CHAT_ID]?.projectContextProjectId,
+    ).toBe("project-a");
   });
 
   it("keeps an attachment-only draft after the restored prompt - an image cannot be retyped", () => {

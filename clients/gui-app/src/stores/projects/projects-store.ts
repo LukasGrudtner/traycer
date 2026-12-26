@@ -231,3 +231,15 @@ export function selectTaskProject(
     ) ?? null
   );
 }
+
+/**
+ * {@link selectTaskProject} unless that project is archived. A task's project
+ * context and "Save to project" apply only while it is filed in such a project.
+ */
+export function selectActiveTaskProject(
+  state: ProjectsState,
+  taskId: string,
+): Project | null {
+  const project = selectTaskProject(state, taskId);
+  return project === null || project.archived ? null : project;
+}

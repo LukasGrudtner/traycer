@@ -20,6 +20,7 @@ import {
 } from "@/stores/composer/composer-draft-store";
 import { contentIsSubmittable } from "@/lib/composer/composer-content";
 import { parseLandingProjectBinding } from "@/lib/projects/landing-project-binding";
+import { bindReturnedDraftToTaskProject } from "@/stores/projects/landing-project-store";
 import {
   changingAroundProjectContext,
   withoutProjectContext,
@@ -814,6 +815,7 @@ async function returnBoundMessage(
       // The pending copy stays until the draft is saved.
       durability: "saved",
     });
+    bindReturnedDraftToTaskProject(outcome.draftId, send.epicId, send.content);
     // The pending copy and its image roots stay until the reads settle.
     await outcome.readsSettled;
     if (outcome.draftId === null || !boundReturnCurrent(send))

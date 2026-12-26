@@ -97,7 +97,7 @@ import {
   useLandingDraftStore,
   type LandingDraftDurability,
 } from "@/stores/home/landing-draft-store";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 
 /**
  * How long the handoff waits for a prompt's images before giving up on them
@@ -513,7 +513,7 @@ function installHandoffDraft(args: {
     id: draftId,
     // A Start page draft never holds the project context block.
     content: appendPromptQualification(
-      splitProjectContext(args.content)?.rest ?? args.content,
+      withoutProjectContext(args.content),
       args.qualification,
     ),
     selection: null,

@@ -14,7 +14,10 @@ import type {
 } from "@traycer/protocol/host/agent/gui/subscribe";
 
 import { useChatStore } from "@/stores/composer/chat-store";
-import { readComposerDraftSnapshot } from "@/stores/composer/composer-draft-store";
+import {
+  readComposerDraftSnapshot,
+  useComposerDraftStore,
+} from "@/stores/composer/composer-draft-store";
 import { toast } from "sonner";
 
 import { appLogger } from "@/lib/logger";
@@ -231,6 +234,21 @@ function sideChatContent(
   return contentIsSubmittable(rest)
     ? withProjectContext(rest, contextBlock)
     : rest;
+}
+
+/**
+ * Clears a `/btw` that was handed on. A bare one carried no project context, so
+ * the mark stays on this chat's draft for its next message.
+ */
+function clearSideChatDraft(
+  taskId: string,
+  carriedContext: boolean,
+  clear: () => void,
+): void {
+  const marked = readComposerDraftSnapshot(taskId).projectContextProjectId;
+  clear();
+  if (carriedContext) return;
+  useComposerDraftStore.getState().setProjectContextProject(taskId, marked);
 }
 
 export function useChatComposerSubmit(
@@ -682,7 +700,11 @@ export function useChatComposerSubmit(
             }
             const content = sideChatContent(sideChat.rest, contextBlock);
             if (onSideChat({ content, settings })) {
-              clearAcceptedDraft();
+              clearSideChatDraft(
+                taskId,
+                contentIsSubmittable(sideChat.rest),
+                clearAcceptedDraft,
+              );
             }
             return;
           }

@@ -340,7 +340,7 @@ function restoreComposerDraft(
 ): void {
   const store = useComposerDraftStore.getState();
   store.replaceDraft(chatId, before.content, before.selection);
-  store.setProjectContextIncluded(chatId, before.includesProjectContext);
+  store.setProjectContextProject(chatId, before.projectContextProjectId);
   if (ownerHostId === null || client === null) return;
   // A mounted composer's own session already took the restore through
   // `notifyDraftLocalEdit`; a second upsert here would race its flush.

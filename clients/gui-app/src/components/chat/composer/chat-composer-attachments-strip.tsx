@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CanvasAnnotationDraftTarget } from "@/components/canvas-artifact/canvas-annotation-draft-target";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 
@@ -21,6 +22,8 @@ interface ChatComposerAttachmentsStripProps {
   readonly taskId: string | null;
   /** The task whose project's context the next message may carry. */
   readonly epicId: string | null;
+  /** The inline editor's context chip: its mark is not in the draft store. */
+  readonly editedContextChip: ReactNode | null;
   readonly editingQueueItemId: string | null;
   readonly onCancelQueueEdit: (() => void) | null;
   readonly onRemoveImage: (id: string) => void;
@@ -61,15 +64,17 @@ export function ChatComposerAttachmentsStrip(
         sessionObjectUrl={NO_SESSION_OBJECT_URL}
         leadingAttachments={
           browserAnnotations.length === 0 &&
-          contextProject === null ? undefined : (
+          contextProject === null &&
+          props.editedContextChip === null ? undefined : (
             <>
+              {props.editedContextChip}
               {contextProject === null || taskId === null ? null : (
                 <ProjectContextChip
                   project={contextProject}
                   onLeaveOut={() => {
                     useComposerDraftStore
                       .getState()
-                      .setProjectContextIncluded(taskId, false);
+                      .setProjectContextProject(taskId, null);
                   }}
                 />
               )}

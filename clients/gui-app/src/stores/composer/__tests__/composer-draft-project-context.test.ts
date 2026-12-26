@@ -1,5 +1,5 @@
 /** A chat draft's "the next send carries project context" mark. */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 
 import { carryComposerDraft } from "@/lib/drafts/carry-composer-draft";
@@ -12,16 +12,23 @@ import {
   readComposerDraftSnapshot,
   useComposerDraftStore,
 } from "@/stores/composer/composer-draft-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 
 const STORAGE_KEY = "traycer-gui-app:composer-drafts";
+const PROJECT = projectFixture({ description: "Background" });
 const TYPED: JsonContent = {
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
 };
-const CARRYING = withProjectContext(
-  TYPED,
-  buildProjectContextBlock(projectFixture({ description: "Background" })),
-);
+const CARRYING = withProjectContext(TYPED, buildProjectContextBlock(PROJECT));
+
+function mark(chatId: string): string | null {
+  return readComposerDraftSnapshot(chatId).projectContextProjectId;
+}
+
+beforeEach(() => {
+  useProjectsStore.setState({ projects: [PROJECT] });
+});
 
 afterEach(() => {
   window.localStorage.clear();
@@ -29,52 +36,87 @@ afterEach(() => {
     drafts: {},
     pendingSubmittedDraftDeletes: {},
   });
+  useProjectsStore.setState({ projects: [] });
 });
 
 describe("composer draft project context mark", () => {
-  it("replaceDraft keeps a handed-back block out of the document and marks the draft", () => {
+  it("replaceDraft keeps a handed-back block out of the document and marks the project it names", () => {
     useComposerDraftStore.getState().replaceDraft("chat", CARRYING, null);
 
-    const draft = readComposerDraftSnapshot("chat");
-    expect(draft.content).toEqual(TYPED);
-    expect(draft.includesProjectContext).toBe(true);
+    expect(readComposerDraftSnapshot("chat").content).toEqual(TYPED);
+    expect(mark("chat")).toBe(PROJECT.id);
   });
 
+  it.each([
+    { where: "gone", projects: [] },
+    { where: "archived", projects: [{ ...PROJECT, archived: true }] },
+  ])(
+    "replaceDraft leaves the draft unmarked when the named project is $where",
+    ({ projects }) => {
+      useProjectsStore.setState({ projects });
+      useComposerDraftStore
+        .getState()
+        .setProjectContextProject("chat", "project-other");
+
+      useComposerDraftStore.getState().replaceDraft("chat", CARRYING, null);
+
+      expect(readComposerDraftSnapshot("chat").content).toEqual(TYPED);
+      expect(mark("chat")).toBeNull();
+    },
+  );
+
   it("clearDraft unmarks", () => {
-    useComposerDraftStore.getState().setProjectContextIncluded("chat", true);
+    useComposerDraftStore
+      .getState()
+      .setProjectContextProject("chat", PROJECT.id);
 
     useComposerDraftStore.getState().clearDraft("chat");
 
-    expect(readComposerDraftSnapshot("chat").includesProjectContext).toBe(
-      false,
-    );
+    expect(mark("chat")).toBeNull();
   });
 
-  it("keeps the mark through a reload", async () => {
-    useComposerDraftStore.getState().replaceDraft("chat", CARRYING, null);
-    const persisted = window.localStorage.getItem(STORAGE_KEY);
-    if (persisted === null) throw new Error("the draft was not persisted");
-    useComposerDraftStore.setState({ drafts: {} });
-    window.localStorage.setItem(STORAGE_KEY, persisted);
+  it.each([
+    { stored: PROJECT.id, hydrated: PROJECT.id },
+    { stored: true, hydrated: null },
+  ])(
+    "hydrates a stored mark of $stored as $hydrated",
+    async ({ stored, hydrated }) => {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          version: 1,
+          state: {
+            drafts: {
+              chat: {
+                content: TYPED,
+                selection: null,
+                projectContextProjectId: stored,
+              },
+            },
+          },
+        }),
+      );
 
-    await useComposerDraftStore.persist.rehydrate();
+      await useComposerDraftStore.persist.rehydrate();
 
-    expect(readComposerDraftSnapshot("chat").includesProjectContext).toBe(true);
-  });
+      expect(mark("chat")).toBe(hydrated);
+    },
+  );
 
-  it.each([true, false])(
-    "carryComposerDraft gives the continuing chat the source's mark (%s)",
-    (marked) => {
+  it.each([
+    { source: PROJECT.id, target: null },
+    { source: null, target: PROJECT.id },
+  ])(
+    "carryComposerDraft gives the continuing chat the source's mark ($source)",
+    ({ source, target }) => {
       const store = useComposerDraftStore.getState();
       store.replaceDraft("from", TYPED, null);
-      store.setProjectContextIncluded("from", marked);
-      store.setProjectContextIncluded("to", !marked);
+      store.setProjectContextProject("from", source);
+      store.setProjectContextProject("to", target);
 
       carryComposerDraft("from", "to");
 
-      expect(readComposerDraftSnapshot("to").includesProjectContext).toBe(
-        marked,
-      );
+      expect(mark("to")).toBe(source);
     },
   );
 });

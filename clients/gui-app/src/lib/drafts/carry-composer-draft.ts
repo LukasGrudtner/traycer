@@ -21,7 +21,7 @@ export function carryComposerDraft(fromChatId: string, toChatId: string): void {
     return;
   const store = useComposerDraftStore.getState();
   store.replaceDraft(toChatId, draft.content, draft.selection);
-  store.setProjectContextIncluded(toChatId, draft.includesProjectContext);
+  store.setProjectContextProject(toChatId, draft.projectContextProjectId);
   store.restoreBrowserAnnotations(toChatId, draft.browserAnnotations);
   void submitComposerDraft(fromChatId);
 }
