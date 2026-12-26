@@ -114,6 +114,7 @@ interface PreloadBridge {
   onLocalHostChange(
     handler: (snapshot: PreloadLocalHostSnapshot | null) => void,
   ): { dispose: () => void };
+  readonly isDevBuild: boolean;
   readonly authnBaseUrl: string;
   readonly initialRoute: string | null;
   readonly windows: {
@@ -1452,5 +1453,29 @@ describe("preload exposes the host-lifecycle surface", () => {
     expect(typeof bridge.hostLifecycle).toBe("object");
     expect(typeof bridge.hostLifecycle.get).toBe("function");
     expect(typeof bridge.hostLifecycle.set).toBe("function");
+  });
+});
+
+describe("preload build identity", () => {
+  afterEach(() => {
+    fakeElectron.reset();
+    vi.unstubAllGlobals();
+    vi.doUnmock("../../config");
+  });
+
+  it.each([true, false])("exposes isDevBuild %s", async (isDevBuild) => {
+    vi.doMock("../../config", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("../../config")>()),
+      isDevBuild,
+    }));
+    const bridge = await loadPreload({
+      authnApiUrl: undefined,
+      desktopDev: undefined,
+      initialRouteArg: undefined,
+      invokeFn: undefined,
+      sendSyncFn: undefined,
+    });
+
+    expect(bridge.isDevBuild).toBe(isDevBuild);
   });
 });
