@@ -191,11 +191,13 @@ function prepareMacDevBundle(
   const sourceIconPath = path.resolve(
     workspaceRoot,
     "resources",
-    "bundle",
+    "dev",
     "icon.icns",
   );
   const outputRoot = path.resolve(workspaceRoot, "dist", "dev-macos");
-  const devAppPath = path.join(outputRoot, "Traycer.app");
+  // macOS labels the Dock tile with the bundle's folder name, so the folder
+  // itself has to say "Dev"; CFBundleDisplayName alone is ignored there.
+  const devAppPath = path.join(outputRoot, "Traycer Dev.app");
   const devExecutablePath = path.join(
     devAppPath,
     "Contents",
@@ -203,7 +205,7 @@ function prepareMacDevBundle(
     "Electron",
   );
   const metadataPath = path.join(outputRoot, "bundle-state.json");
-  const bundleDisplayName = devDesktopDisplayName ?? "Traycer";
+  const bundleDisplayName = devDesktopDisplayName ?? "Traycer Dev";
   const nextState = createDevBundleState({
     devBundleId,
     bundleDisplayName,
@@ -251,7 +253,7 @@ function createDevBundleState({
 }) {
   return JSON.stringify(
     {
-      bundleLayoutVersion: 5,
+      bundleLayoutVersion: 6,
       devBundleId,
       bundleDisplayName,
       electronVersion,
