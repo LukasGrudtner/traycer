@@ -114,7 +114,7 @@ function RailProjects(props: ProjectsProps): ReactNode {
     setOpen(false);
   };
   return (
-    <div className="flex shrink-0 justify-center pt-2 [-webkit-app-region:no-drag]">
+    <div className="flex shrink-0 justify-center">
       {/* Outside the popover, which closes while the picker is up. */}
       <ProjectImportInput
         inputRef={importInput}

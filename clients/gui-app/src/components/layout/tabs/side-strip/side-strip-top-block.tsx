@@ -63,10 +63,9 @@ export interface SideStripTopBlockProps {
  * that reserves the traffic lights and puts the arrows right of them (S-04).
  *
  * Collapsed, one centred column (F1): the title bar's lights, the expand
- * toggle, Notifications, All tasks and New Task as 32px tiles 4px apart, a divider,
- * then Home as the first tile of the rail's 8px rhythm the task tiles
- * continue, with the Projects tile after it. The arrows are not drawn; their
- * shortcuts still work.
+ * toggle, Notifications, All tasks, Projects and New Task as 32px tiles 4px
+ * apart, a divider, then Home as the first tile of the rail's 8px rhythm the
+ * task tiles continue. The arrows are not drawn; their shortcuts still work.
  */
 export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
   const collapsed = props.variant === "collapsed";
@@ -125,6 +124,7 @@ export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
           >
             {toggle}
             <SideStripNavRows variant={props.variant} />
+            <ProjectsSection variant={props.variant} />
             {newTask}
           </div>
           {/* The first run's hairline divides there, the list's 8px inset
@@ -142,7 +142,6 @@ export function SideStripTopBlock(props: SideStripTopBlockProps): ReactNode {
             />
           )}
           {home}
-          <ProjectsSection variant={props.variant} />
         </>
       ) : (
         <>

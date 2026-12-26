@@ -3797,7 +3797,7 @@ describe("<SideTabStrip />", () => {
     const precedes = (a: HTMLElement, b: HTMLElement): boolean =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-    it("orders the rail: toggle, inbox, all tasks, new task, divider, home", async () => {
+    it("orders the rail: toggle, inbox, all tasks, projects, new task, divider, home", async () => {
       setHomeTabEnabled(true);
       useSideTabStripStore.setState({ collapsed: true });
       await renderStrip("/", LEFT_STRIP);
@@ -3805,13 +3805,15 @@ describe("<SideTabStrip />", () => {
       const toggle = screen.getByTestId("side-tab-strip-collapse");
       const inbox = screen.getByTestId("side-strip-inbox");
       const allTasks = screen.getByTestId("side-strip-all-tasks");
+      const projects = screen.getByTestId("side-strip-projects-tile");
       const newTask = screen.getByTestId("side-strip-new-task");
       const divider = screen.getByTestId("side-strip-rail-divider");
       const home = screen.getByTestId("tab-home");
 
       expect(precedes(toggle, inbox)).toBe(true);
       expect(precedes(inbox, allTasks)).toBe(true);
-      expect(precedes(allTasks, newTask)).toBe(true);
+      expect(precedes(allTasks, projects)).toBe(true);
+      expect(precedes(projects, newTask)).toBe(true);
       expect(precedes(newTask, divider)).toBe(true);
       expect(precedes(divider, home)).toBe(true);
     });
