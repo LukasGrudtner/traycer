@@ -1,0 +1,35 @@
+import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
+import type { Project } from "@/lib/projects/project-model";
+import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+
+export function DeleteProjectDialog(props: { readonly project: Project }) {
+  const { project } = props;
+  const closeDeleteProject = useProjectSurfaceStore(
+    (state) => state.closeDeleteProject,
+  );
+
+  return (
+    <ConfirmDestructiveDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) closeDeleteProject();
+      }}
+      title={`Delete “${project.name}”?`}
+      description="Its instructions and notes are deleted. Its tasks are kept."
+      cascadeSummary={null}
+      actionLabel="Delete"
+      isPending={false}
+      blockedReason={null}
+      onConfirm={() => {
+        const deleted = useProjectsStore
+          .getState()
+          .deleteProject({ projectId: project.id });
+        closeDeleteProject();
+        if (!deleted) return;
+        const surface = useProjectSurfaceStore.getState();
+        if (surface.page?.projectId === project.id) surface.closeProjectPage();
+      }}
+    />
+  );
+}

@@ -19,6 +19,7 @@ import {
   landingTerminalsKey,
   openEpicKey,
   persistKey,
+  projectsKey,
   readingPositionKeyPrefix,
   scopeBucket,
   worktreeActivityCacheKey,
@@ -291,6 +292,13 @@ describe("persist key builders — output-preserving against current source", ()
     expect(scopeBucket(null)).toBe("anon");
     expect(scopeBucket("")).toBe("anon");
     expect(scopeBucket("a@b.com")).toBe("a@b.com");
+  });
+
+  it("scopes projects to an account", () => {
+    expect(projectsKey("synthetic-user")).toBe(
+      "traycer-gui-app:projects:synthetic-user",
+    );
+    expect(projectsKey(null)).toBe("traycer-gui-app:projects:anon");
   });
 
   it("keeps open-epic segment order bucket-then-epicId", () => {

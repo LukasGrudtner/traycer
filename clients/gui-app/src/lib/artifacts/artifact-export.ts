@@ -54,7 +54,8 @@ const UNSAFE_FILENAME_CHARACTERS = new Set([
 const WINDOWS_RESERVED_FILENAME =
   /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
-function safeFileStem(title: string): string {
+/** `title` as a file name without extension, or `fallback` if none of it can be. */
+export function safeFileStem(title: string, fallback: string): string {
   const normalized = Array.from(title.normalize("NFKC"))
     .map((character) => {
       const codePoint = character.codePointAt(0);
@@ -69,7 +70,7 @@ function safeFileStem(title: string): string {
     .replace(/\s+/g, " ")
     .replace(/^[. ]+|[. ]+$/g, "");
   const bounded = Array.from(normalized).slice(0, 120).join("");
-  const stem = bounded || "artifact";
+  const stem = bounded || fallback;
   return WINDOWS_RESERVED_FILENAME.test(stem) ? `_${stem}` : stem;
 }
 
@@ -79,7 +80,7 @@ function collisionSafeFilenames(
 ): string[] {
   const used = new Set<string>();
   return artifacts.map((artifact) => {
-    const stem = safeFileStem(artifact.title);
+    const stem = safeFileStem(artifact.title, "artifact");
     let candidate = stem;
     let suffix = 2;
     while (used.has(candidate.toLocaleLowerCase("en-US"))) {
@@ -464,7 +465,7 @@ export async function createArtifactExport(
     );
     return {
       blob: new Blob([zipSync(entries)], { type: "application/zip" }),
-      suggestedName: `${safeFileStem(request.archiveTitle)}.zip`,
+      suggestedName: `${safeFileStem(request.archiveTitle, "artifact")}.zip`,
     };
   }
 

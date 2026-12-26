@@ -25,6 +25,7 @@ import { ProfileSyncModalHost } from "@/components/settings/panels/profile-sync/
 import { UNRELEASED_FEATURES_ENABLED } from "@/unreleased-features";
 import { SweepReviewDialogHost } from "@/components/epics/sweep-review-dialog-host";
 import { ChatSearchDialogHost } from "@/components/chat-search/chat-search-dialog-host";
+import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
 import { NotificationsMobileSheet } from "@/components/notifications/notifications-mobile-sheet";
 import { WindowHostModalHost } from "@/components/layout/dialogs/window-host-modal-host";
 import { LocalStoreRepairDialogHost } from "@/components/local-store/local-store-repair-dialog-host";
@@ -177,6 +178,7 @@ export function RootComponent() {
               <SystemTabModalHost />
               <ChatSearchDialogHost />
               <SweepReviewDialogHost />
+              <ProjectDialogHost />
               {/* The Sync profiles dialog of a build without environments
                   (`unreleased-features.ts`). Here rather than in Settings:
                   Providers settings drops its body while a deep link moves

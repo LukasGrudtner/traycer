@@ -583,7 +583,7 @@ function purgeBucket(
 // Scripts are an Environment concern (the setup/teardown dialog + per-repo
 // `environment.json`), not part of a remembered worktree default - strip them so
 // re-seeding a folder never silently re-applies a stale override.
-function folderIntentForMemory(
+export function folderIntentForMemory(
   intent: WorktreeFolderIntent,
 ): WorktreeFolderIntent {
   if (intent.kind === "worktree") {

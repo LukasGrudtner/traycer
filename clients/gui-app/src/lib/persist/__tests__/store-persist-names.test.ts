@@ -17,6 +17,7 @@ import { usePrPresenceStore } from "@/stores/epics/pr-presence-store";
 import { useFileTreeStore } from "@/stores/file-tree/file-tree-store";
 import { useHistorySearchStore } from "@/stores/home/history-search-store";
 import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useRateLimitPopoverStore } from "@/stores/rate-limits/rate-limit-popover-store";
 import { useResourceMonitorStore } from "@/stores/resources/resource-monitor-store";
 import { useHostUpdateBannerStore } from "@/stores/settings/host-update-banner-store";
@@ -212,6 +213,7 @@ const STORE_PERSIST_NAME_CASES: ReadonlyArray<
     useSurfaceHostSelectionStore,
     "traycer-gui-app:surface-host-selection:anon",
   ],
+  ["useProjectsStore", useProjectsStore, "traycer-gui-app:projects:anon"],
   [
     "useBotPaneWidthsStore",
     useBotPaneWidthsStore,

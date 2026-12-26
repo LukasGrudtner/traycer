@@ -57,7 +57,7 @@ vi.mock("@/lib/appearance/appearance-cache", () => ({
 }));
 
 import { clearAllPersistedStores } from "@/lib/persist/wipe";
-import { persistKey } from "@/lib/persist/keys";
+import { persistKey, projectsKey } from "@/lib/persist/keys";
 import { STASH_DB_NAME } from "@/lib/drafts/stash-migration";
 import { fileEditRuntimeRegistry } from "@/lib/workspace/file-edit-runtime-registry";
 import { SKELETON_RESUME_DB_NAME } from "@/stores/chats/skeleton-resume-durable-cache";
@@ -197,6 +197,28 @@ describe("clearAllPersistedStores — blanket-prefix sweep", () => {
         "traycer.session",
         "unrelated-session-key",
         "traycer-gui-appX:bar",
+      ].sort(),
+    );
+  });
+
+  it("keeps every account's projects, anonymous included, and sweeps records that only look like them", async () => {
+    const kept = [
+      projectsKey(null),
+      projectsKey("user-a"),
+      projectsKey("user-b"),
+    ];
+    for (const key of kept) localStorageMock.setItem(key, "{}");
+    localStorageMock.setItem("traycer-gui-app:projects-draft:user-a", "{}");
+    localStorageMock.setItem("traycer-gui-app:open-epic:user-a:projects", "{}");
+
+    await clearAllPersistedStores({ hostClear: null });
+
+    expect(snapshotKeys(localStorageMock)).toEqual(
+      [
+        ...kept,
+        "traycer.token",
+        "some-unrelated-key",
+        "traycer-gui-appX:foo",
       ].sort(),
     );
   });

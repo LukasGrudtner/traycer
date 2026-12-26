@@ -19,6 +19,7 @@ import { epicsSource } from "@/lib/commands/sources/epics.source";
 import { helpSource } from "@/lib/commands/sources/help.source";
 import { historyNavigationSource } from "@/lib/commands/sources/history-navigation.source";
 import { navigationSource } from "@/lib/commands/sources/navigation.source";
+import { projectsSource } from "@/lib/commands/sources/projects.source";
 import type { CommandContext, CommandItem } from "@/lib/commands/types";
 
 export interface UseCommandItemsResult {
@@ -35,6 +36,7 @@ export function useCommandItems(ctx: CommandContext): UseCommandItemsResult {
   const composerItems = composerSource.useItems(ctx);
   const helpItems = helpSource.useItems(ctx);
   const customizeItems = customizeSource.useItems(ctx);
+  const projectItems = projectsSource.useItems(ctx);
 
   const items = useMemo<ReadonlyArray<CommandItem>>(
     () => [
@@ -46,6 +48,7 @@ export function useCommandItems(ctx: CommandContext): UseCommandItemsResult {
       ...composerItems,
       ...helpItems,
       ...customizeItems,
+      ...projectItems,
     ],
     [
       syncItems,
@@ -56,6 +59,7 @@ export function useCommandItems(ctx: CommandContext): UseCommandItemsResult {
       composerItems,
       helpItems,
       customizeItems,
+      projectItems,
     ],
   );
 

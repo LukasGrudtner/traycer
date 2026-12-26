@@ -16,8 +16,8 @@ import {
 //      without the RPC the drain IS the degraded fallback; in web mode the
 //      caller passes `null` and the flush no-ops.
 //   2. Blanket-prefix sweep    — remove every `traycer-gui-app:`-prefixed key
-//      from BOTH localStorage and sessionStorage. Auth (`traycer.`) and any
-//      non-`traycer-gui-app:` key survive.
+//      from BOTH localStorage and sessionStorage. Every account's projects,
+//      auth (`traycer.`) and any non-`traycer-gui-app:` key survive.
 //   3. Drop renderer dbs       — delete every per-window IndexedDB partition
 //      for pasted image bytes and file-edit recovery drafts, plus the
 //      app-global legacy stash database the drafts migration reads, so wiped
@@ -26,7 +26,7 @@ import {
 //   4. Reload last             — re-hydrate from the now-cleared storage / host
 //      state without racing a pending write.
 
-import { PERSIST_PREFIX, persistKey } from "@/lib/persist/keys";
+import { PERSIST_PREFIX, persistKey, STORE_KEYS } from "@/lib/persist/keys";
 import {
   APPEARANCE_DB_NAME,
   clearAppearanceCache,
@@ -56,6 +56,9 @@ import {
 // keeps the sweep to exactly the `traycer-gui-app:` namespace.
 const PERSIST_KEY_BOUNDARY = `${PERSIST_PREFIX}:`;
 
+// Projects are what the person wrote, not app state, so the wipe keeps them.
+const PROJECTS_KEY_BOUNDARY = `${persistKey(STORE_KEYS.projects)}:`;
+
 // Renderer IndexedDB partitions are named
 // `traycer-gui-app:<partition>:<suffix>`. The suffixes below pin the wipe to
 // those stores: landing draft images, file-edit recovery, and transcript
@@ -74,7 +77,11 @@ function sweepStorage(storage: Storage): number {
   const keysToRemove: string[] = [];
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
-    if (key !== null && key.startsWith(PERSIST_KEY_BOUNDARY)) {
+    if (
+      key !== null &&
+      key.startsWith(PERSIST_KEY_BOUNDARY) &&
+      !key.startsWith(PROJECTS_KEY_BOUNDARY)
+    ) {
       keysToRemove.push(key);
     }
   }

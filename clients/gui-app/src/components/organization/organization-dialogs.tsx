@@ -150,6 +150,7 @@ function NameColorFields(props: {
           <OrganizationDot color={props.color} />
         ) : (
           <TabColorPicker
+            customColorLabel="Custom tab color"
             menu={false}
             color={props.color}
             onChange={props.onColor}

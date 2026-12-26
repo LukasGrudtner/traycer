@@ -84,7 +84,8 @@ class ContentBlocksPreviewBuilder {
   }
 }
 
-function sliceWholeCodePoints(text: string, maxUnits: number): string {
+/** At most `maxUnits` UTF-16 units of `text`, never half a surrogate pair. */
+export function sliceWholeCodePoints(text: string, maxUnits: number): string {
   const cut = text.slice(0, maxUnits);
   const last = cut.charCodeAt(cut.length - 1);
   const endsOnLeadingSurrogate = last >= 0xd800 && last <= 0xdbff;

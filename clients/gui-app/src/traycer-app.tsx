@@ -45,6 +45,7 @@ import { EpicCanvasPersistLifecycleBridge } from "@/providers/epic-canvas-persis
 import { ViewReplicaLifecycleMount } from "@/providers/view-replica-lifecycle-mount";
 import { HistoryLocalContributionMount } from "@/providers/history-local-contribution-mount";
 import { AppLocalNotificationsPersistLifecycleBridge } from "@/providers/app-local-notifications-persist-lifecycle-bridge";
+import { ProjectsPersistLifecycleBridge } from "@/providers/projects-persist-lifecycle-bridge";
 import { ReadingPositionPersistLifecycleBridge } from "@/providers/reading-position-persist-lifecycle-bridge";
 import { LandingTerminalPersistLifecycleBridge } from "@/providers/landing-terminal-persist-lifecycle-bridge";
 import { LandingTerminalTombstoneRecoveryBridge } from "@/providers/landing-terminal-tombstone-recovery-bridge";
@@ -278,6 +279,7 @@ function TraycerAuthenticatedRuntime(props: TraycerAuthenticatedRuntimeProps) {
       <WindowsBridgeAuthSessionBridge>
         <AuthSessionExpiredToastBridge />
         <HostTrustAlertBridge />
+        <ProjectsPersistLifecycleBridge />
         <HostCredentialProvisionProvider>
           <EpicSessionLifecycleBridge>
             <ComposerRunSettingsPersistLifecycleBridge>

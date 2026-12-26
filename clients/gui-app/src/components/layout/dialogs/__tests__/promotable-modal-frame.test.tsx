@@ -37,10 +37,12 @@ describe("PromotableModalFrame", () => {
           title="Settings"
           contentClassName="h-[80vh] w-[80vw]"
           dataAttributes={{}}
-          promoteAriaLabel="Open Settings as a tab"
-          promoteTestId="promote"
+          promote={{
+            ariaLabel: "Open Settings as a tab",
+            testId: "promote",
+            onPromote: () => {},
+          }}
           closeTestId="close"
-          onPromote={() => {}}
           onClose={() => {}}
           onEscapeKeyDown={() => {}}
           onOpenAutoFocus={undefined}

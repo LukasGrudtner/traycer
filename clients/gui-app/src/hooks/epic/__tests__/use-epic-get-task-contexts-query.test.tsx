@@ -295,4 +295,29 @@ describe("useEpicGetTaskContexts", () => {
         ?.recentAt,
     ).toBeUndefined();
   });
+
+  it("answers every verdict by task id, including those with no row to list", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const found = listTaskLight("epic-found", "Found task");
+    const tasks: GetTaskContextsResponse["tasks"] = {
+      "epic-found": { status: "found", task: found },
+      "epic-gone": { status: "confirmed-absent" },
+      "epic-unknown": { status: "unknown", reason: "transport" },
+    };
+    request.mockImplementationOnce(() => Promise.resolve({ tasks }));
+    const { result } = renderHook(
+      () =>
+        useEpicGetTaskContexts(Object.keys(tasks), USER_ID, { enabled: true }),
+      { wrapper: makeWrapper(queryClient) },
+    );
+
+    await waitFor(() => {
+      expect(result.current.resolutionsById.size).toBe(3);
+    });
+
+    expect(Object.fromEntries(result.current.resolutionsById)).toEqual(tasks);
+    expect([...result.current.tasksById.keys()]).toEqual(["epic-found"]);
+  });
 });
