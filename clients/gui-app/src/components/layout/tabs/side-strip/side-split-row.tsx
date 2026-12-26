@@ -1,11 +1,13 @@
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { SplitFocusIcon } from "../split-tab-chrome";
 import type { SideRowFrame, SideTabRowVariant } from "./side-tab-row";
+import { StripRowIndentContext } from "./strip-row-indent";
 import {
   SIDE_SPLIT_RAIL_CLASS,
   SIDE_SPLIT_ROW_CLASS,
   SIDE_SPLIT_ROW_LINE_CLASS,
+  SIDE_STRIP_NESTED_SPLIT_CLASS,
 } from "./side-strip-tokens";
 
 export interface SideSplitRowProps {
@@ -57,6 +59,7 @@ export function SideSplitIcon(props: {
 export function SideSplitRow(props: SideSplitRowProps): ReactNode {
   const { frame } = props;
   const expanded = props.variant === "expanded";
+  const nested = use(StripRowIndentContext);
   return (
     <div
       {...frame}
@@ -64,6 +67,7 @@ export function SideSplitRow(props: SideSplitRowProps): ReactNode {
       data-side-split-pair={props.variant}
       className={cn(
         expanded ? SIDE_SPLIT_ROW_CLASS : SIDE_SPLIT_RAIL_CLASS,
+        expanded && nested && SIDE_STRIP_NESTED_SPLIT_CLASS,
         frame.className,
       )}
     >

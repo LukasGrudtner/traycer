@@ -32,6 +32,7 @@ import type {
 
 import type { OpenMessage } from "@traycer/protocol/host/agent/gui/open-harness-wire";
 import type { UserMessageSender } from "@traycer/protocol/persistence/epic/schemas";
+import { splitProjectContext } from "@/lib/projects/project-context-block";
 
 /**
  * Fallback harness id used when the inline-edit settings do not carry a
@@ -60,6 +61,11 @@ export interface InlineEditState {
   readonly originalMessage: ChatMessageModel;
   readonly initialContent: JsonContent;
   readonly currentContent: JsonContent;
+  /**
+   * Saving adds the task's project context, as the message being edited
+   * carried it. The block is built as it is sent: the documents here hold none.
+   */
+  readonly includesProjectContext: boolean;
   /**
    * Which version of `currentContent` this is, counted from 0 at
    * `beginInlineEdit` and minted at the DISPATCH site like `sessionId`.
@@ -114,6 +120,9 @@ export type ChatTileUiAction =
       readonly sentRevision: number;
     }
   | {
+      readonly type: "leaveOutInlineEditProjectContext";
+    }
+  | {
       readonly type: "clearInlineEdit";
     }
   | {
@@ -154,6 +163,7 @@ export function chatTileUiReducer(
           originalMessage: action.originalMessage,
           initialContent: action.initialContent,
           currentContent: action.initialContent,
+          includesProjectContext: carriesProjectContext(action.originalMessage),
           revision: 0,
           dirty: false,
           pendingClientActionId: null,
@@ -206,6 +216,16 @@ export function chatTileUiReducer(
           pendingMessageId: action.messageId,
         },
       };
+    case "leaveOutInlineEditProjectContext":
+      if (state.inlineEdit === null) return state;
+      return {
+        ...state,
+        inlineEdit: {
+          ...state.inlineEdit,
+          includesProjectContext: false,
+          dirty: true,
+        },
+      };
     case "clearInlineEdit":
       return {
         ...state,
@@ -217,6 +237,11 @@ export function chatTileUiReducer(
         revertOnEditOpen: action.open,
       };
   }
+}
+
+function carriesProjectContext(message: ChatMessageModel): boolean {
+  const content = message.structuredContent;
+  return content !== null && splitProjectContext(content) !== null;
 }
 
 // ── Pure session helpers (no React dependency) ────────────────────────────────
@@ -630,6 +655,7 @@ export function chatMessageEditingForInlineEdit(input: {
   ) => void;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
+  readonly onLeaveOutProjectContext: () => void;
 }): ChatMessageEditing | null {
   if (input.editing === null) return null;
   const editing = input.editing;
@@ -650,6 +676,8 @@ export function chatMessageEditingForInlineEdit(input: {
     onSnapshot: input.onSnapshot,
     onSubmit: input.onSubmit,
     onCancel: input.onCancel,
+    includesProjectContext: editing.includesProjectContext,
+    onLeaveOutProjectContext: input.onLeaveOutProjectContext,
   };
 }
 

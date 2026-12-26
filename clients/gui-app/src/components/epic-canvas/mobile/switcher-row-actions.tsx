@@ -13,6 +13,7 @@ import {
   SidebarDropdownMenuItems,
   type SidebarRowMenuEntry,
 } from "@/components/epic-canvas/sidebar/sidebar-row-menu-items";
+import { WithSaveToProjectEntry } from "@/components/epic-canvas/sidebar/with-save-to-project-entry";
 import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import { SwitcherRenameDialog } from "@/components/epic-canvas/mobile/switcher-rename-dialog";
 import {
@@ -333,7 +334,22 @@ function SwitcherRowActionsBody(
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-max">
-          <SidebarDropdownMenuItems entries={entries} />
+          <WithSaveToProjectEntry
+            epicId={epicId}
+            nodeId={nodeId}
+            nodeName={name}
+            markdown={canExport}
+            testIds={{
+              dropdown: `switcher-save-to-project-${nodeId}`,
+              context: `switcher-save-to-project-ctx-${nodeId}`,
+            }}
+          >
+            {(saveEntries) => (
+              <SidebarDropdownMenuItems
+                entries={[...saveEntries, ...entries]}
+              />
+            )}
+          </WithSaveToProjectEntry>
         </DropdownMenuContent>
       </DropdownMenu>
       <SwitcherRenameDialog

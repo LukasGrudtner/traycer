@@ -728,6 +728,7 @@ function mountSubmit(input: MountSubmitInput): {
         attachmentPreparationPending: false,
         onSubmitMessage: props.onSubmitMessage,
         onSideChat: null,
+        epicId: null,
         targetHostId: null,
         queueEditTargetId: null,
         // T5's gate is off in these fixtures: they predate it and assert the

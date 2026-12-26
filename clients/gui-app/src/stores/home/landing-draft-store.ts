@@ -23,6 +23,13 @@ import {
   adoptDraftImageHandoff,
   draftImageHashes,
 } from "@/lib/composer/landing-image-move";
+import {
+  bindingWithoutProject,
+  landingProjectBindingToDesktopValue,
+  parseLandingProjectBinding,
+  sameLandingProjectBinding,
+  type LandingProjectBinding,
+} from "@/lib/projects/landing-project-binding";
 import { appLogger, describeLogError } from "@/lib/logger";
 import { isMobileApp } from "@/lib/mobile-app";
 import type { DraftSelection } from "@/stores/composer/composer-draft-store";
@@ -142,6 +149,11 @@ export interface LandingDraftTab {
    * pick of its own, so the draft's Send goes there even after a reload.
    */
   readonly returnedSandbox: StoredReturnedSandbox | null;
+  /**
+   * The project this draft's task is for; absent when it is for none. Local to
+   * this device: no host document carries it.
+   */
+  readonly projectBinding?: LandingProjectBinding;
 }
 
 export type LandingDraftAdoption =
@@ -200,6 +212,23 @@ export interface InstallLandingDraftInput {
 interface LandingDraftStoreState {
   readonly drafts: ReadonlyArray<LandingDraftTab>;
   readonly activeDraftId: string | null;
+  /**
+   * Projects picked on a page whose draft does not exist yet, by the id it
+   * will be created with. In memory only.
+   */
+  readonly unmintedProjectBindings: Readonly<
+    Partial<Record<string, LandingProjectBinding>>
+  >;
+  /**
+   * Records, or with `null` forgets, the project `id` is for, whether or not
+   * the draft exists yet. Not an edit: nothing is published.
+   */
+  setDraftProjectBinding: (
+    id: string,
+    binding: LandingProjectBinding | null,
+  ) => void;
+  /** Leaves every draft of these projects with no project, keeping its picks. */
+  releaseDraftProjects: (projectIds: ReadonlySet<string>) => void;
   /**
    * Returns an active draft id. Desktop/browser: always creates a fresh
    * draft and sets it active. In the INSTALLED MOBILE APP (`isMobileApp()`),
@@ -310,6 +339,60 @@ interface LandingDraftStoreState {
   setDraftWorkspacePrimary: (id: string, folderPath: string) => void;
   /** Replace the draft workspace with one host's remembered folder bucket. */
   restoreDraftWorkspaceForHost: (id: string, hostId: string | null) => void;
+}
+
+/** `binding` as a draft's field: absent when the draft has no project. */
+function projectBindingField(
+  binding: LandingProjectBinding | null,
+): Pick<LandingDraftTab, "projectBinding"> {
+  return binding === null ? {} : { projectBinding: binding };
+}
+
+function withProjectBinding(
+  draft: LandingDraftTab,
+  binding: LandingProjectBinding | null,
+): LandingDraftTab {
+  const { projectBinding: _previous, ...rest } = draft;
+  return { ...rest, ...projectBindingField(binding) };
+}
+
+function withoutKeys<Value>(
+  entries: Readonly<Partial<Record<string, Value>>>,
+  keys: ReadonlySet<string>,
+): Readonly<Partial<Record<string, Value>>> {
+  return Object.fromEntries(
+    Object.entries(entries).filter(([key]) => !keys.has(key)),
+  );
+}
+
+/** `bindings` with each released one left holding only its picks, if any. */
+function releasedBindings(
+  bindings: Readonly<Partial<Record<string, LandingProjectBinding>>>,
+  isReleased: (binding: LandingProjectBinding | undefined) => boolean,
+): Readonly<Partial<Record<string, LandingProjectBinding>>> {
+  const next: Partial<Record<string, LandingProjectBinding>> = {};
+  for (const [id, binding] of Object.entries(bindings)) {
+    if (binding === undefined) continue;
+    const kept = isReleased(binding)
+      ? bindingWithoutProject(binding.picked)
+      : binding;
+    if (kept !== null) next[id] = kept;
+  }
+  return next;
+}
+
+/** The project `draftId` is for, on a draft or on a page yet to make one. */
+export function landingDraftProjectBinding(
+  state: Pick<LandingDraftStoreState, "drafts" | "unmintedProjectBindings">,
+  draftId: string | null,
+): LandingProjectBinding | null {
+  if (draftId === null) return null;
+  const draft = state.drafts.find((entry) => entry.id === draftId);
+  return (
+    (draft === undefined
+      ? state.unmintedProjectBindings[draftId]
+      : draft.projectBinding) ?? null
+  );
 }
 
 export const LANDING_DRAFT_PERSIST_KEY = persistKey(STORE_KEYS.landingDraft);
@@ -449,6 +532,9 @@ function readProjectedDrafts(
         ...mirrorFieldsFromExisting(draft.id),
         closed: draft.closed === true,
         returnedSandbox: parseReturnedSandbox(draft.returnedSandbox),
+        ...projectBindingField(
+          parseLandingProjectBinding(draft.projectBinding),
+        ),
       },
     ];
   });
@@ -540,6 +626,9 @@ function parsePersistedLandingDrafts(
           ...parseLandingMirrorFields(raw),
           closed: raw.closed === true,
           returnedSandbox: parseReturnedSandbox(raw.returnedSandbox),
+          ...projectBindingField(
+            parseLandingProjectBinding(raw.projectBinding),
+          ),
         },
       ];
     }),
@@ -665,6 +754,7 @@ export const useLandingDraftStore = create<LandingDraftStoreState>()(
     (set, get) => ({
       drafts: [],
       activeDraftId: null,
+      unmintedProjectBindings: {},
 
       createDraft: (settings) => {
         // The installed mobile app has ONE stable composer: its header has
@@ -706,10 +796,15 @@ export const useLandingDraftStore = create<LandingDraftStoreState>()(
           composerMode: useSettingsStore.getState().composerMode,
           workspace: readLandingDraftWorkspaceSnapshotForHost(hostId),
           ...freshLandingMirrorState(),
+          ...projectBindingField(get().unmintedProjectBindings[id] ?? null),
         };
         set((state) => ({
           drafts: [...uniqueLandingDrafts(state.drafts), next],
           activeDraftId: next.id,
+          unmintedProjectBindings: withoutKeys(
+            state.unmintedProjectBindings,
+            new Set([id]),
+          ),
         }));
         return next.id;
       },
@@ -739,6 +834,7 @@ export const useLandingDraftStore = create<LandingDraftStoreState>()(
           // (or re-mints) its local row from there.
           supersedes: sourceId,
           returnedSandbox: source.returnedSandbox,
+          ...projectBindingField(source.projectBinding ?? null),
         };
         set((state) => ({
           drafts: [...uniqueLandingDrafts(state.drafts), next],
@@ -993,6 +1089,50 @@ export const useLandingDraftStore = create<LandingDraftStoreState>()(
         notifyDraftLocalEdit(id);
       },
 
+      setDraftProjectBinding: (id, binding) => {
+        const draft = get().drafts.find((d) => d.id === id);
+        if (draft === undefined) {
+          set((state) => ({
+            unmintedProjectBindings:
+              binding === null
+                ? withoutKeys(state.unmintedProjectBindings, new Set([id]))
+                : { ...state.unmintedProjectBindings, [id]: binding },
+          }));
+          return;
+        }
+        if (sameLandingProjectBinding(draft.projectBinding ?? null, binding)) {
+          return;
+        }
+        set((state) => ({
+          drafts: state.drafts.map((d) =>
+            d.id === id ? withProjectBinding(d, binding) : d,
+          ),
+        }));
+      },
+
+      releaseDraftProjects: (projectIds) => {
+        const isReleased = (
+          binding: LandingProjectBinding | undefined,
+        ): binding is LandingProjectBinding =>
+          binding !== undefined &&
+          binding.projectId !== null &&
+          projectIds.has(binding.projectId);
+        set((state) => ({
+          drafts: state.drafts.map((draft) =>
+            isReleased(draft.projectBinding)
+              ? withProjectBinding(
+                  draft,
+                  bindingWithoutProject(draft.projectBinding.picked),
+                )
+              : draft,
+          ),
+          unmintedProjectBindings: releasedBindings(
+            state.unmintedProjectBindings,
+            isReleased,
+          ),
+        }));
+      },
+
       setDraftComposerMode: (id, mode) => {
         const draft = get().drafts.find((d) => d.id === id);
         if (!draft || draft.composerMode === mode) return;
@@ -1213,6 +1353,13 @@ function areLandingDraftsEqual(
     }
     if (left[index].closed !== right[index].closed) return false;
     if (
+      !sameLandingProjectBinding(
+        left[index].projectBinding ?? null,
+        right[index].projectBinding ?? null,
+      )
+    )
+      return false;
+    if (
       !sameStoredReturnedSandbox(
         left[index].returnedSandbox,
         right[index].returnedSandbox,
@@ -1288,6 +1435,13 @@ function projectLandingDraftForDesktop(
     ...(draft.returnedSandbox === null
       ? {}
       : { returnedSandbox: returnedSandboxToJson(draft.returnedSandbox) }),
+    ...(draft.projectBinding === undefined
+      ? {}
+      : {
+          projectBinding: landingProjectBindingToDesktopValue(
+            draft.projectBinding,
+          ),
+        }),
   };
 }
 
@@ -2109,6 +2263,7 @@ export function applyLandingHostDocument(
       existing,
     ),
     returnedSandbox: keptReturnedSandbox(existing),
+    ...projectBindingFieldForHostDocument(document, existing),
   };
   useLandingDraftStore.setState((state) => {
     const without = state.drafts.filter((draft) => draft.id !== next.id);
@@ -2120,6 +2275,19 @@ export function applyLandingHostDocument(
     return { drafts, activeDraftId };
   });
   return true;
+}
+
+/** A successor row takes over the project of the draft it supersedes. */
+function projectBindingFieldForHostDocument(
+  document: DraftDocument,
+  existing: LandingDraftTab | undefined,
+): Pick<LandingDraftTab, "projectBinding"> {
+  const source =
+    existing ??
+    useLandingDraftStore
+      .getState()
+      .drafts.find((draft) => draft.id === document.supersedes);
+  return projectBindingField(source?.projectBinding ?? null);
 }
 
 export function applyLandingHostDelete(draftId: string): void {

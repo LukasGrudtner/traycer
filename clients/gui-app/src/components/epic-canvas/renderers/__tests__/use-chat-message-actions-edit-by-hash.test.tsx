@@ -201,6 +201,7 @@ function inlineEdit(edit: {
     originalMessage: originalMessage(edit.initialContent),
     initialContent: edit.initialContent,
     currentContent: edit.currentContent,
+    includesProjectContext: false,
     revision: 0,
     dirty: true,
     pendingClientActionId: null,

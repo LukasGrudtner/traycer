@@ -41,9 +41,16 @@ import type { RemovedWorktreeRefs } from "@/lib/worktree/removed-worktree-refs";
 import { HANDOFF_IMAGE_RESOLUTION_TIMEOUT_MS } from "@/lib/drafts/unrecorded-prompt-handoff";
 import {
   deleteLandingDraftOnHost,
+  landingDraftProjectBinding,
   LANDING_DRAFT_PERSIST_KEY,
   useLandingDraftStore,
 } from "@/stores/home/landing-draft-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import {
+  buildProjectContextBlock,
+  withProjectContext,
+} from "@/lib/projects/project-context-block";
 import {
   landingDraftIsRetired,
   resetLandingDraftRetirementsForTests,
@@ -1309,4 +1316,62 @@ describe("a disposed chat's prompt whose draft the browser refuses to save", () 
       expect(rowsHolding(REFUSED_TEXT)).toHaveLength(0);
     });
   });
+});
+
+describe("a message with project context stashed at teardown", () => {
+  const filed = projectFixture({
+    instructions: "Keep it short.",
+    tasks: [{ taskId: EPIC_ID, title: "Fix login", addedAt: 1 }],
+  });
+  const TEXT = "sent in a project, stashed at dispose";
+  const withBlock = withProjectContext(
+    plainContent(TEXT),
+    buildProjectContextBlock(filed),
+  );
+
+  beforeEach(() => {
+    useProjectsStore.setState(useProjectsStore.getInitialState(), true);
+  });
+
+  it.each([
+    {
+      sent: "with a block, its project active",
+      content: withBlock,
+      project: filed,
+      bound: "project-a",
+    },
+    {
+      sent: "with no block",
+      content: plainContent(TEXT),
+      project: filed,
+      bound: null,
+    },
+    {
+      sent: "with a block, its project archived",
+      content: withBlock,
+      project: { ...filed, archived: true },
+      bound: null,
+    },
+  ])(
+    "binds the draft to the task's project only when due: $sent",
+    async ({ content, project, bound }) => {
+      useProjectsStore.setState({ projects: [project] });
+      harness = createHarness();
+      emitOwnerSnapshot(harness.callbacks());
+      const action = sendMessageWithContent(harness, content);
+      rejectPlain(harness, action.clientActionId, "Not accepted.");
+
+      harness.handle.dispose();
+      await waitForHandedOffDraft(TEXT, 2_000);
+
+      const binding = landingDraftProjectBinding(
+        useLandingDraftStore.getState(),
+        handedOffDrafts()[0].id,
+      );
+      expect(binding?.projectId ?? null).toBe(bound);
+      expect(binding?.includeContext ?? null).toBe(
+        bound === null ? null : true,
+      );
+    },
+  );
 });

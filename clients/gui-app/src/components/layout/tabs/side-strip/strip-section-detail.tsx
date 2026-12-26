@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Check, X } from "lucide-react";
+import { ProjectChip } from "@/components/projects/project-chip";
 import { displayTitle } from "@/lib/display-title";
 import { cn } from "@/lib/utils";
 import { StripElapsedTime } from "./strip-elapsed-time";
@@ -194,11 +195,14 @@ function ToReviewLine(props: {
 }
 
 /**
- * A rail tile's card for a Needs you or To review task: the title, the second
- * line its row would draw, and the wait or how long ago it finished.
+ * A rail tile's card for a Needs you or To review task: the title, the task's
+ * project, the second line its row would draw, and the wait or how long ago it
+ * finished.
  */
 export function RailSectionCard(props: {
   readonly title: string;
+  /** The task whose project the card names; `null` for none. */
+  readonly projectTaskId: string | null;
   readonly row: NeedsYouRow | ToReviewRow;
 }): ReactNode {
   const { row } = props;
@@ -212,6 +216,14 @@ export function RailSectionCard(props: {
       <div className="text-ui-sm font-medium break-words text-foreground">
         {props.title}
       </div>
+      {props.projectTaskId === null ? null : (
+        <ProjectChip
+          taskId={props.projectTaskId}
+          inert
+          tabStop={false}
+          className="max-w-full self-start"
+        />
+      )}
       {waiting ? <NeedsYouDetail row={row} /> : <ToReviewDetail row={row} />}
       {since === null ? null : (
         <div className="text-muted-foreground">

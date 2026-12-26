@@ -23,7 +23,26 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { HostClient } from "@traycer-clients/shared/host-client/host-client";
+import { MockHostMessenger } from "@traycer-clients/shared/host-client/mock/mock-host-messenger";
+import {
+  hostRpcRegistry,
+  type HostRpcRegistry,
+} from "@traycer/protocol/host/index";
+import { useDraggable } from "@dnd-kit/core";
+import {
+  ARTIFACT_TAB_DND_TYPE,
+  getArtifactTabDragId,
+  type EpicCanvasArtifactTabDragData,
+} from "@/components/epic-canvas/dnd/dnd";
+import { useEpicDndStore } from "@/components/epic-canvas/dnd/dnd-store";
+import { collectPanes } from "@/stores/epics/canvas/tile-tree";
+import type { EpicNodeRef } from "@/stores/epics/canvas/types";
 import { RootDndProvider } from "@/components/epic-canvas/dnd/root-dnd-provider";
+import {
+  OrganizationContext,
+  type OrganizationContextValue,
+} from "@/hooks/organization/organization-context";
 import { EPIC_CANVAS_DRAG_ACTIVATION_DISTANCE } from "@/components/epic-canvas/dnd/epic-canvas-pointer-sensor";
 import { HEADER_STRIP_SCROLL_TEST_ID } from "@/components/layout/tabs/header-strip-geometry";
 import { SideStripRowList } from "@/components/layout/tabs/side-strip/side-strip-row-list";
@@ -40,7 +59,9 @@ import type { TaskPinnedState } from "@/hooks/epic/use-epic-task-pinned-states-q
 import { __resetTabNavigationControllerForTesting } from "@/lib/tab-navigation";
 import { installTabSyncCoordinator } from "@/lib/tab-sync/tab-sync-coordinator";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
-import { tabItemId } from "@/stores/tabs/layout";
+import { tabItemId, tabRefKey } from "@/stores/tabs/layout";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useTabsStore } from "@/stores/tabs/store";
 import type { TabRef } from "@/stores/tabs/types";
 import {
@@ -181,17 +202,34 @@ function SideStripHost(): ReactNode {
 }
 
 async function mountSideStrip(): Promise<void> {
+  await mountSideStripWithin(null);
+}
+
+async function mountSideStripWithin(
+  organization: OrganizationContextValue | null,
+): Promise<void> {
+  await mountSideStripBeside(organization, null);
+}
+
+/** `beside` shares the strip's drag context, as the canvas does. */
+async function mountSideStripBeside(
+  organization: OrganizationContextValue | null,
+  beside: ReactNode,
+): Promise<void> {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <RootDndProvider>
-            <SideStripHost />
-          </RootDndProvider>
-        </TooltipProvider>
+        <OrganizationContext value={organization}>
+          <TooltipProvider>
+            <RootDndProvider>
+              <SideStripHost />
+              {beside}
+            </RootDndProvider>
+          </TooltipProvider>
+        </OrganizationContext>
       </QueryClientProvider>
     ),
   });
@@ -393,5 +431,339 @@ describe("SideStripRowList sections under RootDndProvider", () => {
 
     releaseAt(drag, IN_BAND, 5);
     expect(stripOrder()).toEqual(["e-alpha", "e-beta", "e-gamma"]);
+  });
+});
+
+/**
+ * Web holds Alpha and Beta and Api holds Gamma. A row dragged in this view is
+ * never dropped back into the strip, and still tears off. The keyboard drag and
+ * the canvas's split slot are `root-dnd-provider-vertical.test.tsx`'s.
+ */
+describe("SideStripRowList projects under RootDndProvider", () => {
+  /** An account that holds the label, without which its changes are refused. */
+  function organizationWithLabel(
+    command: OrganizationContextValue["command"],
+  ): OrganizationContextValue {
+    return {
+      client: new HostClient<HostRpcRegistry>({
+        registry: hostRpcRegistry,
+        invalidator: { invalidateHostScope: () => undefined },
+        messenger: new MockHostMessenger<HostRpcRegistry>({
+          registry: hostRpcRegistry,
+          requestId: () => "request-1",
+          handlers: {},
+        }),
+      }),
+      supported: true,
+      hostSupport: true,
+      userId: "user-1",
+      view: {
+        catalog: [],
+        groups: {
+          version: "1",
+          groups: [
+            { groupId: "g", name: "Work", color: "#8ab4f8", position: 0 },
+          ],
+          memberships: ["e-alpha", "e-beta"].map((taskId, position) => ({
+            taskId,
+            groupId: "g",
+            position,
+          })),
+        },
+        appearances: [],
+        taskLabels: {},
+        ready: true,
+        authenticationRequired: false,
+        pending: [],
+        failures: [],
+      },
+      register: () => () => undefined,
+      command,
+      refresh: () => Promise.resolve(),
+      openDialog: () => undefined,
+    };
+  }
+
+  const labelled = (): void => {
+    const member = { color: null, icon: null, groupId: "g" };
+    useTabsStore.setState({
+      groups: {
+        g: {
+          name: "Work",
+          color: "#8ab4f8",
+          collapsed: false,
+          organizationOwnerId: "user-1",
+        },
+      },
+      customizations: {
+        [tabRefKey(REFS[0])]: member,
+        [tabRefKey(REFS[1])]: member,
+      },
+    });
+  };
+
+  /** What a drop in the strip could write: order, splits and labels. */
+  function layoutNow() {
+    const { items, stripOrder, groups, customizations } =
+      useTabsStore.getState();
+    return { items, stripOrder, groups, customizations };
+  }
+
+  /** Nothing the drag could draw or a release could write is published. */
+  function expectNoDropTarget(): void {
+    const drag = useEpicDndStore.getState();
+    expect(drag.headerStripDragState).toBeNull();
+    expect(drag.topLevelStripPairPreview).toBeNull();
+    expect([...drag.headerStripOffsets]).toEqual([]);
+    expect(screen.queryByTestId("tab-drop-indicator")).toBeNull();
+  }
+
+  beforeEach(() => {
+    __resetTabNavigationControllerForTesting();
+    resetTabDetachHandler();
+    useEpicCanvasStore.setState(useEpicCanvasStore.getInitialState(), true);
+    useTabsStore.setState(useTabsStore.getInitialState(), true);
+    seedTabs();
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          id: "web",
+          tasks: [
+            { taskId: "e-alpha", title: "alpha", addedAt: 1 },
+            { taskId: "e-beta", title: "beta", addedAt: 1 },
+          ],
+        }),
+        projectFixture({
+          id: "api",
+          tasks: [{ taskId: "e-gamma", title: "gamma", addedAt: 1 }],
+        }),
+      ],
+    });
+    installStripGeometry();
+    useLayoutStore.setState({
+      ...DEFAULT_LAYOUT_SNAPSHOT,
+      arrangement: {
+        ...DEFAULT_ARRANGEMENT,
+        tabStripPlacement: "left",
+        sideStripView: "project",
+      },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    resetTabDetachHandler();
+    vi.restoreAllMocks();
+    useProjectsStore.setState({ projects: [] });
+    useLayoutStore.setState({ ...DEFAULT_LAYOUT_SNAPSHOT });
+    useTabsStore.setState(useTabsStore.getInitialState(), true);
+    useEpicCanvasStore.setState(useEpicCanvasStore.getInitialState(), true);
+  });
+
+  it.each([
+    {
+      where: "above its neighbour in the project",
+      row: "beta",
+      index: 1,
+      y: 5,
+    },
+    { where: "into another project", row: "gamma", index: 2, y: 5 },
+    {
+      where: "onto the middle of another row",
+      row: "gamma",
+      index: 2,
+      y: ROW_PITCH + ROW_HEIGHT / 2,
+    },
+  ])(
+    "offers and writes nothing for a row dragged $where",
+    async ({ row, index, y }) => {
+      await mountSideStrip();
+      const before = layoutNow();
+
+      const drag = pressRow(`tab-epic-e-${row}`, index, 1);
+      moveTo(drag, IN_BAND, y);
+
+      expect(screen.getByTestId("header-tab-drag-overlay")).toBeDefined();
+      expectNoDropTarget();
+
+      releaseAt(drag, IN_BAND, y);
+      expect(layoutNow()).toEqual(before);
+    },
+  );
+
+  it("keeps a labelled row's label after a drop in the strip, telling the account nothing", async () => {
+    labelled();
+    const command = vi.fn(() => Promise.resolve());
+    await mountSideStripWithin(organizationWithLabel(command));
+    const before = layoutNow();
+
+    // Past Gamma, the far side of the label's rows.
+    const drag = pressRow("tab-epic-e-beta", 1, 1);
+    moveTo(drag, IN_BAND, 3 * ROW_PITCH);
+    expect(screen.getByTestId("header-tab-drag-overlay")).toBeDefined();
+    releaseAt(drag, IN_BAND, 3 * ROW_PITCH);
+
+    expect(layoutNow()).toEqual(before);
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("tears a row off into a new window", async () => {
+    const requestOpen = vi.fn();
+    publishTabDetachHandler({ isAvailable: true, requestOpen });
+    await mountSideStrip();
+
+    const drag = pressRow("tab-epic-e-alpha", 0, 1);
+    moveTo(drag, INTO_CONTENT, ROW_HEIGHT / 2);
+    releaseAt(drag, INTO_CONTENT, ROW_HEIGHT / 2);
+
+    expect(requestOpen).toHaveBeenCalledTimes(1);
+    expect(requestOpen.mock.calls[0]?.[0]).toMatchObject({ id: "e-alpha" });
+  });
+});
+
+/** A tile of Alpha's canvas, dragged onto the strip's second row. */
+describe("SideStripRowList canvas tile drops under RootDndProvider", () => {
+  const TILE: EpicNodeRef = {
+    id: "spec-in-task",
+    instanceId: "spec-in-task-instance",
+    type: "spec",
+    name: "Spec in task",
+    hostId: "host-a",
+  };
+  /** Within a few px of the window's left edge, and in the row's middle. */
+  const AT_EDGE_X = 2;
+  /** The second row's lower half, so the line falls after it. */
+  const LOWER_HALF_Y = ROW_PITCH + ROW_HEIGHT - 4;
+
+  function CanvasTileSource(props: {
+    readonly data: EpicCanvasArtifactTabDragData;
+  }): ReactNode {
+    const { listeners, setNodeRef } = useDraggable({
+      id: getArtifactTabDragId(props.data.sourceGroupId, props.data.tabId),
+      data: props.data,
+    });
+    return (
+      <button ref={setNodeRef} data-testid="canvas-tile-source" {...listeners}>
+        canvas tile
+      </button>
+    );
+  }
+
+  /** Mounts the strip in `view` and drags the tile to (`x`, the second row). */
+  async function dragTileOntoRow(
+    view: "layered" | "project",
+    x: number,
+  ): Promise<{ readonly release: () => void }> {
+    useLayoutStore.setState({
+      ...DEFAULT_LAYOUT_SNAPSHOT,
+      arrangement: {
+        ...DEFAULT_ARRANGEMENT,
+        tabStripPlacement: "left",
+        sideStripView: view,
+      },
+    });
+    useEpicCanvasStore.getState().openTileInTab(ALPHA.id, TILE);
+    const canvas = useEpicCanvasStore.getState().canvasByTabId[ALPHA.id];
+    const sourceGroupId = collectPanes(canvas?.root ?? null).at(0)?.id;
+    if (sourceGroupId === undefined) throw new Error("Expected source pane");
+    await mountSideStripBeside(
+      null,
+      <CanvasTileSource
+        data={{
+          kind: ARTIFACT_TAB_DND_TYPE,
+          epicId: ALPHA.id,
+          viewTabId: ALPHA.id,
+          sourceGroupId,
+          tabId: TILE.instanceId,
+          isPreview: false,
+        }}
+      />,
+    );
+    const source = screen.getByTestId("canvas-tile-source");
+    const pointer = { pointerId: 1, clientX: x, clientY: LOWER_HALF_Y };
+    act(() => {
+      fireEvent.pointerDown(source, {
+        pointerId: 1,
+        isPrimary: true,
+        button: 0,
+        clientX: 600,
+        clientY: 600,
+      });
+    });
+    act(() => {
+      fireEvent.pointerMove(source, {
+        pointerId: 1,
+        clientX: 620,
+        clientY: 600,
+      });
+    });
+    act(() => {
+      fireEvent.pointerMove(source, pointer);
+    });
+    // The drag is live, so a missing line is the strip's refusal.
+    expect(useEpicDndStore.getState().activeSource).not.toBeNull();
+    return {
+      release: () => {
+        act(() => {
+          fireEvent.pointerUp(source, pointer);
+        });
+      },
+    };
+  }
+
+  beforeEach(() => {
+    __resetTabNavigationControllerForTesting();
+    resetTabDetachHandler();
+    useEpicCanvasStore.setState(useEpicCanvasStore.getInitialState(), true);
+    useTabsStore.setState(useTabsStore.getInitialState(), true);
+    seedTabs();
+    installStripGeometry();
+  });
+
+  afterEach(() => {
+    cleanup();
+    resetTabDetachHandler();
+    vi.restoreAllMocks();
+    useLayoutStore.setState({ ...DEFAULT_LAYOUT_SNAPSHOT });
+    useTabsStore.setState(useTabsStore.getInitialState(), true);
+    useEpicCanvasStore.setState(useEpicCanvasStore.getInitialState(), true);
+  });
+
+  it("opens the tile at the line in Tabs only", async () => {
+    const drag = await dragTileOntoRow("layered", IN_BAND);
+    expect(useEpicDndStore.getState().headerStripDropIndex).toBe(2);
+
+    drag.release();
+
+    const order = useTabsStore.getState().stripOrder.map((ref) => ref.id);
+    expect(order).toHaveLength(4);
+    expect([order[0], order[1], order[3]]).toEqual([
+      "e-alpha",
+      "e-beta",
+      "e-gamma",
+    ]);
+  });
+
+  it("draws no line and opens nothing in By project", async () => {
+    const drag = await dragTileOntoRow("project", IN_BAND);
+    expect(useEpicDndStore.getState().headerStripDropIndex).toBeNull();
+    expect(screen.queryByTestId("tab-drop-indicator")).toBeNull();
+    const before = useTabsStore.getState().items;
+
+    drag.release();
+
+    expect(useTabsStore.getState().items).toEqual(before);
+  });
+
+  it("does not tear the tile off when that release is at the window's edge", async () => {
+    const requestOpen = vi.fn();
+    publishTabDetachHandler({ isAvailable: true, requestOpen });
+    const drag = await dragTileOntoRow("project", AT_EDGE_X);
+    const before = useTabsStore.getState().items;
+
+    drag.release();
+
+    expect(requestOpen).not.toHaveBeenCalled();
+    expect(useTabsStore.getState().items).toEqual(before);
   });
 });

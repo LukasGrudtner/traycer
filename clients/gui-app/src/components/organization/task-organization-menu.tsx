@@ -1,4 +1,5 @@
 import { TaskAppearancePicker } from "./task-appearance-picker";
+import { TaskProjectSubmenu } from "@/components/projects/task-project-submenu";
 import type { HistoryItem } from "@/components/home/data/home-page.data";
 import {
   DropdownMenu,
@@ -85,20 +86,31 @@ export function TaskOrganizationMenu(props: {
   const editGroup = useEditGroupAction(groupId, props.onEditGroup);
   if (organization === null) return null;
   const view = organization.view;
+  // Projects are kept by the app, so the entry asks nothing of the host.
+  const projectEntry = (
+    <TaskProjectSubmenu
+      taskId={props.taskId}
+      title={props.title ?? ""}
+      dropdown={props.dropdown === true}
+    />
+  );
   // A host that has answered and does not have the RPC is the one case worth
   // saying out loud. Everything else - no handshake yet, a readiness flap, a
   // momentary loss of cloud authorization - keeps the account's cached groups
   // on screen and only stops them being changed.
   if (view === undefined)
-    return organization.hostSupport === false ? (
+    return (
       <>
-        <MenuItem disabled>
-          <Group />
-          Update this device to organize tasks
-        </MenuItem>
+        {organization.hostSupport === false ? (
+          <MenuItem disabled>
+            <Group />
+            Update this device to organize tasks
+          </MenuItem>
+        ) : null}
+        {projectEntry}
         <MenuSeparator />
       </>
-    ) : null;
+    );
   const canEditOrganization = organization.supported;
   return (
     <>
@@ -115,6 +127,7 @@ export function TaskOrganizationMenu(props: {
         <Tag />
         Labels
       </MenuItem>
+      {projectEntry}
       <MenuSub>
         <MenuSubTrigger
           disabled={!canEditOrganization}
@@ -244,15 +257,9 @@ export function TaskOrganizationDropdown(props: {
   readonly title: string;
 }) {
   const organization = useOrganization();
-  // The same availability question the menu inside answers, asked the same
-  // way. Hiding the trigger on `supported` alone threw away everything that
-  // change was for: a readiness or authorization flap would take the
-  // account's cached groups off screen, and a host too old for the RPC
-  // would show nothing at all rather than saying so. The trigger appears
-  // when the menu has something to put behind it, and not otherwise.
+  // The trigger appears when the menu has something to put behind it: Project
+  // is there whatever the host has answered.
   if (organization === null) return null;
-  if (organization.view === undefined && organization.hostSupport !== false)
-    return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

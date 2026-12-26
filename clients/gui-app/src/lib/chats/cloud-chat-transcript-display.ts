@@ -11,8 +11,10 @@ import {
   type PresentedContentBlock,
   type PresentedMessage,
 } from "@traycer/protocol/persistence/chat-sync/presentation";
+import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { SnapshotContentBlock } from "@traycer/protocol/persistence/chat-sync/open-harness";
 import { extractPlainTextFromComposerJSONContent } from "@/lib/composer/tiptap-json-content";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 
 /**
  * Presented snapshot -> the flat rows the cloud transcript renders.
@@ -180,7 +182,7 @@ function buildMessage(
       // The composer's own extractor, not a private copy: a user message is
       // rich JSON content, and two different plain-text derivations of the
       // same message would read differently in the two places we show it.
-      body: extractPlainTextFromComposerJSONContent(known.message.content),
+      body: typedPlainText(known.message.content),
       blocks: [],
     };
   }
@@ -261,6 +263,13 @@ function buildBlock(
     missingPayloads,
     fetchablePayloads,
   };
+}
+
+/** A message as the person typed it, without any project context block. */
+function typedPlainText(content: JsonContent): string {
+  return extractPlainTextFromComposerJSONContent(
+    withoutProjectContext(content),
+  );
 }
 
 /**
@@ -382,7 +391,7 @@ function summarizeBlock(block: SnapshotContentBlock): BlockSummary {
     case "steer":
       return {
         label: "Steer",
-        body: extractPlainTextFromComposerJSONContent(block.content),
+        body: typedPlainText(block.content),
         details: NO_DETAILS,
       };
     case "interview":

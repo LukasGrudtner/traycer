@@ -1,5 +1,5 @@
 import { useColumnOverlayPlacement } from "@/components/layout/column-edge-context";
-import { useState } from "react";
+import { use, useState } from "react";
 import type {
   AnimationEvent,
   ComponentPropsWithRef,
@@ -27,6 +27,7 @@ import {
   SIDE_SPLIT_HALF_FOCUSED_CLASS,
   SIDE_SPLIT_HALF_REST_CLASS,
   SIDE_SPLIT_PREVIEW_TILE_CLASS,
+  SIDE_STRIP_NESTED_ROW_CLASS,
   SIDE_TAB_ACTIVE_CLASS,
   SIDE_TAB_DROP_LINE_SEAT_CLASS,
   SIDE_TAB_HOVER_CLASS,
@@ -42,6 +43,7 @@ import {
   SIDE_TAB_TITLE_CLASS,
   SIDE_TAB_TRAILING_CLASS,
 } from "./side-strip-tokens";
+import { StripRowIndentContext } from "./strip-row-indent";
 export type SideTabRowVariant = "expanded" | "collapsed";
 
 /**
@@ -236,6 +238,7 @@ function useWaitingPulse(badge: RailBadgeKind | null): {
 export function SideTabRow(props: SideTabRowProps) {
   const { frame } = props;
   const collapsed = props.variant === "collapsed";
+  const indented = use(StripRowIndentContext);
   const sessionActive = props.session === "active";
   const accent = tabAccentOf(props.tint, props.tile);
   const pulse = useWaitingPulse(props.badge);
@@ -277,7 +280,7 @@ export function SideTabRow(props: SideTabRowProps) {
           "group/side-tab relative flex items-center outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
           collapsed
             ? cn(SIDE_TAB_TILE_CLASS, "shrink-0 justify-center self-center")
-            : expandedBox(props.shape, props.section),
+            : expandedBox(props.shape, props.section, indented),
           collapsed ? collapsedFill(props) : expandedFill(props, sessionActive),
           props.dragSource && "opacity-0",
           frame.className,
@@ -352,10 +355,14 @@ function SideTabDropIndicator(props: {
   );
 }
 
-/** An expanded tab's box: a 32px row (52px with a second line), or a split half. */
+/**
+ * An expanded tab's box: a 32px row (52px with a second line), indented where
+ * it is listed under a header, or a split half.
+ */
 function expandedBox(
   shape: SideTabRowShape,
   section: SideRowSection | null,
+  indented: boolean,
 ): string {
   if (shape !== "row") return SIDE_SPLIT_HALF_CLASS;
   return cn(
@@ -363,6 +370,7 @@ function expandedBox(
     section?.detail !== null &&
       section?.detail !== undefined &&
       SIDE_TAB_TWO_LINE_ROW_CLASS,
+    indented && SIDE_STRIP_NESTED_ROW_CLASS,
   );
 }
 

@@ -41,6 +41,11 @@ import {
   type HeaderTabDragData,
   type HeaderTabSlotDropData,
 } from "@/components/layout/tabs/header-tab-dnd";
+import {
+  fillableSlotDropId,
+  TOP_LEVEL_FILLABLE_TARGET,
+  type TopLevelFillableTarget,
+} from "@/components/layout/tabs/top-level-tab-dnd";
 import { HEADER_STRIP_SCROLL_TEST_ID } from "@/components/layout/tabs/header-strip-geometry";
 import {
   publishTabDetachHandler,
@@ -523,6 +528,119 @@ describe("RootDndProvider on a vertical strip", () => {
       });
     });
   }
+
+  /** As the By project view declares its strip (`data-strip-drops`). */
+  describe("a strip that takes no drops", () => {
+    const inBand = BAND.left.start + STRIP_WIDTH / 2;
+
+    function refuseDrops(view: RenderResult): void {
+      view
+        .getByTestId(HEADER_STRIP_SCROLL_TEST_ID)
+        .setAttribute("data-strip-drops", "none");
+    }
+
+    it("publishes and writes nothing for a keyboard drag", async () => {
+      const view = await mountVerticalStrip("left");
+      refuseDrops(view);
+      const before = useTabsStore.getState().items;
+      const source = view.getByTestId(`row-${ROW_C.stripItemId}`);
+      source.focus();
+      act(() => {
+        fireEvent.keyDown(source, { code: "Space", key: " " });
+      });
+      // The keyboard grabs the row at (0, 0): put its centre over B's.
+      act(() => {
+        fireEvent.pointerMove(source, {
+          clientX: inBand,
+          clientY: 150 - ROW_C.top - ROW_C.height / 2,
+        });
+      });
+
+      const store = useEpicDndStore.getState();
+      // The drag is live, so the nulls below are the refusal's.
+      expect(store.headerStripSourceSize).not.toBeNull();
+      expect(store.headerStripDragState).toBeNull();
+      expect(store.topLevelStripPairPreview).toBeNull();
+
+      await act(async () => {
+        // The keyboard sensor listens for the drop from the next task on.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        fireEvent.keyDown(document, { code: "Space", key: " " });
+      });
+      expect(useTabsStore.getState().items).toEqual(before);
+    });
+
+    it("still fills an empty split slot on the canvas", async () => {
+      useTabsStore.setState({
+        items: [
+          {
+            kind: "split",
+            id: SPLIT_ID,
+            left: { kind: "tab", ref: X },
+            right: { kind: "empty" },
+            focusedSide: "left",
+            routeBackingSide: "left",
+            leftRatio: 0.5,
+          },
+          { kind: "tab", id: itemIdOf(A), ref: A },
+        ],
+        activeItemId: SPLIT_ID,
+        stripOrder: [X, A],
+      });
+      function FillableSlot(): ReactNode {
+        const data: TopLevelFillableTarget = {
+          kind: TOP_LEVEL_FILLABLE_TARGET,
+          splitId: SPLIT_ID,
+          side: "right",
+        };
+        const { setNodeRef } = useDroppable({
+          id: fillableSlotDropId(data.splitId, data.side),
+          data,
+        });
+        return <div ref={setNodeRef} data-testid="fillable-slot" />;
+      }
+      const row: Row = { ...ROWS[0], top: STRIP_TOP };
+      const router = withRouter(() => (
+        <QueryClientProvider client={new QueryClient()}>
+          <RootDndProvider>
+            <VerticalStrip edge="left" rows={[row]} blocks={[]} />
+            <FillableSlot />
+          </RootDndProvider>
+        </QueryClientProvider>
+      ));
+      const view = await act(async () => {
+        const rendered = render(<RouterProvider router={router} />);
+        await router.load();
+        return rendered;
+      });
+      refuseDrops(view);
+      for (const [testId, box] of [
+        [
+          HEADER_STRIP_SCROLL_TEST_ID,
+          rect(BAND.left.start, STRIP_TOP, STRIP_WIDTH, STRIP_HEIGHT),
+        ],
+        [
+          `row-${row.stripItemId}`,
+          rect(BAND.left.start, row.top, STRIP_WIDTH, row.height),
+        ],
+        ["fillable-slot", rect(500, 200, 200, 200)],
+      ] as const) {
+        vi.spyOn(
+          view.getByTestId(testId),
+          "getBoundingClientRect",
+        ).mockReturnValue(box);
+      }
+
+      const drag = pressAndActivate(view, row, inBand, 40);
+      moveTo(drag, 600, 300);
+      releaseAt(drag, 600, 300);
+
+      expect(useTabsStore.getState().items[0]).toMatchObject({
+        kind: "split",
+        right: { kind: "tab", ref: A },
+      });
+    });
+  });
 
   describe("a keyboard drag", () => {
     it("never splits, though the dragged row is in another row's middle", async () => {

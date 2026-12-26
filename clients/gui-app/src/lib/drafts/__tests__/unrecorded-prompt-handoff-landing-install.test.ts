@@ -28,6 +28,7 @@ import {
   resetLandingImageBudgetReservationsForTesting,
   tryReserveLandingImageResidency,
 } from "@/lib/composer/landing-image-budget";
+import { carryingProjectContext } from "@/lib/projects/__tests__/project-context-fixtures";
 import { installFreshIndexedDb } from "@/lib/composer/__tests__/fake-idb";
 import { pngBytesOfSize } from "@/lib/composer/__tests__/image-fixtures";
 import {
@@ -175,6 +176,22 @@ afterEach(() => {
 });
 
 describe("unrecorded prompt handoff - landing install round trip (R5F1)", () => {
+  it("installs a draft without the project context block", async () => {
+    const { draftId } = await buildUnrecordedPromptHandoff({
+      content: carryingProjectContext(textOnlyDoc("keep this text safe")),
+      browserAnnotations: [],
+      reason: REASON,
+      readHashImage: () => Promise.resolve(null),
+      stillCurrent: () => true,
+      returnedSandbox: null,
+      durability: "in-memory",
+    });
+
+    const rendered = contentText(installed(draftId).content);
+    expect(rendered).toContain("keep this text safe");
+    expect(rendered).not.toContain("project-context");
+  });
+
   it("a hash-only prompt whose bytes ARE resolvable locally installs a draft with text and image both", async () => {
     const bytes = pngBytesOfSize(32);
     const hash = sourceHash("source");

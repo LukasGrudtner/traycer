@@ -401,6 +401,44 @@ export const SIDE_STRIP_NAV_TILE_UNKNOWN_DOT_CLASS =
 /** The "Tasks · N" label above the rows. */
 export const SIDE_STRIP_SECTION_LABEL_CLASS =
   "px-2 pt-2 text-overline font-medium uppercase tracking-wide";
+/** A project's header in the By project view: set off from the run above it. */
+export const SIDE_STRIP_PROJECT_HEADER_CLASS =
+  "shrink-0 pt-2 font-semibold [-webkit-app-region:no-drag]";
+/**
+ * The 16px slot a header opens with: its disclosure chevron, or nothing while
+ * it has no rows, so every header's name starts in one place.
+ */
+export const SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS =
+  "flex h-8 w-4 shrink-0 items-center justify-center";
+/** An expanded row under a header starts where the header's name does. */
+export const SIDE_STRIP_NESTED_ROW_CLASS = "ps-9.5";
+/** A split pair's row under a header: its icon starts there too. */
+export const SIDE_STRIP_NESTED_SPLIT_CLASS = "ps-8.5";
+/** A header and its rows, spaced as the list spaces them. */
+export const SIDE_STRIP_PROJECT_GROUP_CLASS = "flex shrink-0 flex-col gap-0.5";
+/**
+ * The room a group with rows keeps under its last one, so the current one's
+ * block holds the 8px foot the joined active row draws below itself (a label
+ * block's 4px inset lets it out). Every such group keeps it, so nothing moves
+ * with the mark: the block's side is 4px more, which its margin gives back.
+ */
+export const SIDE_STRIP_PROJECT_ROWS_END_CLASS = {
+  current: "pb-2",
+  other: "pb-1",
+} as const;
+/**
+ * What turns the current project's group into a label's block
+ * (`SIDE_TAB_GROUP_BLOCK_CLASS`) without moving anything in it: the margins
+ * give back the block's 4px inset, and its top takes the header's own padding
+ * (`SIDE_STRIP_PROJECT_HEADER_CLASS`'s 8px: 4px outside the block, 4px in).
+ * Its fill is stronger than a label's, to read at a glance on a dark ground
+ * and in the neutral colour.
+ */
+export const SIDE_STRIP_CURRENT_PROJECT_CLASS = cn(
+  SIDE_TAB_GROUP_BLOCK_CLASS,
+  "-mx-1 mt-1 -mb-1 [&>[data-project-header]]:pt-0",
+  "[--side-tab-group-strength:22%] dark:[--side-tab-group-strength:22%]",
+);
 /** The foot's account row: avatar, name and host line. */
 export const SIDE_STRIP_ACCOUNT_ROW_CLASS = "h-11 rounded-lg px-2 gap-2";
 /**

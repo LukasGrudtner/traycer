@@ -23,6 +23,13 @@ import {
 } from "react";
 import type { KeyboardEvent } from "react";
 import type { JsonContent } from "@traycer/protocol/common/registry";
+import { ChatMessageProjectContext } from "@/components/chat/chat-message-project-context";
+import {
+  splitProjectContext,
+  withoutProjectContext,
+} from "@/lib/projects/project-context-block";
+import { useTaskContextProject } from "@/components/chat/composer/use-project-context-attach";
+import { ProjectContextChip } from "@/components/projects/project-context-chip";
 import {
   ComposerPromptEditor,
   type ComposerPromptEditorHandle,
@@ -382,10 +389,16 @@ function UserMessageDisplayView({
     () => userMessageDisplayContent(message),
     [message],
   );
+  // The project context a first message carries folds above the person's text.
+  const projectContext = useMemo(
+    () =>
+      displayContent === null ? null : splitProjectContext(displayContent),
+    [displayContent],
+  );
   const body =
     displayContent !== null ? (
       <ComposerContentRenderer
-        content={displayContent}
+        content={projectContext?.rest ?? displayContent}
         variant={undefined}
         className={undefined}
         testId={undefined}
@@ -409,12 +422,20 @@ function UserMessageDisplayView({
   // keeps measuring the (now uncapped) content, so the toggle stays visible.
   const clamped = isOverflowing && !expanded;
   const findUnitId = chatFindMessageContentUnitId(message.id);
-  const copyText = useMemo(
+  // Copy hands back what the person wrote, never the project context block.
+  const copyContent = useMemo(
     () =>
       message.structuredContent === null
+        ? null
+        : withoutProjectContext(message.structuredContent),
+    [message.structuredContent],
+  );
+  const copyText = useMemo(
+    () =>
+      copyContent === null
         ? message.content
-        : composerClipboardPlainText(message.structuredContent),
-    [message.content, message.structuredContent],
+        : composerClipboardPlainText(copyContent),
+    [message.content, copyContent],
   );
 
   return (
@@ -437,6 +458,9 @@ function UserMessageDisplayView({
           <BrowserReferenceChips
             annotations={message.browserAnnotations ?? []}
           />
+          {projectContext === null ? null : (
+            <ChatMessageProjectContext context={projectContext} />
+          )}
           <div
             ref={contentRef}
             data-chat-find-unit={findUnitId}
@@ -465,13 +489,13 @@ function UserMessageDisplayView({
           confirmingDelete={confirmingDelete}
           actions={actions}
           copyText={copyText}
-          structuredContent={message.structuredContent}
+          structuredContent={copyContent}
         />
         <UserMessageTouchMenu
           confirmingDelete={confirmingDelete}
           actions={actions}
           copyText={copyText}
-          structuredContent={message.structuredContent}
+          structuredContent={copyContent}
         />
       </div>
       <MessageDeliveryFooter actions={actions} />
@@ -892,11 +916,24 @@ function InlineUserMessageEditor({
       submit,
     ],
   );
+  const contextProject = useTaskContextProject(
+    editing.includesProjectContext ? editing.currentEpicId : null,
+  );
+  const { onLeaveOutProjectContext } = editing;
   const editorSlot = useMemo(
     () => (
       <>
         <ChatComposerAttachmentsStrip
           taskId={null}
+          epicId={null}
+          editedContextChip={
+            contextProject === null ? null : (
+              <ProjectContextChip
+                project={contextProject}
+                onLeaveOut={onLeaveOutProjectContext}
+              />
+            )
+          }
           content={editing.currentContent}
           editingQueueItemId={null}
           onCancelQueueEdit={null}
@@ -905,7 +942,13 @@ function InlineUserMessageEditor({
         {editor}
       </>
     ),
-    [editing.currentContent, editor, removeImageAttachment],
+    [
+      contextProject,
+      editing.currentContent,
+      editor,
+      onLeaveOutProjectContext,
+      removeImageAttachment,
+    ],
   );
   const toolbar = useMemo(
     () => (

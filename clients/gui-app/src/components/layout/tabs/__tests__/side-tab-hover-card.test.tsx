@@ -16,6 +16,8 @@ import {
   openStoreForTest,
   type OpenedStoreForTest,
 } from "@/stores/epics/open-epic/test-support/open-store-for-test";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { __getOpenEpicRegistryForTests } from "@/lib/registries/epic-session-registry";
 import {
   PARTIAL_ACTIVITY_NOTICE,
@@ -27,6 +29,7 @@ import {
   __setAgentActivityStateForTests,
 } from "@/stores/agent-activity-store";
 import { SideTabHoverCardBody } from "../side-strip/side-tab-hover-card";
+import { RailSectionCard } from "../side-strip/strip-section-detail";
 import type { SideTabLiveAgents } from "../side-strip/agent-meter";
 import { NO_LIVE_AGENTS } from "../side-strip/side-tab-live-agents";
 
@@ -122,14 +125,63 @@ afterEach(() => {
   for (const handle of handles) handle.dispose();
   handles.length = 0;
   __resetAgentActivityStoreForTests();
+  useProjectsStore.setState({ projects: [] });
+  window.localStorage.clear();
+});
+
+describe("RailSectionCard", () => {
+  it("names a filed task's project, with nothing to press", () => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [{ taskId: "epic-filed", title: "Fix login", addedAt: 1 }],
+        }),
+      ],
+    });
+
+    render(
+      <RailSectionCard
+        title="Fix login"
+        projectTaskId="epic-filed"
+        row={{ section: "to-review", outcome: "done", at: null }}
+      />,
+    );
+
+    expect(screen.getByLabelText("Project A").textContent).toBe("Project A");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
 });
 
 describe("SideTabHoverCardBody", () => {
+  it("names a filed task's project, with nothing to press", () => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [{ taskId: "epic-filed", title: "Fix login", addedAt: 1 }],
+        }),
+      ],
+    });
+
+    render(
+      <SideTabHoverCardBody
+        title="Fix login"
+        epicId="epic-filed"
+        projectTaskId="epic-filed"
+        badge={null}
+        agents={NO_LIVE_AGENTS}
+      />,
+    );
+
+    expect(screen.getByLabelText("Project A").textContent).toBe("Project A");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("shows only counts for a cold epic, no invented agent list", () => {
     render(
       <SideTabHoverCardBody
         title="Fix login"
         epicId="epic-cold"
+        projectTaskId={null}
         badge={null}
         agents={agents(2, 1, "covered")}
       />,
@@ -171,6 +223,7 @@ describe("SideTabHoverCardBody", () => {
       <SideTabHoverCardBody
         title="Fix login"
         epicId="epic-warm"
+        projectTaskId={null}
         badge={null}
         agents={agents(1, 1, "covered")}
       />,
@@ -230,6 +283,7 @@ describe("SideTabHoverCardBody", () => {
       <SideTabHoverCardBody
         title="Fix login"
         epicId="epic-warm-untitled"
+        projectTaskId={null}
         badge={null}
         agents={agents(1, 0, "covered")}
       />,
@@ -252,6 +306,7 @@ describe("SideTabHoverCardBody", () => {
       <SideTabHoverCardBody
         title="Fix login"
         epicId="epic-warm-idle"
+        projectTaskId={null}
         badge={null}
         agents={{ ...NO_LIVE_AGENTS, coverage: "covered" }}
       />,
@@ -275,6 +330,7 @@ describe("SideTabHoverCardBody", () => {
         <SideTabHoverCardBody
           title="Fix login"
           epicId={null}
+          projectTaskId={null}
           badge={badge}
           agents={agents(2, 0, "covered")}
         />,
@@ -290,6 +346,7 @@ describe("SideTabHoverCardBody", () => {
       <SideTabHoverCardBody
         title="Fix login"
         epicId={null}
+        projectTaskId={null}
         badge={null}
         agents={agents(1, 0, "covered")}
       />,
@@ -303,6 +360,7 @@ describe("SideTabHoverCardBody", () => {
       <SideTabHoverCardBody
         title="Fix login"
         epicId={null}
+        projectTaskId={null}
         badge={null}
         agents={agents(2, 1, "covered")}
       />,
@@ -317,6 +375,7 @@ describe("SideTabHoverCardBody", () => {
       <SideTabHoverCardBody
         title="Fix login"
         epicId={null}
+        projectTaskId={null}
         badge="approval"
         agents={agents(2, 0, "covered")}
       />,
@@ -335,6 +394,7 @@ describe("SideTabHoverCardBody", () => {
       <SideTabHoverCardBody
         title="Fix login"
         epicId={null}
+        projectTaskId={null}
         badge={null}
         agents={agents(2, 0, "covered")}
       />,
@@ -353,6 +413,7 @@ describe("SideTabHoverCardBody under unserved/indeterminate coverage (F8 round 2
       <SideTabHoverCardBody
         title="Fix login"
         epicId={null}
+        projectTaskId={null}
         badge={null}
         agents={agents(0, 0, "unserved")}
       />,
@@ -369,6 +430,7 @@ describe("SideTabHoverCardBody under unserved/indeterminate coverage (F8 round 2
       <SideTabHoverCardBody
         title="Fix login"
         epicId={null}
+        projectTaskId={null}
         badge={null}
         agents={agents(1, 0, "unserved")}
       />,
@@ -387,6 +449,7 @@ describe("SideTabHoverCardBody under unserved/indeterminate coverage (F8 round 2
       <SideTabHoverCardBody
         title="Fix login"
         epicId={null}
+        projectTaskId={null}
         badge="approval"
         agents={agents(0, 0, "unserved")}
       />,
@@ -404,6 +467,7 @@ describe("SideTabHoverCardBody under unserved/indeterminate coverage (F8 round 2
       <SideTabHoverCardBody
         title="Fix login"
         epicId={null}
+        projectTaskId={null}
         badge={null}
         agents={agents(0, 0, "indeterminate")}
       />,

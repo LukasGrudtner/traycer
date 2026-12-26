@@ -111,7 +111,7 @@ import { nextFrames } from "../support/fixtures.ts";
 //   pulse.   A row going into waiting pulses; the ring reaches 8px past its
 //            row and is painted past the last row at the list's scrolled edge.
 //   top.     F1: the rail is one centred column - expand, Notifications, All
-//            tasks, New Task, a divider, Home, the tiles, the avatar - with an
+//            tasks, Projects, New Task, a divider, Home, the tiles, the avatar - with an
 //            even rhythm and no badge spilling past its tile, and the
 //            expanded top block aligns New Task with Home.
 //   resize.  F9: a real handle drag across the snap point switches the layout
@@ -882,6 +882,7 @@ interface StripTopRead {
   readonly newTask: Box | null;
   readonly newTaskIcon: Box | null;
   readonly newTaskLabel: Box | null;
+  readonly projects: Box | null;
   readonly divider: Box | null;
   readonly home: Box | null;
   readonly homeIcon: Box | null;
@@ -938,6 +939,7 @@ const STRIP_TOP_PROBE = `(() => {
     newTask: box(newTask),
     newTaskIcon: box(newTask?.querySelector("svg") ?? null),
     newTaskLabel: box(q('[data-testid="side-strip-new-task-label"]')),
+    projects: box(q('[data-testid="side-strip-projects-tile"]')),
     divider: box(q('[data-testid="side-strip-rail-divider"]')),
     home: box(homeRow),
     homeIcon: box(homeRow?.querySelector("svg") ?? null),
@@ -960,7 +962,7 @@ const STRIP_TOP_PROBE = `(() => {
   };
 })()`;
 
-/** The collapsed nav tiles (expand, Notifications, All tasks, New Task, the avatar): 32px squares (`size-8`). */
+/** The collapsed nav tiles (expand, Notifications, All tasks, Projects, New Task, the avatar): 32px squares (`size-8`). */
 const STRIP_NAV_TILE = 32;
 /** The rail tile's badge: a 14px disc of the strip's ground (`SIDE_TAB_RAIL_BADGE_CLASS`, D5). */
 const SIDE_TAB_RAIL_BADGE = 14;
@@ -983,6 +985,7 @@ function axisProblems(read: StripTopRead): string[] {
     ["expand", read.toggle],
     ["inbox", read.inbox],
     ["all tasks", read.allTasks],
+    ["projects", read.projects],
     ["new task", read.newTask],
     ["divider", read.divider],
     ["home", read.home],
@@ -1004,12 +1007,13 @@ function axisProblems(read: StripTopRead): string[] {
   return problems;
 }
 
-/** The collapsed nav tiles (expand, Notifications, All tasks, New Task, the avatar) are 32px squares. */
+/** The collapsed nav tiles (expand, Notifications, All tasks, Projects, New Task, the avatar) are 32px squares. */
 function navTileProblems(read: StripTopRead): string[] {
   const tiles: readonly Named[] = [
     ["expand", read.toggle],
     ["inbox", read.inbox],
     ["all tasks", read.allTasks],
+    ["projects", read.projects],
     ["new task", read.newTask],
     ["avatar", read.avatar],
   ];
@@ -1065,7 +1069,8 @@ function rhythmProblems(read: StripTopRead): string[] {
   const navGaps = [
     gapBetween(read.toggle, read.inbox),
     gapBetween(read.inbox, read.allTasks),
-    gapBetween(read.allTasks, read.newTask),
+    gapBetween(read.allTasks, read.projects),
+    gapBetween(read.projects, read.newTask),
   ].filter((value): value is number => value !== null);
   problems.push(...apartProblems("the nav tiles", navGaps));
   const aboveDivider = gapBetween(read.newTask, read.divider);

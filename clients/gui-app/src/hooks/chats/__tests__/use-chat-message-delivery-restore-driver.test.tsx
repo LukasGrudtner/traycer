@@ -4,6 +4,9 @@ import {
   renderHook,
   type RenderHookResult,
 } from "@testing-library/react";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+import { withProjectContext } from "@/lib/projects/project-context-block";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { ChatMessageDelivery } from "@traycer/protocol/host/agent/gui/message-delivery";
@@ -240,6 +243,7 @@ beforeEach(() => {
     drafts: {},
     pendingSubmittedDraftDeletes: {},
   });
+  useProjectsStore.setState({ projects: [] });
   window.localStorage.clear();
   handles = [];
 });
@@ -279,6 +283,36 @@ describe("useChatMessageDeliveryRestoreDriver: merges with the composer draft", 
     expect(merged.content?.at(1)).toEqual(
       typedDraft("my typed draft").content?.at(0),
     );
+  });
+
+  it("merges around a project context block that trails the restored command", () => {
+    const harness = createHarness();
+    handles.push(harness.handle);
+    const callbacks = harness.callbacks();
+    const command = typedDraft("/plan it");
+    useProjectsStore.setState({ projects: [projectFixture({})] });
+    useComposerDraftStore
+      .getState()
+      .replaceDraft(CHAT_ID, typedDraft("my typed draft"), null);
+    emitSnapshot(callbacks, {
+      messageDelivery: withdrawnDelivery("message-1", 1, {
+        restore: withProjectContext(
+          command,
+          "<project-context>\nIntro.\n\n# Project: Project A\n</project-context>",
+        ),
+      }),
+    });
+
+    mountDriver(harness.handle, CHAT_ID, OWNER_ID);
+
+    // The block is held as a mark on the draft, not left between the two texts.
+    const merged = readComposerDraftSnapshot(CHAT_ID);
+    expect(merged.content).toEqual(
+      appendBlocks(command, typedDraft("my typed draft").content ?? []),
+    );
+    expect(
+      useComposerDraftStore.getState().drafts[CHAT_ID]?.projectContextProjectId,
+    ).toBe("project-a");
   });
 
   it("keeps an attachment-only draft after the restored prompt - an image cannot be retyped", () => {

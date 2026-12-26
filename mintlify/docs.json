@@ -55,6 +55,7 @@
                 ]
               },
               "concepts/history",
+              "concepts/projects",
               "concepts/sync-and-offline",
               "concepts/notifications",
               "concepts/search-and-navigation"

@@ -159,6 +159,7 @@ function mountSubmit(
         attachmentPreparationPending: false,
         onSubmitMessage,
         onSideChat: null,
+        epicId: null,
         targetHostId: null,
         queueEditTargetId: props.queueEditTargetId,
         // T5's gate is off in this fixture: it predates the gate and asserts the
@@ -373,6 +374,7 @@ describe("steering a queue edit that changes settings", () => {
         attachmentPreparationPending: false,
         onSubmitMessage: submit,
         onSideChat: null,
+        epicId: null,
         targetHostId: null,
         queueEditTargetId: input.queueEditTargetId,
         getDraftBlobBridgeSupported: () => false,

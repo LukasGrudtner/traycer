@@ -199,6 +199,7 @@ function mountSubmit(args: {
       attachmentPreparationPending: false,
       onSubmitMessage: args.onSubmitMessage,
       onSideChat: null,
+      epicId: null,
       targetHostId: null,
       queueEditTargetId: null,
       getDraftBlobBridgeSupported: () => false,

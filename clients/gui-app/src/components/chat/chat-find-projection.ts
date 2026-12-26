@@ -1,3 +1,4 @@
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import { lexer, type MarkedToken, type Token, type Tokens } from "marked";
 import {
   paintedBotSendOf,
@@ -426,10 +427,13 @@ function chatFindUnitsForMessage(
   // The DISPLAY projection, not the clipboard one: find has to index the text
   // the DOM actually paints, or a `$`-written chip is unfindable by what it
   // reads as and findable by a `/name` the highlighter cannot locate.
+  // The project context is folded, outside the anchor the text paints in.
   const contentText =
     message.structuredContent === null
       ? message.content
-      : composerDisplayPlainText(message.structuredContent);
+      : composerDisplayPlainText(
+          withoutProjectContext(message.structuredContent),
+        );
   return compactUnits([
     chatFindUnit({
       unitId: chatFindMessageContentUnitId(message.id),

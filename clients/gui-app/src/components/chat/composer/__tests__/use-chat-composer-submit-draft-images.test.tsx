@@ -217,6 +217,7 @@ function mountSubmit(args: {
       attachmentPreparationPending: false,
       onSubmitMessage: args.onSubmitMessage,
       onSideChat: null,
+      epicId: null,
       targetHostId: args.targetHostId ?? null,
       queueEditTargetId: null,
       // T5's gate is off by default in these fixtures: most predate it and
@@ -695,6 +696,7 @@ function mountSubmitRerenderable(initial: {
         attachmentPreparationPending: false,
         onSubmitMessage: initial.onSubmitMessage,
         onSideChat: null,
+        epicId: null,
         targetHostId: initial.targetHostId,
         queueEditTargetId: null,
         // A STABLE getter over a mutable source, which is what production
@@ -1060,6 +1062,7 @@ describe("useChatComposerSubmit draft images - /btw re-inlines before forking", 
         attachmentPreparationPending: false,
         onSubmitMessage: submit,
         onSideChat,
+        epicId: null,
         targetHostId: GATE_HOST,
         queueEditTargetId: null,
         getDraftBlobBridgeSupported: () => true,

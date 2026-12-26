@@ -42,6 +42,7 @@ import {
 } from "@/components/layout-editor/regions/region-grammar";
 import { LAYOUT } from "@/components/settings/panels/layout-settings.definitions";
 import { getLayoutSnapshot } from "@/stores/layout/layout-store";
+import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
 import { useSettingsStore } from "@/stores/settings/settings-store";
 
 /**
@@ -365,7 +366,8 @@ function settingUnder(
  * The chip for a hovered setting: its name and value on its part, as a
  * region's chip reads. Where the strip has no room for the part - tabs at the
  * top, or the strip collapsed to its rail - the chip goes on the strip and says
- * why, so pointing at the row always answers on the canvas.
+ * why, so pointing at the row always answers on the canvas. The By project view
+ * has no part, so its chip names it on the strip.
  */
 function settingChip(
   state: Pick<
@@ -381,12 +383,13 @@ function settingChip(
   const { label } = LAYOUT.definitions.sideStripView;
   const { arrangement } = getLayoutSnapshot();
   const part = state.settingNodes.get(state.hoveredSetting);
+  const value = SIDE_STRIP_VIEW_OPTIONS.find(
+    (option) => option.value === arrangement.sideStripView,
+  );
+  const named = `${label} · ${value?.label ?? ""}`;
   if (part !== undefined) {
-    const value = SIDE_STRIP_VIEW_OPTIONS.find(
-      (option) => option.value === arrangement.sideStripView,
-    );
     return {
-      label: `${label} · ${value?.label ?? ""}`,
+      label: named,
       node: part,
       // Under the list: above it is the tab the list belongs to, whose name
       // the chip would cover.
@@ -396,8 +399,14 @@ function settingChip(
   const strip = state.surfaceNodes.get("topBar");
   if (strip === undefined) return null;
   const atTop = arrangement.tabStripPlacement === "top";
+  const { collapsed, dragCollapsed } = useSideTabStripStore.getState();
+  const listed =
+    !atTop &&
+    arrangement.sideStripView === "project" &&
+    !(dragCollapsed ?? collapsed);
+  const why = atTop ? SIDE_STRIP_VIEW_AT_TOP : SIDE_STRIP_VIEW_COLLAPSED;
   return {
-    label: `${label} · ${atTop ? SIDE_STRIP_VIEW_AT_TOP : SIDE_STRIP_VIEW_COLLAPSED}`,
+    label: listed ? named : `${label} · ${why}`,
     node: strip,
     placement: atTop ? "below" : "above",
   };

@@ -173,6 +173,16 @@ interface ComposerToolbarDerived {
 
 export interface ComposerToolbarState extends ComposerToolbarDerived {
   readonly onUserSettingsChange?: (settings: ChatRunSettings) => void;
+  /** Fires as the person picks, before any catalog settles the pick. */
+  readonly onExplicitPick?: (pick: Partial<ChatRunSettings>) => void;
+  /**
+   * What to remember for the agent run with these settings, in order; `null`
+   * remembers them as they are.
+   */
+  readonly agentMemoryWrites?: (
+    hostId: string | null,
+    settings: ChatRunSettings,
+  ) => ReadonlyArray<ChatRunSettings> | null;
   readonly seedKey: string;
   readonly values: ComposerToolbarValues;
   readonly catalog: ComposerToolbarCatalog;
@@ -367,6 +377,7 @@ export function createComposerToolbarStore(
       sandboxRunTarget: null,
 
       setPermission: (next) => {
+        get().onExplicitPick?.({ permissionMode: next });
         update({ permission: next });
       },
       // No permission clamp here: the derived `permission` clamps against the
@@ -389,7 +400,8 @@ export function createComposerToolbarStore(
       // calls would produce. Owns the `HarnessChanged` analytics for this path,
       // which a `"setting"` store skips: its switches are not a composer's.
       applyComposerSelection: ({ selection, reasoning, serviceTier }) => {
-        const previous = get().values;
+        const shown = get();
+        const previous = shown.values;
         if (
           purpose === "run" &&
           previous.selection.harnessId !== selection.harnessId
@@ -423,8 +435,17 @@ export function createComposerToolbarStore(
           serviceTier,
           ultracode: selection.harnessId === "claude" && previous.ultracode,
         });
+        // Re-committing what the composer already shows, as a click on the
+        // current provider does while browsing, is not a pick.
+        if (!showsSameRun(shown, get())) {
+          get().onExplicitPick?.({
+            harnessId: selection.harnessId,
+            model: selection.modelSlug,
+          });
+        }
       },
       setReasoning: (next) => {
+        get().onExplicitPick?.({ reasoningEffort: next });
         update({ reasoning: next });
       },
       setServiceTier: (next) => {
@@ -506,6 +527,18 @@ export function settingsFromDerived(
 interface ToolbarSurfacePolicy {
   readonly purpose: ComposerToolbarPurpose;
   readonly reasoningFallback: ReasoningFallback;
+}
+
+function showsSameRun(
+  left: ComposerToolbarDerived,
+  right: ComposerToolbarDerived,
+): boolean {
+  return (
+    left.selection.harnessId === right.selection.harnessId &&
+    left.selection.modelSlug === right.selection.modelSlug &&
+    left.reasoning === right.reasoning &&
+    left.serviceTier === right.serviceTier
+  );
 }
 
 function deriveToolbarState(

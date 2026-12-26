@@ -119,6 +119,7 @@ export function parseLandingDraft(
     return null;
   }
   const returnedSandbox = parseJsonValue(obj.returnedSandbox) ?? null;
+  const projectBinding = parseJsonValue(obj.projectBinding) ?? null;
   return {
     id: obj.id,
     content,
@@ -134,6 +135,7 @@ export function parseLandingDraft(
     workspace: parseJsonValue(obj.workspace) ?? null,
     closed: typeof obj.closed === "boolean" ? obj.closed : null,
     ...(returnedSandbox === null ? {} : { returnedSandbox }),
+    ...(projectBinding === null ? {} : { projectBinding }),
   };
 }
 

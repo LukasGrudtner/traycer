@@ -220,6 +220,7 @@ function mountSubmit(args: {
       attachmentPreparationPending: false,
       onSubmitMessage: args.onSubmitMessage,
       onSideChat: null,
+      epicId: null,
       targetHostId: null,
       queueEditTargetId: null,
       // T5's gate is off in these fixtures: they predate it and assert the
@@ -859,6 +860,7 @@ describe("useChatComposerSubmit: a refusal at the live re-check is logged", () =
           attachmentPreparationPending: false,
           onSubmitMessage: submit,
           onSideChat: null,
+          epicId: null,
           targetHostId: "host-tab",
           queueEditTargetId: null,
           getDraftBlobBridgeSupported: () => false,

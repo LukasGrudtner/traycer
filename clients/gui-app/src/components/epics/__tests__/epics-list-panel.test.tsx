@@ -116,6 +116,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import type { HistoryItem } from "@/components/home/data/home-page.data";
 import type { HistoryFacets } from "@/hooks/home/use-history-query";
+import { projectsKey } from "@/lib/persist";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { useHistorySearchStore } from "@/stores/home/history-search-store";
 import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
@@ -718,6 +722,9 @@ function RootOutlet(): ReactNode {
 
 describe("<EpicsListPanel />", () => {
   beforeEach(() => {
+    useProjectsStore.setState({ projects: [] });
+    useProjectSurfaceStore.setState({ page: null });
+    // After the resets, which are themselves written.
     window.localStorage.clear();
     testState.items = [historyItem({})];
     testState.availableRepos = [];
@@ -5053,5 +5060,103 @@ describe("<EpicsListPanel />", () => {
     expect(
       screen.queryByRole("region", { name: /^Message matches/ }),
     ).toBeNull();
+  });
+
+  describe("a filed task's row", () => {
+    function fileUnder(title: string): void {
+      useProjectsStore.setState({
+        projects: [
+          projectFixture({
+            tasks: [{ taskId: "epic-from-history", title, addedAt: 1 }],
+          }),
+        ],
+      });
+    }
+
+    it("shows the project's chip, which opens the project rather than the task", async () => {
+      fileUnder("Open from landing");
+      const router = renderPanel("page", "/");
+
+      fireEvent.click(await screen.findByRole("button", { name: "Project A" }));
+
+      expect(useProjectSurfaceStore.getState().page).toEqual({
+        projectId: "project-a",
+        tab: "tasks",
+        noteId: null,
+      });
+      expect(router.state.location.pathname).toBe("/");
+    });
+
+    it("leaves the chip inert in selection mode", async () => {
+      fileUnder("Open from landing");
+      renderPanel("page", "/");
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Select history items" }),
+      );
+
+      expect(screen.getByTestId("epics-list-row-card").textContent).toContain(
+        "Project A",
+      );
+      expect(screen.queryByRole("button", { name: "Project A" })).toBeNull();
+    });
+
+    it("brings the title the project keeps for the task up to date", async () => {
+      fileUnder("Old title");
+
+      renderPanel("page", "/");
+      await screen.findByTestId("epics-list-row-card");
+
+      expect(useProjectsStore.getState().projects[0].tasks[0].title).toBe(
+        "Open from landing",
+      );
+    });
+
+    it("keeps the old title, saying nothing, when storage refuses the new one", async () => {
+      fileUnder("Old title");
+      const toastError = vi.spyOn(toast, "error");
+      const writeThrough = window.localStorage.setItem.bind(
+        window.localStorage,
+      );
+      let refusals = 0;
+      const setItem = vi
+        .spyOn(Storage.prototype, "setItem")
+        .mockImplementation(function refuseProjects(
+          key: string,
+          value: string,
+        ) {
+          if (key === projectsKey(null)) {
+            refusals += 1;
+            throw new DOMException("quota", "QuotaExceededError");
+          }
+          writeThrough(key, value);
+        });
+
+      renderPanel("page", "/");
+      await screen.findByTestId("epics-list-row-card");
+
+      expect(refusals).toBeGreaterThan(0);
+      expect(toastError).not.toHaveBeenCalled();
+      expect(useProjectsStore.getState().projects[0].tasks[0].title).toBe(
+        "Old title",
+      );
+      expect(window.localStorage.getItem(projectsKey(null))).toContain(
+        "Old title",
+      );
+      setItem.mockRestore();
+      toastError.mockRestore();
+    });
+
+    it("keeps the stored title when the row holds only a placeholder", async () => {
+      testState.items = [historyItem({ title: "Untitled" })];
+      fileUnder("Old title");
+
+      renderPanel("page", "/");
+      await screen.findByTestId("epics-list-row-card");
+
+      expect(useProjectsStore.getState().projects[0].tasks[0].title).toBe(
+        "Old title",
+      );
+    });
   });
 });

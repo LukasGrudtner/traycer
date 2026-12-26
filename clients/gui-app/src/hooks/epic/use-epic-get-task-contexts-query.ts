@@ -4,6 +4,7 @@ import {
   GET_TASK_CONTEXTS_MAX_IDS,
   isFoundTaskContext,
   type GetTaskContextsResponse,
+  type TaskContextResult,
   type ListTaskLight,
 } from "@traycer/protocol/host/epic/unary-schemas";
 import type { HostRpcError } from "@traycer-clients/shared/host-transport/host-messenger";
@@ -31,6 +32,8 @@ export interface EpicTaskContextRefetchBatch {
 
 export interface EpicTaskContexts {
   readonly tasksById: ReadonlyMap<string, ListTaskLight>;
+  /** Every verdict the host answered, including those with no row to list. */
+  readonly resolutionsById: ReadonlyMap<string, TaskContextResult>;
   /** Refreshes each mounted context batch once, including inside staleTime. */
   readonly refetch: () => Promise<void>;
   /** Individual query batches so shared History scopes can dedupe by key. */
@@ -139,6 +142,7 @@ function combineTaskContextResults(
   results: Array<UseQueryResult<GetTaskContextsResponse, HostRpcError>>,
 ): CombinedTaskContexts {
   const tasksById = new Map<string, ListTaskLight>();
+  const resolutionsById = new Map<string, TaskContextResult>();
   const localHomedTaskIds = new Set<string>();
   const batchRefetches = results.map((result) => async () => {
     await result.refetch();
@@ -146,6 +150,7 @@ function combineTaskContextResults(
   for (const result of results) {
     if (result.data === undefined) continue;
     for (const [taskId, resolution] of Object.entries(result.data.tasks)) {
+      resolutionsById.set(taskId, resolution);
       if (isFoundTaskContext(resolution)) {
         const recentAt = result.data.recentAtByTaskId?.[taskId];
         tasksById.set(
@@ -162,6 +167,7 @@ function combineTaskContextResults(
   }
   return {
     tasksById,
+    resolutionsById,
     refetch: async () => {
       await Promise.all(batchRefetches.map((refetch) => refetch()));
     },

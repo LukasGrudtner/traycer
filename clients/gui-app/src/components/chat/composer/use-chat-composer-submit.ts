@@ -14,7 +14,10 @@ import type {
 } from "@traycer/protocol/host/agent/gui/subscribe";
 
 import { useChatStore } from "@/stores/composer/chat-store";
-import { readComposerDraftSnapshot } from "@/stores/composer/composer-draft-store";
+import {
+  readComposerDraftSnapshot,
+  useComposerDraftStore,
+} from "@/stores/composer/composer-draft-store";
 import { toast } from "sonner";
 
 import { appLogger } from "@/lib/logger";
@@ -61,6 +64,9 @@ import {
   type ChatComposerSubmitSource,
 } from "@/lib/chats/resolve-steer-submit";
 import { splitLeadingSideChatCommand } from "@/lib/chats/side-chat-command";
+import { chatProjectContextBlock } from "@/components/chat/composer/use-project-context-attach";
+import { contentIsSubmittable } from "@/lib/composer/composer-content";
+import { withProjectContext } from "@/lib/projects/project-context-block";
 import type { ComposerPickerStore } from "@/components/chat/composer/picker/composer-picker-store";
 import type {
   ComposerToolbarStore,
@@ -144,6 +150,8 @@ interface UseChatComposerSubmitArgs {
    * hash-only image node's bytes.
    */
   readonly targetHostId: string | null;
+  /** The task, whose project's context a marked draft sends with it. */
+  readonly epicId: string | null;
   /**
    * The queued prompt this composer is currently editing, or `null` for an
    * ordinary send. Part of the submit INTENT: `onSubmitMessage`'s destination
@@ -215,6 +223,34 @@ export interface ChatComposerSubmitResult {
   };
 }
 
+/**
+ * The first message of a side chat. A bare command opens an empty one: the
+ * project context alone is not a message.
+ */
+function sideChatContent(
+  rest: JsonContent,
+  contextBlock: string | null,
+): JsonContent {
+  return contentIsSubmittable(rest)
+    ? withProjectContext(rest, contextBlock)
+    : rest;
+}
+
+/**
+ * Clears a `/btw` that was handed on. A bare one carried no project context, so
+ * the mark stays on this chat's draft for its next message.
+ */
+function clearSideChatDraft(
+  taskId: string,
+  carriedContext: boolean,
+  clear: () => void,
+): void {
+  const marked = readComposerDraftSnapshot(taskId).projectContextProjectId;
+  clear();
+  if (carriedContext) return;
+  useComposerDraftStore.getState().setProjectContextProject(taskId, marked);
+}
+
 export function useChatComposerSubmit(
   args: UseChatComposerSubmitArgs,
 ): ChatComposerSubmitResult {
@@ -237,6 +273,7 @@ export function useChatComposerSubmit(
     onSubmitMessage,
     onSideChat,
     targetHostId,
+    epicId,
     queueEditTargetId,
     getDraftBlobBridgeSupported,
     getQueuedSteerRestartConfirmationSupported,
@@ -591,6 +628,8 @@ export function useChatComposerSubmit(
           ...liveAnnotationRecords,
         ];
 
+        const contextBlock = chatProjectContextBlock(taskId, epicId);
+
         // A `/btw` prompt never reaches this chat: the remainder is asked in a
         // fork instead. Decided AFTER chip conversion (so a typed `/btw` and a
         // picked chip read the same) and BEFORE the delivery/steer decision
@@ -659,8 +698,13 @@ export function useChatComposerSubmit(
               );
               return;
             }
-            if (onSideChat({ content: sideChat.rest, settings })) {
-              clearAcceptedDraft();
+            const content = sideChatContent(sideChat.rest, contextBlock);
+            if (onSideChat({ content, settings })) {
+              clearSideChatDraft(
+                taskId,
+                contentIsSubmittable(sideChat.rest),
+                clearAcceptedDraft,
+              );
             }
             return;
           }
@@ -680,16 +724,25 @@ export function useChatComposerSubmit(
           steerEnabled: liveSteerInputs.steerEnabled,
           steerProtocolSupported: liveSteerInputs.steerProtocolSupported,
         });
+        // Added last, so it stays the first or last paragraph, the only places
+        // it is read back from.
+        const messageContent = withProjectContext(
+          submittedContent,
+          contextBlock,
+        );
+        // Restoring a refused send goes through `replaceDraft`, which turns
+        // the block back into the draft's mark.
+        const restore: ChatSendRestore = {
+          content: withProjectContext(liveContent, contextBlock),
+          browserAnnotations: liveAnnotationRecords,
+        };
         const sendInput: ChatComposerSubmitInput = {
-          content: submittedContent,
+          content: messageContent,
           contentText: liveContentText,
           attachments,
           settings,
           deliveryPolicy,
-          restore: {
-            content: liveContent,
-            browserAnnotations: liveAnnotationRecords,
-          },
+          restore,
           restartConfirmed: false,
         };
         if (
@@ -704,13 +757,10 @@ export function useChatComposerSubmit(
           const decision = decideSteerSettings(originTurn, settings);
           if (decision.kind === "interrupt_restart") {
             setPendingConflict({
-              content: submittedContent,
+              content: messageContent,
               contentText: liveContentText,
               attachments,
-              restore: {
-                content: liveContent,
-                browserAnnotations: liveAnnotationRecords,
-              },
+              restore,
               settings: decision.newSettings,
               changed: decision.changed,
               originTurnId: originTurn?.turnId ?? null,
@@ -1009,6 +1059,7 @@ export function useChatComposerSubmit(
       // longer reads.
       clearAcceptedDraft,
       editorRef,
+      epicId,
       finalizeSend,
       onSideChat,
       pickerStore,

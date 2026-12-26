@@ -236,9 +236,19 @@ export function useComposerToolbarStore(
       // fetched from - so the record can never land in another host's bucket.
       const state = store.getState();
       if (state.selectionCatalogConfirmed) {
-        useComposerHarnessMemoryStore
-          .getState()
-          .record(state.catalog.hostId, settings);
+        const { hostId } = state.catalog;
+        const memory = useComposerHarnessMemoryStore.getState();
+        const writes = state.agentMemoryWrites?.(hostId, settings) ?? null;
+        if (writes === null) {
+          memory.record(hostId, settings);
+        } else {
+          memory.recordProfileSelection(
+            hostId,
+            settings.harnessId,
+            settings.profileId,
+          );
+          for (const write of writes) memory.record(hostId, write);
+        }
       }
       onSettingsChange?.(settings);
     },
@@ -343,6 +353,8 @@ export function useComposerToolbarStore(
       switchHarness: (harnessId: ProviderId) => {
         if (teamSandboxHarnessBlocked(harnessId)) return;
         commitSelection(store, harnessId, null, null);
+        // Chosen from the palette's list: a pick even when nothing changes.
+        store.getState().onExplicitPick?.({ harnessId });
       },
       selectModel: (harnessId: ProviderId, modelSlug: string) => {
         if (teamSandboxHarnessBlocked(harnessId)) return;

@@ -150,6 +150,7 @@ describe("LandingComposerAttachmentStrip wiring - cloud draft image recovery", (
 
     render(
       <LandingComposerAttachmentStrip
+        leadingAttachments={null}
         content={imageDoc(hash)}
         onRemoveImage={() => undefined}
         hostId="host-a"
@@ -166,6 +167,7 @@ describe("LandingComposerAttachmentStrip wiring - cloud draft image recovery", (
 
     render(
       <LandingComposerAttachmentStrip
+        leadingAttachments={null}
         content={imageDoc(unrecordedHash)}
         onRemoveImage={() => undefined}
         hostId="host-a"

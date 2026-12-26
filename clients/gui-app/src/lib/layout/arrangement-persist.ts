@@ -469,7 +469,9 @@ function persistedSideStripView(
   value: unknown,
   fallback: SideStripView,
 ): SideStripView {
-  return value === "layered" || value === "activity" ? value : fallback;
+  return value === "layered" || value === "activity" || value === "project"
+    ? value
+    : fallback;
 }
 
 function persistedTaskTabLayout(

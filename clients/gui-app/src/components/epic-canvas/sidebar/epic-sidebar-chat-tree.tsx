@@ -329,6 +329,7 @@ import { useEpicChatRecordHead } from "@/hooks/chats/use-epic-chat-record-head";
 import type { ChatRecordHeadStamp } from "@traycer/protocol/host/epic/chat-records";
 import {
   SidebarContextMenuItems,
+  SidebarDropdownMenuItems,
   type SidebarRowMenuEntry,
 } from "@/components/epic-canvas/sidebar/sidebar-row-menu-items";
 import { SidebarRowMoreMenu } from "@/components/epic-canvas/sidebar/sidebar-row-more-menu";
@@ -4343,7 +4344,7 @@ function ChatMoreMenu(props: {
     <SidebarRowMoreMenu
       nodeId={nodeId}
       label={`Agent actions for ${nodeName}`}
-      entries={entries}
+      items={<SidebarDropdownMenuItems entries={entries} />}
       className={cn(
         "absolute right-1 top-1/2 -translate-y-1/2 transition-opacity",
         revealed

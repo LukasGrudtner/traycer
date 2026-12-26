@@ -69,6 +69,7 @@ export function TabGroupEditor(props: {
       />
       <fieldset disabled={!editable} className="min-w-0">
         <TabColorPicker
+          customColorLabel="Custom tab color"
           menu={false}
           color={group.color}
           onChange={(color) => saveGroup(name, color)}

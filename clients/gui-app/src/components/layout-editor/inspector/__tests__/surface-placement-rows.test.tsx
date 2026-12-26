@@ -243,9 +243,11 @@ describe("<SideStripViewRow /> (D8)", () => {
     expect(options.map((node) => node.getAttribute("aria-label"))).toEqual([
       "Tabs only",
       "Tabs and agents",
+      "By project",
     ]);
     expect(options.map((node) => node.getAttribute("aria-checked"))).toEqual([
       "true",
+      "false",
       "false",
     ]);
     expect(screen.getByText("Side tab view")).toBeTruthy();

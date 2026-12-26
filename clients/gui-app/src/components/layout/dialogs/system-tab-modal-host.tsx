@@ -112,16 +112,18 @@ export function SystemTabModalSurface(
         "data-home-touch-scope": "",
         "data-history-navigation-surface": editingTheme ? "blocked" : "allowed",
       }}
-      promoteAriaLabel={`Open ${meta.label} as a tab`}
-      promoteTestId={`system-tab-modal-promote-${active.kind}`}
       closeTestId={`system-tab-modal-close-${active.kind}`}
       // The body gets its say while it is still mounted: promotion unmounts
       // it, and the tab's body mounts only afterwards. A refused promotion
       // leaves the modal open with no tab to take what was handed over, so the
       // body takes it back.
-      onPromote={() => {
-        prepareOverlayForPromotion(active);
-        onPromote(() => abandonOverlayPromotion(active));
+      promote={{
+        ariaLabel: `Open ${meta.label} as a tab`,
+        testId: `system-tab-modal-promote-${active.kind}`,
+        onPromote: () => {
+          prepareOverlayForPromotion(active);
+          onPromote(() => abandonOverlayPromotion(active));
+        },
       }}
       onClose={onClose}
       onEscapeKeyDown={(event) => {

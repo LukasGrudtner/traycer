@@ -96,6 +96,7 @@ export function TaskAppearancePicker({ taskId }: { readonly taskId: string }) {
             className="flex flex-wrap items-center gap-1"
           >
             <TabColorPicker
+              customColorLabel="Custom tab color"
               menu={false}
               onDefault={() => {
                 void organization

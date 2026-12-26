@@ -115,6 +115,7 @@ vi.mock("@/hooks/epic/use-epic-get-task-contexts-query", () => ({
     }
     return {
       tasksById,
+      resolutionsById: new Map(Object.entries(query.data?.tasks ?? {})),
       localHomedTaskIds: new Set(query.data?.localHomedTaskIds ?? []),
       isFetching: query.isFetching,
       isPending: query.isPending,
@@ -355,6 +356,7 @@ describe("tab appearance and grouping controls", () => {
       name: /Couldn't load task organization\. Retry/i,
     });
     expect(screen.queryByRole("menuitem", { name: "Labels" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Project" })).toBeTruthy();
     expect(screen.queryByText("Tab appearance")).toBeNull();
 
     fireEvent.click(retry);

@@ -6,10 +6,22 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { chatActionsStub } from "@/components/epic-canvas/renderers/__tests__/chat-actions-stub";
+import {
+  chatTileUiReducer,
+  createInitialChatTileUiState,
+} from "@/components/epic-canvas/renderers/chat-tile-session-state";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+import type { ChatActions } from "@/hooks/chats/use-chat-actions";
+import {
+  buildProjectContextBlock,
+  withProjectContext,
+} from "@/lib/projects/project-context-block";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock, MockInstance } from "vitest";
-import { useState, type ReactNode } from "react";
+import { useReducer, useState, type ReactNode } from "react";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { ChatExpansionTestProviders } from "@/components/chat/__tests__/chat-expansion-test-providers";
 import { deriveA2AReceivedCollapsibleKey } from "@/components/chat/chat-collapsible-key";
@@ -29,7 +41,10 @@ import {
   type ChatMessageDeliveryPhase,
   type ChatMessageUserActions,
 } from "@/components/chat/chat-message";
-import { deliveringUserMessageActionsFor } from "@/components/epic-canvas/renderers/use-chat-message-actions";
+import {
+  deliveringUserMessageActionsFor,
+  useChatMessageActions,
+} from "@/components/epic-canvas/renderers/use-chat-message-actions";
 import {
   transcriptShowsSetupCard,
   transcriptShowsWorkingRow,
@@ -335,6 +350,17 @@ const AGENT_CONTENT: JsonContent = {
     },
   ],
 };
+
+/** A first message as sent from a task in a project. */
+const SENT_IN_PROJECT = withProjectContext(
+  {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "ship it" }] },
+    ],
+  },
+  buildProjectContextBlock(projectFixture({ instructions: "Keep it short." })),
+);
 
 const STRUCTURED_USER_CONTENT: JsonContent = {
   type: "doc",
@@ -1824,6 +1850,8 @@ function editingUserActions(content: JsonContent): ChatMessageUserActions {
       onSnapshot: () => undefined,
       onSubmit: () => undefined,
       onCancel: () => undefined,
+      includesProjectContext: false,
+      onLeaveOutProjectContext: () => undefined,
     },
     onEdit: () => undefined,
     onDeleteRequest: () => undefined,
@@ -2412,5 +2440,257 @@ describe("<ChatMessage /> sender overline timestamp", () => {
 
     expect(screen.queryByTestId("chat-message-timestamp")).toBeNull();
     expect(screen.getByText("You").parentElement?.textContent).toBe("You");
+  });
+});
+
+describe("<UserMessageBody /> a message sent in a project", () => {
+  afterEach(cleanup);
+
+  it("folds the project context into one row above what the person wrote", () => {
+    render(
+      <UserMessageBody
+        actions={null}
+        message={{
+          ...plainUserMessage("unused"),
+          structuredContent: SENT_IN_PROJECT,
+        }}
+      />,
+    );
+
+    const row = screen.getByRole("button", {
+      name: "Project context: Project A",
+    });
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText("ship it")).not.toBeNull();
+    expect(screen.queryByText(/Keep it short/)).toBeNull();
+
+    fireEvent.click(row);
+
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(/Keep it short/)).not.toBeNull();
+  });
+});
+
+describe("<UserMessageBody /> copying a message sent in a project", () => {
+  afterEach(cleanup);
+
+  it("copies what the person wrote, plain and rich, without the project context", async () => {
+    const clipboard = installRichClipboardMock();
+    try {
+      render(
+        <TooltipProvider>
+          <UserMessageBody
+            actions={null}
+            message={{
+              ...plainUserMessage("unused"),
+              structuredContent: withProjectContext(
+                STRUCTURED_USER_CONTENT,
+                buildProjectContextBlock(
+                  projectFixture({ instructions: "Keep it short." }),
+                ),
+              ),
+            }}
+          />
+        </TooltipProvider>,
+      );
+
+      fireEvent.click(screen.getByLabelText("Copy message"));
+
+      await waitFor(() => {
+        expect(clipboard.write).toHaveBeenCalledTimes(1);
+      });
+      const payload = clipboard.payloads[0];
+      const html = await payload["text/html"].text();
+      expect(parseComposerClipboardHtml(html)).toEqual(STRUCTURED_USER_CONTENT);
+      expect(await payload["text/plain"].text()).not.toContain("Keep it short");
+    } finally {
+      clipboard.restore();
+    }
+  });
+});
+
+describe("editing a message sent in a project", () => {
+  const TYPED: JsonContent = {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "ship it" }] },
+    ],
+  };
+  const filedProject = projectFixture({
+    instructions: "Old rule.",
+    tasks: [{ taskId: "epic-1", title: "Task", addedAt: 1 }],
+  });
+  const sentBlock = buildProjectContextBlock(filedProject);
+  const editUserMessage = vi.fn<ChatActions["editUserMessage"]>(() => ({
+    clientActionId: "action-1",
+    messageId: "sent-message-1",
+  }));
+  const chatActions = chatActionsStub(editUserMessage);
+
+  function EditableMessage(props: { readonly message: ChatMessageModel }) {
+    const [state, dispatchUi] = useReducer(
+      chatTileUiReducer,
+      undefined,
+      createInitialChatTileUiState,
+    );
+    const actions = useChatMessageActions({
+      dispatchUi,
+      activeInlineEdit: state.inlineEdit,
+      canModifyMessages: true,
+      canAct: true,
+      messageDelivery: null,
+      setupCardShown: false,
+      workingRowShown: false,
+      interviewDeliveryRetryProtocolSupported: true,
+      currentComposerSettings: {
+        ultracode: false,
+        harnessId: "claude",
+        model: "claude-sonnet",
+        permissionMode: "supervised",
+        reasoningEffort: null,
+        serviceTier: null,
+        agentMode: "regular",
+        profileId: null,
+      },
+      editSettings: {
+        ultracode: false,
+        harnessId: "claude",
+        model: "claude-sonnet",
+        permissionMode: "supervised",
+        reasoningEffort: null,
+        serviceTier: null,
+        agentMode: "regular",
+        profileId: null,
+      },
+      slashCatalog: null,
+      mentionRoots: [],
+      fallbackToGlobalMentionRoots: true,
+      currentEpicId: "epic-1",
+      node: { id: "chat-1", instanceId: "instance-1", name: "Chat" },
+      chatTitle: null,
+      chatParentId: null,
+      messages: [],
+      events: [],
+      transcriptWindow: null,
+      profile: { userId: "user-1", userName: "Tester", email: "t@example.com" },
+      chatActions,
+      pendingActions: {},
+      acceptedActions: {},
+      confirmingDeleteMessageId: null,
+      setForkTarget: () => undefined,
+      worktreeBinding: null,
+      revertOnEditOpen: state.revertOnEditOpen,
+      queuedCount: 0,
+      getDraftBlobBridgeSupported: () => false,
+    });
+    const offered = actions.messageActionsFor(props.message);
+    return (
+      <TooltipProvider>
+        <UserMessageBody
+          actions={offered?.type === "user" ? offered : null}
+          message={props.message}
+        />
+      </TooltipProvider>
+    );
+  }
+
+  async function openEditor(structuredContent: JsonContent): Promise<void> {
+    render(
+      <EditableMessage
+        message={{
+          ...plainUserMessage("unused"),
+          structuredContent,
+          persistentMessageId: "persistent-1",
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    await screen.findByRole("button", { name: "Send edit" });
+  }
+
+  async function save(): Promise<JsonContent> {
+    const send = screen.getByRole("button", { name: "Send edit" });
+    await waitFor(() => {
+      expect(send.hasAttribute("disabled")).toBe(false);
+    });
+    fireEvent.click(send);
+    await waitFor(() => {
+      expect(editUserMessage).toHaveBeenCalledTimes(1);
+    });
+    return editUserMessage.mock.calls[0][0].content;
+  }
+
+  beforeEach(() => {
+    editUserMessage.mockClear();
+    useProjectsStore.setState(useProjectsStore.getInitialState(), true);
+    useProjectsStore.setState({ projects: [filedProject] });
+  });
+  afterEach(cleanup);
+
+  it("opens on the typed text, with the context as a chip", async () => {
+    await openEditor(withProjectContext(TYPED, sentBlock));
+
+    expect(screen.getByTestId("project-context-chip")).not.toBeNull();
+    expect(screen.getByText("ship it")).not.toBeNull();
+    expect(screen.queryByText(/Old rule/)).toBeNull();
+  });
+
+  it("saves the project as it is now, not the block that was sent", async () => {
+    await openEditor(withProjectContext(TYPED, sentBlock));
+    const changed = { ...filedProject, instructions: "New rule." };
+    act(() => {
+      useProjectsStore.setState({ projects: [changed] });
+    });
+
+    expect(await save()).toEqual(
+      withProjectContext(TYPED, buildProjectContextBlock(changed)),
+    );
+  });
+
+  it.each([
+    [
+      "the task left the project",
+      () =>
+        useProjectsStore.getState().unfileTask({ taskId: "epic-1", now: 2 }),
+    ],
+    [
+      "the project was archived",
+      () =>
+        useProjectsStore.getState().setProjectArchived({
+          projectId: "project-a",
+          archived: true,
+          now: 2,
+        }),
+    ],
+    [
+      "the project was deleted",
+      () =>
+        useProjectsStore.getState().deleteProject({ projectId: "project-a" }),
+    ],
+  ])("saves only the typed text once %s", async (_name, change) => {
+    await openEditor(withProjectContext(TYPED, sentBlock));
+    act(() => {
+      change();
+    });
+
+    expect(await save()).toEqual(TYPED);
+  });
+
+  it("saves only the typed text once the chip is removed", async () => {
+    await openEditor(withProjectContext(TYPED, sentBlock));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Leave out project context" }),
+    );
+
+    expect(screen.queryByTestId("project-context-chip")).toBeNull();
+    expect(await save()).toEqual(TYPED);
+  });
+
+  it("adds no context to a message that carried none", async () => {
+    await openEditor(TYPED);
+
+    expect(screen.queryByTestId("project-context-chip")).toBeNull();
+    expect(await save()).toEqual(TYPED);
   });
 });

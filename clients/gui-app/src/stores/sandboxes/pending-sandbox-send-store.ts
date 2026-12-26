@@ -10,6 +10,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { WorktreeIntent } from "@traycer/protocol/host/worktree-schemas";
 import type { BrowserAnnotationRecord } from "@traycer/protocol/persistence/epic/schemas";
+import type { LandingProjectBinding } from "@/lib/projects/landing-project-binding";
 import type { ChatQueueDeliveryPolicy } from "@traycer/protocol/host/agent/gui/subscribe";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
 import type {
@@ -128,6 +129,13 @@ export interface PendingSandboxSend {
   readonly epicId: string;
   readonly request: PendingSandboxSendRequest;
   readonly content: JsonContent;
+  /**
+   * The Start page draft's project, which a draft the message is given back to
+   * takes. Read back through `parseLandingProjectBinding`.
+   */
+  readonly projectBinding?: LandingProjectBinding | null;
+  /** `content` holds a project context block this send added to what was typed. */
+  readonly projectContextAdded?: boolean;
   /** The message as plain text, for the pending bubble and the fallback name. */
   readonly text: string;
   readonly settings: ChatRunSettings;

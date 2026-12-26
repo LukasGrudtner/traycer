@@ -9,6 +9,12 @@ import {
 } from "@/components/layout/dialogs/dialog-outside-guard";
 import { BackdropDimSource } from "@/components/ui/backdrop-dim-source";
 
+interface PromotableModalPromote {
+  readonly ariaLabel: string;
+  readonly testId: string;
+  readonly onPromote: () => void;
+}
+
 interface PromotableModalFrameProps {
   readonly icon: ReactNode;
   readonly title: string;
@@ -16,10 +22,9 @@ interface PromotableModalFrameProps {
   readonly contentClassName: string;
   /** Extra `data-*` attributes spread onto the content (debug/test hooks). */
   readonly dataAttributes: Record<string, string>;
-  readonly promoteAriaLabel: string;
-  readonly promoteTestId: string;
+  /** The title bar's "Open as tab" button; `null` for a surface that is only a modal. */
+  readonly promote: PromotableModalPromote | null;
   readonly closeTestId: string;
-  readonly onPromote: () => void;
   readonly onClose: () => void;
   /**
    * The dialog's Escape hook. `preventDefault()` keeps the modal open — for a
@@ -120,17 +125,19 @@ export function PromotableModalFrame(
           <div className="ml-auto flex items-center gap-1">
             {/* No promote on phones: the strip-tab surface it opens isn't
                 mobile-ready, and below md the modal is already full-screen. */}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="max-md:hidden"
-              aria-label={props.promoteAriaLabel}
-              data-testid={props.promoteTestId}
-              onClick={props.onPromote}
-            >
-              <SquareArrowOutUpRight />
-            </Button>
+            {props.promote === null ? null : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="max-md:hidden"
+                aria-label={props.promote.ariaLabel}
+                data-testid={props.promote.testId}
+                onClick={props.promote.onPromote}
+              >
+                <SquareArrowOutUpRight />
+              </Button>
+            )}
             <DialogPrimitive.Close asChild>
               <Button
                 type="button"

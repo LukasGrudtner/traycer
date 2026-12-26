@@ -58,6 +58,9 @@ export const worktreeIntentMemoryKey = (identity: string | null): string =>
 export const worktreeIntentStagingKey = (identity: string | null): string =>
   scopedPersistKey("worktree-intent-staging", scopeBucket(identity));
 
+export const projectsKey = (identity: string | null): string =>
+  scopedPersistKey(STORE_KEYS.projects, scopeBucket(identity));
+
 export const epicCanvasKey = (identity: string | null): string =>
   scopedPersistKey("epic-canvas", scopeBucket(identity));
 
@@ -213,7 +216,7 @@ export interface PersistStoreEntry {
 }
 
 export const PERSIST_STORES = [
-  // ── Scoped zustand stores (11) ───────────────────────────────────────────
+  // ── Scoped zustand stores (12) ───────────────────────────────────────────
   {
     camelName: "composerRunSettings",
     leaf: "composer-run-settings",
@@ -234,6 +237,7 @@ export const PERSIST_STORES = [
     leaf: "worktree-intent-staging",
     kind: "scoped",
   },
+  { camelName: "projects", leaf: "projects", kind: "scoped" },
   { camelName: "epicCanvas", leaf: "epic-canvas", kind: "scoped" },
   {
     camelName: "landingTerminals",

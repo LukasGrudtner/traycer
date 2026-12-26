@@ -278,6 +278,28 @@ describe("deleteComposerDraftRow routes the host tombstone itself (critique C1)"
     expect(after?.draftId).not.toBe(draftId);
   });
 
+  it("Undo restores the project context mark", async () => {
+    const log = emptyLog();
+    const draftId = await publishChatDraft(log);
+    releaseDraftMirrorSession(HOST_ID);
+    useComposerDraftStore
+      .getState()
+      .setProjectContextProject(CHAT_ID, "project-a");
+
+    const outcome = deleteComposerDraftRow(
+      { chatId: CHAT_ID, draftId, ownerHostId: HOST_ID, foreign: false },
+      fakeClient(log) as never,
+    );
+    if (!outcome.deleted || outcome.undo === null) {
+      throw new Error("expected an undoable delete");
+    }
+    expect(outcome.undo()).toBe(true);
+
+    expect(
+      useComposerDraftStore.getState().drafts[CHAT_ID]?.projectContextProjectId,
+    ).toBe("project-a");
+  });
+
   it("Undo of an unmounted chat publishes the replacement row on the owner host, so it lists again", async () => {
     const log = emptyLog();
     const draftId = await publishChatDraft(log);

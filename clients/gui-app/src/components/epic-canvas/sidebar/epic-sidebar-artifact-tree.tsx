@@ -176,9 +176,11 @@ import type {
 } from "@/stores/epics/open-epic/types";
 import {
   SidebarContextMenuItems,
+  SidebarDropdownMenuItems,
   type SidebarRowMenuEntry,
 } from "@/components/epic-canvas/sidebar/sidebar-row-menu-items";
 import { SidebarRowMoreMenu } from "@/components/epic-canvas/sidebar/sidebar-row-more-menu";
+import { WithSaveToProjectEntry } from "@/components/epic-canvas/sidebar/with-save-to-project-entry";
 import { useSidebarRowDropdownMount } from "@/components/epic-canvas/sidebar/use-sidebar-row-dropdown-mount";
 
 interface ArtifactTreePanelBodyProps {
@@ -1380,6 +1382,13 @@ function ArtifactNodeShell(props: ArtifactNodeShellProps) {
     onStartRename,
     onPerformDelete,
   });
+  const markdown = useEpicStore((state) =>
+    isMarkdownArtifactKind(state.artifacts.byId[nodeId]?.kind),
+  );
+  const saveTestIds = {
+    dropdown: `epic-sidebar-save-to-project-${nodeId}`,
+    context: `epic-sidebar-context-save-to-project-${nodeId}`,
+  };
 
   return (
     <li
@@ -1395,7 +1404,19 @@ function ArtifactNodeShell(props: ArtifactNodeShellProps) {
         contextMenu={
           !isRenaming && !selectionMode ? (
             <ContextMenuContent>
-              <SidebarContextMenuItems entries={rowMenuEntries} />
+              <WithSaveToProjectEntry
+                epicId={epicId}
+                nodeId={nodeId}
+                nodeName={nodeName}
+                markdown={markdown}
+                testIds={saveTestIds}
+              >
+                {(saveEntries) => (
+                  <SidebarContextMenuItems
+                    entries={[...saveEntries, ...rowMenuEntries]}
+                  />
+                )}
+              </WithSaveToProjectEntry>
             </ContextMenuContent>
           ) : null
         }
@@ -1459,7 +1480,21 @@ function ArtifactNodeShell(props: ArtifactNodeShellProps) {
           <ArtifactMoreMenu
             nodeId={nodeId}
             nodeName={nodeName}
-            entries={rowMenuEntries}
+            items={
+              <WithSaveToProjectEntry
+                epicId={epicId}
+                nodeId={nodeId}
+                nodeName={nodeName}
+                markdown={markdown}
+                testIds={saveTestIds}
+              >
+                {(saveEntries) => (
+                  <SidebarDropdownMenuItems
+                    entries={[...saveEntries, ...rowMenuEntries]}
+                  />
+                )}
+              </WithSaveToProjectEntry>
+            }
           />
         ) : null}
       </SidebarReparentRowDropWrapper>
@@ -2069,14 +2104,14 @@ function useArtifactRowMenuEntries(
 function ArtifactMoreMenu(props: {
   readonly nodeId: string;
   readonly nodeName: string;
-  readonly entries: ReadonlyArray<SidebarRowMenuEntry>;
+  readonly items: ReactNode;
 }) {
-  const { nodeId, nodeName, entries } = props;
+  const { nodeId, nodeName, items } = props;
   return (
     <SidebarRowMoreMenu
       nodeId={nodeId}
       label={`Artifact actions for ${nodeName}`}
-      entries={entries}
+      items={items}
       className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/tree-item:opacity-100 aria-expanded:opacity-100"
     />
   );

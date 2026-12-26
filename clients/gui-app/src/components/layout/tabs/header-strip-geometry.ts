@@ -92,6 +92,12 @@ function readStripEdge(value: string | undefined): StripEdge | null {
 export interface HeaderStripDeclaration {
   readonly axis: StripAxis;
   readonly contentDirection: ContentDirection;
+  /**
+   * `false` where nothing can be dropped into the strip
+   * (`data-strip-drops="none"`): no reorder, label change or pair of a tab, and
+   * no canvas tile or sidebar row opened there.
+   */
+  readonly acceptsDrops: boolean;
 }
 
 /**
@@ -109,6 +115,7 @@ export function readHeaderStripSession(): HeaderStripDeclaration | null {
   return {
     axis: stripAxisOf(axisId),
     contentDirection: contentDirectionOf(edge),
+    acceptsDrops: strip.dataset.stripDrops !== "none",
   };
 }
 

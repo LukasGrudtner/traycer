@@ -46,6 +46,10 @@ export function commitSelection(
     reasoning: resolved.reasoningEffort ?? "",
     serviceTier: resolved.serviceTier ?? "",
   });
+  // A model chosen by name is a pick even when it is the one already shown.
+  if (modelSlug !== null) {
+    store.getState().onExplicitPick?.({ harnessId, model: modelSlug });
+  }
 }
 
 /**

@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+import { withProjectContext } from "@/lib/projects/project-context-block";
 import type { BrowserAnnotationRecord } from "@/lib/browser-view/annotation/browser-annotation-record";
 import type { WorktreeIntent } from "@traycer/protocol/host/worktree-schemas";
 import {
@@ -8,12 +11,18 @@ import {
 import {
   pendingSandboxRecoveryDraftId,
   returnPendingSandboxMessage,
+  returnPendingSandboxSend,
+  returnPendingSandboxSendToDraft,
 } from "@/lib/sandboxes/pending-sandbox-send";
 import { holdPendingSandboxSendOwnership } from "@/lib/sandboxes/pending-sandbox-send-ownership";
 import { useAuthStore } from "@/stores/auth/auth-store";
 import { useComposerDraftStore } from "@/stores/composer/composer-draft-store";
 import { useStagedSandboxStore } from "@/stores/composer/staged-sandbox-store";
-import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
+import {
+  landingDraftProjectBinding,
+  useLandingDraftStore,
+} from "@/stores/home/landing-draft-store";
+import { useNewConversationModalStore } from "@/stores/epics/new-conversation-modal-store";
 import { usePendingSandboxSendStore } from "@/stores/sandboxes/pending-sandbox-send-store";
 import {
   MESSAGE_CONTENT,
@@ -134,6 +143,7 @@ beforeEach(() => {
   localStorage.clear();
   usePendingSandboxSendStore.setState({ sends: {} });
   useStagedSandboxStore.setState({ bySurface: {} });
+  useProjectsStore.setState({ projects: [] });
   useLandingDraftStore.setState({ drafts: [], activeDraftId: null });
   // clearDraft drops the annotation sidecar too: an earlier case's annotations
   // would otherwise make this composer read as occupied.
@@ -418,4 +428,196 @@ describe("returnPendingSandboxMessage through the unrecorded-prompt handoff", ()
     );
     release();
   });
+});
+
+const BLOCK =
+  "<project-context>\nIntro.\n\n# Project: Project A\n</project-context>";
+const WITH_BLOCK = withProjectContext(MESSAGE_CONTENT, BLOCK);
+const BINDING = {
+  projectId: "project-a",
+  includeContext: true,
+  applied: {
+    hostId: "host-a",
+    harnessId: "codex",
+    model: "gpt-project",
+    reasoningEffort: "high",
+    permissionMode: "full_access",
+    replaced: null,
+  },
+  picked: {
+    model: false,
+    reasoningEffort: false,
+    permissionMode: false,
+    folders: [],
+  },
+};
+
+describe("a message sent with project context, given back to its chat", () => {
+  it.each([
+    { carrying: "nothing else", worktreeIntent: null },
+    { carrying: "a worktree intent", worktreeIntent: INTENT },
+  ])(
+    "shows the typed text and marks the chat, carrying $carrying",
+    async ({ worktreeIntent }) => {
+      useAuthStore
+        .getState()
+        .setSignedIn(
+          { userId: "user-1", userName: "U", email: "u@example.com" },
+          { userId: "user-1", username: "U" },
+          [],
+        );
+      useProjectsStore.setState({ projects: [projectFixture({})] });
+      usePendingSandboxSendStore.getState().add(
+        pendingSend({
+          id: SEND_ID,
+          content: WITH_BLOCK,
+          projectContextAdded: true,
+          request: {
+            kind: "message",
+            chatId: CHAT_ID,
+            ...(worktreeIntent === null ? {} : { worktreeIntent }),
+          },
+        }),
+      );
+      const owner = holdPendingSandboxSendOwnership(SEND_ID);
+      expect(await owner.ready).toBe(true);
+
+      await returnPendingSandboxMessage(SEND_ID, false, true);
+
+      const draft = useComposerDraftStore.getState().drafts[CHAT_ID];
+      expect(draft?.projectContextProjectId).toBe("project-a");
+      expect(JSON.stringify(draft?.content)).not.toContain("project-context");
+      expect(draft?.content.content?.at(0)).toEqual(
+        MESSAGE_CONTENT.content?.at(0),
+      );
+      owner.release();
+    },
+  );
+});
+
+describe("a project task's message given back before its task had it", () => {
+  let release: () => void = () => undefined;
+
+  beforeEach(async () => {
+    useAuthStore
+      .getState()
+      .setSignedIn(
+        { userId: "user-1", userName: "U", email: "u@example.com" },
+        { userId: "user-1", username: "U" },
+        [],
+      );
+    useNewConversationModalStore.setState(
+      useNewConversationModalStore.getInitialState(),
+      true,
+    );
+    usePendingSandboxSendStore.getState().add(
+      pendingSend({
+        id: SEND_ID,
+        content: WITH_BLOCK,
+        projectBinding: BINDING,
+        projectContextAdded: true,
+      }),
+    );
+    const owner = holdPendingSandboxSendOwnership(SEND_ID);
+    expect(await owner.ready).toBe(true);
+    release = owner.release;
+  });
+
+  afterEach(() => {
+    release();
+  });
+
+  it("returns the typed text to the task's new-agent composer", () => {
+    returnPendingSandboxSend(SEND_ID);
+
+    expect(
+      useNewConversationModalStore.getState().draftPatchesByEpicId["epic-1"]
+        ?.content,
+    ).toEqual(MESSAGE_CONTENT);
+  });
+
+  it("returns it to a draft as typed, in its project with what the project applied", () => {
+    const returned = returnPendingSandboxSendToDraft(SEND_ID);
+    if (returned.kind !== "landing-draft") throw new Error("expected a draft");
+
+    const state = useLandingDraftStore.getState();
+    expect(state.drafts.map((draft) => draft.content)).toEqual([
+      MESSAGE_CONTENT,
+    ]);
+    expect(landingDraftProjectBinding(state, returned.draftId)).toEqual(
+      BINDING,
+    );
+  });
+});
+
+describe("a message with context saved to Drafts from an occupied chat composer", () => {
+  const filed = projectFixture({
+    tasks: [{ taskId: "epic-1", title: "Fix login", addedAt: 1 }],
+  });
+
+  it.each([
+    {
+      sent: "with a block, its project active",
+      content: WITH_BLOCK,
+      project: filed,
+      bound: "project-a",
+    },
+    {
+      sent: "with no block",
+      content: MESSAGE_CONTENT,
+      project: filed,
+      bound: null,
+    },
+    {
+      sent: "with a block, its project archived",
+      content: WITH_BLOCK,
+      project: { ...filed, archived: true },
+      bound: null,
+    },
+  ])(
+    "binds the recovery draft to the task's project only when due: $sent",
+    async ({ content, project, bound }) => {
+      useProjectsStore.setState({ projects: [project] });
+      useComposerDraftStore
+        .getState()
+        .replaceDraft(CHAT_ID, OCCUPIED_DOC, null);
+      const recoveryId = pendingSandboxRecoveryDraftId(SEND_ID);
+      handoff.mockImplementation(() => {
+        useLandingDraftStore.getState().createDraftWithId(recoveryId, null);
+        const outcome: PromptHandoffOutcome = {
+          draftId: recoveryId,
+          readsSettled: Promise.resolve(),
+        };
+        return Promise.resolve(outcome);
+      });
+      useAuthStore
+        .getState()
+        .setSignedIn(
+          { userId: "user-1", userName: "U", email: "u@example.com" },
+          { userId: "user-1", username: "U" },
+          [],
+        );
+      usePendingSandboxSendStore.getState().add(
+        pendingSend({
+          id: SEND_ID,
+          content,
+          request: { kind: "message", chatId: CHAT_ID },
+        }),
+      );
+      const owner = holdPendingSandboxSendOwnership(SEND_ID);
+      expect(await owner.ready).toBe(true);
+
+      await returnPendingSandboxMessage(SEND_ID, false, true);
+
+      const binding = landingDraftProjectBinding(
+        useLandingDraftStore.getState(),
+        recoveryId,
+      );
+      expect(binding?.projectId ?? null).toBe(bound);
+      expect(binding?.includeContext ?? null).toBe(
+        bound === null ? null : true,
+      );
+      owner.release();
+    },
+  );
 });

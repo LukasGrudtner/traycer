@@ -70,6 +70,9 @@ export interface ChatMessageEditing {
   ) => void;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
+  /** Saving adds the task's project context to the message. */
+  readonly includesProjectContext: boolean;
+  readonly onLeaveOutProjectContext: () => void;
 }
 
 export interface ChatMessageForkAction {

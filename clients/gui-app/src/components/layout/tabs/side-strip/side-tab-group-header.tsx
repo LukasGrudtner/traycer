@@ -148,6 +148,7 @@ export function SideTabGroupHeader(props: SideTabGroupHeaderProps): ReactNode {
           <CollapsedGroupBadge
             memberEntities={props.memberEntities}
             size={props.variant === "collapsed" ? "tile" : "leading"}
+            testId="side-tab-group-badge"
           />
         ) : null}
       </button>
@@ -156,14 +157,15 @@ export function SideTabGroupHeader(props: SideTabGroupHeaderProps): ReactNode {
 }
 
 /**
- * A collapsed group's worst member notification, read from the strip's
- * indicator batch. Mounted only while the group is collapsed, so an expanded
- * header does not subscribe to the notifications store. Running is never a
- * badge: the meter carries it (D5).
+ * The worst notification among the rows a header hides (a collapsed group's, a
+ * folded project's), read from the strip's indicator batch. Mounted only while
+ * they are hidden, so an open header does not subscribe to the notifications
+ * store. Running is never a badge: the meter carries it (D5).
  */
-function CollapsedGroupBadge(props: {
+export function CollapsedGroupBadge(props: {
   readonly memberEntities: ReadonlyArray<HostNotificationsEntityRef>;
   readonly size: "tile" | "leading";
+  readonly testId: string;
 }): ReactNode {
   const indicators = useContext(NotificationIndicatorsContext);
   const byId = useAppLocalNotificationsStore((state) => state.byId);
@@ -176,11 +178,7 @@ function CollapsedGroupBadge(props: {
   );
   if (badge === null) return null;
   const mark = (
-    <SideTabRailBadge
-      kind={badge}
-      size={props.size}
-      testId="side-tab-group-badge"
-    />
+    <SideTabRailBadge kind={badge} size={props.size} testId={props.testId} />
   );
   // A header's badge is its trailing status, in the row; a tile's is cut into
   // the tile's corner.

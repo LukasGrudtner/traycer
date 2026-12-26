@@ -37,6 +37,11 @@ import type { ChatForkDialogTarget } from "@/components/chat/chat-fork-dialog";
 import type { StagedSandboxTarget } from "@/stores/composer/staged-sandbox-store";
 import type { ChatSurfaceNode } from "./chat-tile-types";
 import {
+  withoutProjectContext,
+  withProjectContext,
+} from "@/lib/projects/project-context-block";
+import { taskProjectContextBlock } from "@/components/chat/composer/use-project-context-attach";
+import {
   editSubmitNeedsRevertPrompt,
   resolveRevertScope,
   revertPromptArtifactCount,
@@ -526,7 +531,10 @@ export function useChatMessageActions(
       ) {
         return;
       }
-      const content = structuredClone(message.structuredContent);
+      // The editor holds what the person wrote; the send puts the block back.
+      const content = structuredClone(
+        withoutProjectContext(message.structuredContent),
+      );
       // Minted here, not in the reducer: React may invoke a reducer twice and
       // `uuidv4()` would answer differently each time.
       const sessionId = uuidv4();
@@ -585,9 +593,14 @@ export function useChatMessageActions(
       if (sender === null) return;
       const sent = chatActions.editUserMessage({
         targetMessageId: edit.targetMessageId,
-        content: buildSubmittedChatJSONContent(
-          inlineHashOnlyImageBytes(edit.content, draftImageBase64ByHash),
-          slashCatalog,
+        content: withProjectContext(
+          buildSubmittedChatJSONContent(
+            inlineHashOnlyImageBytes(edit.content, draftImageBase64ByHash),
+            slashCatalog,
+          ),
+          committedInlineEditRef.current?.includesProjectContext === true
+            ? taskProjectContextBlock(currentEpicId)
+            : null,
         ),
         sender,
         settings: editSettings,
@@ -618,6 +631,7 @@ export function useChatMessageActions(
     [
       canModifyMessages,
       chatActions,
+      currentEpicId,
       dispatchUi,
       editSettings,
       profile,
@@ -1109,6 +1123,10 @@ export function useChatMessageActions(
             if (pending) return;
             liveInlineEditRef.current = null;
             dispatchUi({ type: "clearInlineEdit" });
+          },
+          onLeaveOutProjectContext: () => {
+            if (pending) return;
+            dispatchUi({ type: "leaveOutInlineEditProjectContext" });
           },
         }),
         onEdit: () => beginInlineEdit(message),

@@ -90,6 +90,8 @@ import { useChatComposerDraftAuthority } from "@/hooks/drafts/use-chat-composer-
 
 import type { ComposerPromptEditorHandle } from "./composer-prompt-editor";
 import { ChatComposerAttachmentsStrip } from "./chat-composer-attachments-strip";
+import { ProjectContextAttachContext } from "@/components/chat/composer/project-context-attach-context";
+import { useProjectContextAttach } from "@/components/chat/composer/use-project-context-attach";
 import { ChatComposerEditorSlot } from "./chat-composer-editor-slot";
 import { ChatComposerToolbarSlot } from "./chat-composer-toolbar-slot";
 import { ComposerTileIdProvider } from "@/components/home/composer/composer-tile-context";
@@ -904,11 +906,16 @@ function ChatComposerImpl(props: ChatComposerProps) {
       onSubmitMessage: submitWithGuide,
       onSideChat,
       targetHostId: tabHostId,
+      epicId: currentEpicId,
       // The queued prompt this composer is pointed at, which is also what the
       // tile's `onSubmitMessage` chooses its destination from - so it is part
       // of the submit intent a preparation has to re-check before delivering.
       queueEditTargetId: editingQueueItemId,
     });
+  const projectContextAttach = useProjectContextAttach({
+    chatId: taskId,
+    epicId: currentEpicId,
+  });
   const attachmentPending = composerAttachmentPending(
     pastePending,
     annotationPreparationPending,
@@ -1114,6 +1121,8 @@ function ChatComposerImpl(props: ChatComposerProps) {
                   attachmentsStrip={
                     <ChatComposerAttachmentsStrip
                       taskId={taskId}
+                      epicId={currentEpicId}
+                      editedContextChip={null}
                       content={draftContent}
                       editingQueueItemId={editingQueueItemId}
                       onCancelQueueEdit={onCancelQueueEdit}
@@ -1146,26 +1155,28 @@ function ChatComposerImpl(props: ChatComposerProps) {
                     />
                   }
                   toolbar={
-                    <ChatComposerToolbarSlot
-                      store={toolbarStore}
-                      onAttachImages={attachImageFiles}
-                      canSubmit={canSubmit}
-                      attachmentPending={attachmentPending}
-                      onSubmit={handleSubmitFromButton}
-                      activeTurnStatus={activeTurnStatus}
-                      stopDisabled={stopDisabled}
-                      onStopTurn={onStopTurn}
-                      composerDisabledHint={sendBlockedHint}
-                      dictation={dictationControl}
-                      dictationPreparing={dictationPreparing}
-                      settingsLocked={false}
-                      createProfileHostId={tabHostId}
-                      runTargetHostId={tabHostId}
-                      terminalLoginSurface={terminalLoginSurface}
-                      autoPermissionModeProtocolSupported={
-                        autoPermissionModeProtocolSupported
-                      }
-                    />
+                    <ProjectContextAttachContext value={projectContextAttach}>
+                      <ChatComposerToolbarSlot
+                        store={toolbarStore}
+                        onAttachImages={attachImageFiles}
+                        canSubmit={canSubmit}
+                        attachmentPending={attachmentPending}
+                        onSubmit={handleSubmitFromButton}
+                        activeTurnStatus={activeTurnStatus}
+                        stopDisabled={stopDisabled}
+                        onStopTurn={onStopTurn}
+                        composerDisabledHint={sendBlockedHint}
+                        dictation={dictationControl}
+                        dictationPreparing={dictationPreparing}
+                        settingsLocked={false}
+                        createProfileHostId={tabHostId}
+                        runTargetHostId={tabHostId}
+                        terminalLoginSurface={terminalLoginSurface}
+                        autoPermissionModeProtocolSupported={
+                          autoPermissionModeProtocolSupported
+                        }
+                      />
+                    </ProjectContextAttachContext>
                   }
                 />
               </ComposerAttachmentDropZone>

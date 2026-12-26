@@ -8,6 +8,9 @@
  * seam are the real ones; `epic.create` is the host's.
  */
 import { handLandingSandboxSend } from "@/components/home/hooks/landing-sandbox-send-handoff";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { setLandingDraftProject } from "@/stores/projects/landing-project-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useLandingComposerActions } from "@/components/home/hooks/use-landing-composer-actions";
 import type { LandingPlacementTarget } from "@/lib/composer/landing-placement";
 import type { HostDirectoryEntry } from "@traycer-clients/shared/host-client/host-directory";
@@ -288,6 +291,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     useWorkspaceFoldersStore.setState({ byHost: {} });
     useWorktreeIntentStagingStore.getState().resetForTests();
     useLandingDraftStore.setState({ drafts: [], activeDraftId: null });
+    useProjectsStore.setState({ projects: [] });
     useTabsStore.setState({
       items: [],
       activeItemId: null,
@@ -326,6 +330,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     useWorkspaceFoldersStore.setState({ byHost: {} });
     useWorktreeIntentStagingStore.getState().resetForTests();
     useLandingDraftStore.setState({ drafts: [], activeDraftId: null });
+    useProjectsStore.setState({ projects: [] });
     useTabsStore.setState({
       items: [],
       activeItemId: null,
@@ -1068,6 +1073,47 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
       queryClient.clear();
     },
   );
+
+  it("files the task in the draft's project once its create succeeds", async () => {
+    useStagedSandboxStore.getState().stage(SURFACE, NEW_TARGET);
+    const create = deferred<unknown>();
+    landingMocks.request.mockImplementation((method: string) =>
+      method === "epic.create" ? create.promise : Promise.resolve({}),
+    );
+    useProjectsStore.setState({ projects: [projectFixture({})] });
+    const draftId = useLandingDraftStore.getState().createDraft(null);
+    setLandingDraftProject(draftId, "project-a");
+    const queryClient = newQueryClient();
+    const { result } = renderHook(
+      () => useLandingComposerActions(useTestPlacementTarget()),
+      { wrapper: queryClientWrapper(queryClient) },
+    );
+    const filed = () => useProjectsStore.getState().projects[0].tasks;
+
+    act(() => {
+      result.current.startTaskOnStagedSandbox({
+        draftId,
+        owner: null,
+        sandboxTeamId: null,
+        text: SUBMITTED_PROMPT,
+        hand,
+      });
+    });
+    await waitFor(() => expect(hasEpicCreateRequest()).toBe(true));
+    expect(filed()).toEqual([]);
+
+    await act(async () => {
+      create.resolve({ roomInfo: null });
+      await create.promise;
+    });
+
+    await waitFor(() => {
+      expect(filed().map((task) => task.taskId)).toEqual([
+        epicIdFromCreatePayload(epicCreatePayload()),
+      ]);
+    });
+    queryClient.clear();
+  });
 
   it("saves the message in Drafts with its sandbox when the task is refused after the source picked another", async () => {
     useStagedSandboxStore.getState().stage(SURFACE, NEW_TARGET);

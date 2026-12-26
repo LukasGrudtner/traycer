@@ -16,6 +16,8 @@ import { Pin } from "lucide-react";
 import type { WorktreeHostEntryV12 } from "@traycer/protocol/host/worktree-schemas";
 import type { HistoryItem } from "@/components/home/data/home-page.data";
 import { HistoryRowLeadingIcon } from "@/components/epics/epics-list-shared";
+import { ProjectChip } from "@/components/projects/project-chip";
+import { useKeepFiledTaskTitle } from "@/components/projects/use-keep-filed-task-title";
 import { historyItemDisplayTitle } from "@/components/epics/history-item-title";
 import { historyRowDeletingAttributes } from "@/components/epics/history-row-deleting-attributes";
 import {
@@ -143,6 +145,7 @@ export function HistoryTaskRow(props: HistoryTaskRowProps): ReactNode {
   }, []);
   const isDeleting = props.isDeleting;
   const displayTitle = historyItemDisplayTitle(props.item);
+  useKeepFiledTaskTitle(props.item.epicId, props.item.title);
   const rowCard = (
     <div
       data-testid="epics-list-row-card"
@@ -206,6 +209,15 @@ export function HistoryTaskRow(props: HistoryTaskRowProps): ReactNode {
             </span>
           )}
         </span>
+        {props.organization === null ? null : (
+          <ProjectChip
+            taskId={props.item.epicId}
+            // In selection mode a press on the row ticks it.
+            inert={props.selectionMode || isDeleting}
+            tabStop
+            className="max-w-[20%]"
+          />
+        )}
         {props.organization === null ? null : (
           <OrganizationMetadata
             taskId={props.item.epicId}

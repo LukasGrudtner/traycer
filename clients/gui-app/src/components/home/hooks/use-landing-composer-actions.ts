@@ -86,6 +86,13 @@ import {
   extractPlainTextFromComposerJSONContent,
   type SlashCommandCatalog,
 } from "@/lib/composer/tiptap-json-content";
+import { withProjectContext } from "@/lib/projects/project-context-block";
+import {
+  fileProjectTask,
+  landingDraftContextBlock,
+  landingDraftLastUsedSettings,
+  projectFilingFor,
+} from "@/stores/projects/landing-project-store";
 import { normalizeComposerContentWithSelection } from "@/lib/composer/composer-content-normalizer";
 // The inline step is shared with the in-epic send, the edit-and-resend, the
 // new-conversation create and the handoff resend - every surface that has to
@@ -618,17 +625,18 @@ export function useLandingComposerActions(
         return;
       }
 
-      const submittedContent = buildSubmittedChatJSONContent(
-        resolvedContent,
-        args.slashCatalog,
+      const contextBlock = landingDraftContextBlock(args.draftId);
+      const submittedContent = withProjectContext(
+        buildSubmittedChatJSONContent(resolvedContent, args.slashCatalog),
+        contextBlock,
       );
       // The same document the host gets, but hash-only — for the handoff entry,
       // which is persisted and roots those bytes against GC. Built through the
       // SAME normalizer so the two can only differ in the image payload, never
       // in the slash-command chip or any other structural rewrite.
-      const handoffContent = buildSubmittedChatJSONContent(
-        input.hashOnlyContent,
-        args.slashCatalog,
+      const handoffContent = withProjectContext(
+        buildSubmittedChatJSONContent(input.hashOnlyContent, args.slashCatalog),
+        contextBlock,
       );
       const profile = useAuthStore.getState().profile;
 
@@ -716,9 +724,19 @@ export function useLandingComposerActions(
       // until this exact runtime's create reports success. Last-run memory is
       // keyed by the host the chat is created on (`activeHostId`, resolved
       // and null-guarded above).
-      useComposerRunSettingsStore
-        .getState()
-        .setGlobalRunSettings(activeHostId, settings, now);
+      // What a project's defaults wrote is not the person's last used.
+      const lastUsed = landingDraftLastUsedSettings(
+        args.draftId,
+        settings,
+        useComposerRunSettingsStore
+          .getState()
+          .getGlobalRunSettings(activeHostId),
+      );
+      if (lastUsed !== null) {
+        useComposerRunSettingsStore
+          .getState()
+          .setGlobalRunSettings(activeHostId, lastUsed, now);
+      }
       useComposerRunSettingsStore
         .getState()
         .setEpicRunSettings(epicId, activeHostId, settings, now);
@@ -761,6 +779,7 @@ export function useLandingComposerActions(
       // that holds the local-first warm slot - any other host cold-opens into
       // a cloud NOT_FOUND until the create host's background connect lands.
       markEpicCreatedThisSession(epicId, activeHostId);
+      const filing = projectFilingFor(args.draftId, text);
 
       // Where the epic's tab goes once the create is known to have landed.
       //
@@ -895,6 +914,7 @@ export function useLandingComposerActions(
           // preparation and rejected create paths leave it intact for retry.
           useFirstTaskGuideStore.getState().dismiss();
           clearConsumedLandingWorktreeIntent(workspaceContext);
+          fileProjectTask(filing, epicId);
           // Re-anchor the create-race window on COMPLETION - see the terminal
           // flow's copy for why. This flow needs it most: the tab is opened
           // below, INSIDE this handler, so a create slower than the window
@@ -981,6 +1001,7 @@ export function useLandingComposerActions(
                 return;
               }
               clearConsumedLandingWorktreeIntent(workspaceContext);
+              fileProjectTask(filing, epicId);
               // Re-anchored HERE rather than left at its submit-time stamp: the
               // poll can run for a minute, and the marker's window is what
               // keeps the opening session on the create host.
@@ -1395,6 +1416,9 @@ export function useLandingComposerActions(
       const epicId = uuidv4();
       const now = Date.now();
       rememberLandingWorktreeIntent(workspaceContext, epicId, now);
+      // Read before the task opens, which removes the draft. A terminal agent
+      // has no prompt yet to take a title from.
+      const filing = projectFilingFor(workspaceContext.draftId, "");
       // The identity this create belongs to, captured synchronously. The
       // create's continuation outlives this component, and the completion
       // re-anchor below is an INSERT into account-scoped memory - see its own
@@ -1475,6 +1499,7 @@ export function useLandingComposerActions(
             // This staged selection now belongs to a successfully-created
             // epic. Until this point a retry must see the exact same intent.
             clearConsumedLandingWorktreeIntent(workspaceContext);
+            fileProjectTask(filing, epicId);
             // Re-anchor the create-race window on COMPLETION. The marker
             // above is written before the request because the reconciler
             // needs it that early, but the race it bounds - the host's
@@ -1635,6 +1660,8 @@ export function useLandingComposerActions(
       if (handed === null) return null;
       const dispatchUserId = useAuthStore.getState().profile?.userId ?? null;
       const tabId = uuidv4();
+      // Read before the task opens, which removes the draft.
+      const filing = projectFilingFor(args.draftId, args.text);
       // The task opens at once, with no agent yet: its first one is created
       // on the sandbox once the agent the person asked for is ready there.
       // The task itself lives on this placement, as an in-task agent on
@@ -1695,6 +1722,7 @@ export function useLandingComposerActions(
             return;
           }
           markEpicCreatedThisSession(epicId, hostId);
+          fileProjectTask(filing, epicId);
           if (!handed.isCurrent()) return;
           // The task stays on its placement, with its chosen owner. Its team
           // sandbox may serve it only after this personal-host attachment.

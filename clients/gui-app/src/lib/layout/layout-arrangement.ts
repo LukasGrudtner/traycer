@@ -49,9 +49,10 @@ export type TabStripPlacement = "top" | EdgeSide;
 
 /**
  * What the vertical strip shows (D8): `layered` keeps it to tabs, `activity`
- * also lists the active task's live agents under its row.
+ * also lists the active task's live agents under its row, and `project` lists
+ * the tabs under their projects.
  */
-export type SideStripView = "layered" | "activity";
+export type SideStripView = "layered" | "activity" | "project";
 
 /** How the task tabs fit when there are more than the strip holds. */
 export type TaskTabLayout = "scroll" | "shrink";

@@ -142,6 +142,7 @@ function inlineEditState(dirty: boolean): InlineEditState {
     originalMessage: MESSAGE,
     initialContent: CONTENT,
     currentContent: CONTENT,
+    includesProjectContext: false,
     revision: 0,
     dirty,
     pendingClientActionId: null,
@@ -160,6 +161,7 @@ function renderInlineEdit(dirty: boolean) {
     onSnapshot: vi.fn(),
     onSubmit: vi.fn(),
     onCancel: vi.fn(),
+    onLeaveOutProjectContext: vi.fn(),
   });
 
   if (editing === null) {

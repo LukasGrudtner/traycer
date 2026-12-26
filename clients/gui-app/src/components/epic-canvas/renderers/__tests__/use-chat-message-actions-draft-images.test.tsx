@@ -191,6 +191,7 @@ function inlineEdit(overrides: Partial<InlineEditState>): InlineEditState {
     originalMessage: baseMessage(),
     initialContent: docWithImageAndText(SENT_IMAGE_HASH, "hi"),
     currentContent: docWithImageAndText(SENT_IMAGE_HASH, "hi"),
+    includesProjectContext: false,
     revision: 0,
     dirty: true,
     pendingClientActionId: null,

@@ -59,6 +59,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import type { TreeRowExpansion } from "@/components/epic-canvas/sidebar/epic-sidebar-tree-shared";
 
 const overlayMounted = vi.hoisted(() => ({
@@ -770,6 +772,7 @@ afterEach(() => {
   useNewConversationModalOpenStore.getState().close();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  useProjectsStore.setState({ projects: [] });
 });
 
 describe("sidebar row first-use overlays", () => {
@@ -1401,6 +1404,28 @@ describe("sidebar row first-use overlays", () => {
       captured.stop();
     }
   });
+
+  it.each(["context", "more"] as const)(
+    "offers Save to project in a filed task's artifact %s menu",
+    async (menu) => {
+      useProjectsStore.setState({
+        projects: [
+          projectFixture({
+            tasks: [{ taskId: EPIC_ID, title: "Task", addedAt: 1 }],
+          }),
+        ],
+      });
+      const user = userEvent.setup();
+      const row = renderArtifactTree();
+
+      if (menu === "context") await rightClickAt(user, row, POINTER);
+      else await user.click(screen.getByTestId(`epic-sidebar-more-${ART_B}`));
+
+      expect(
+        await screen.findByRole("menuitem", { name: "Save to project" }),
+      ).toBeTruthy();
+    },
+  );
 
   it("shows the artifact status tooltip after the normal delay on a stationary first hover", async () => {
     vi.useFakeTimers();

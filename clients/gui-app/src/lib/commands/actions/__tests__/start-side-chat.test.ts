@@ -42,6 +42,8 @@ vi.mock("@/lib/host/runtime", () => ({
  * canvas-store seeding conventions.
  */
 
+import { carryingProjectContext } from "@/lib/projects/__tests__/project-context-fixtures";
+
 const EPIC_ID = "epic-side-chat";
 const TAB_ID = "tab-side-chat";
 const HOST_ID = "host-1";
@@ -181,6 +183,21 @@ describe("startSideChat", () => {
   });
 
   describe("a non-empty question", () => {
+    it("is titled by the question, not by the project context it carries", () => {
+      const recorder = createChatRecorder();
+      startSideChat(
+        baseArgs({
+          createChat: recorder.createChat,
+          content: carryingProjectContext(QUESTION_CONTENT),
+        }),
+      );
+      startSideChat(baseArgs({ createChat: recorder.createChat }));
+
+      expect(recorder.calls[0].request.title).toBe(
+        recorder.calls[1].request.title,
+      );
+    });
+
     it("registers a pending handoff and sends a forkSource: latest create request", () => {
       const recorder = createChatRecorder();
       startSideChat(
