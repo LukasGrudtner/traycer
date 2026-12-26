@@ -47,6 +47,12 @@ export function GeneralSettingsPanel() {
   const setSteerOnModEnterEnabled = useSettingsStore(
     (s) => s.setSteerOnModEnterEnabled,
   );
+  const suggestMarkingTasksDone = useSettingsStore(
+    (s) => s.suggestMarkingTasksDone,
+  );
+  const setSuggestMarkingTasksDone = useSettingsStore(
+    (s) => s.setSuggestMarkingTasksDone,
+  );
   const showTracy = useSettingsStore((s) => s.showTracy);
   const setShowTracy = useSettingsStore((s) => s.setShowTracy);
   const compact = useSettingsDensity() === "compact";
@@ -141,6 +147,16 @@ export function GeneralSettingsPanel() {
               }
             />
           ) : null}
+          <SettingsRow
+            row={GENERAL.definitions.suggestMarkingTasksDone}
+            control={
+              <Switch
+                checked={suggestMarkingTasksDone}
+                onCheckedChange={setSuggestMarkingTasksDone}
+                aria-label="Suggest marking tasks as done"
+              />
+            }
+          />
           <ChatAutoArchiveSettingsRow />
         </SettingsGroup>
 

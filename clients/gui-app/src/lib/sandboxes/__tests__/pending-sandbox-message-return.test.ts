@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { useProjectsStore } from "@/stores/projects/projects-store";
-import { withProjectContext } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
 import type { BrowserAnnotationRecord } from "@/lib/browser-view/annotation/browser-annotation-record";
 import type { WorktreeIntent } from "@traycer/protocol/host/worktree-schemas";
 import {
@@ -432,7 +433,7 @@ describe("returnPendingSandboxMessage through the unrecorded-prompt handoff", ()
 
 const BLOCK =
   "<project-context>\nIntro.\n\n# Project: Project A\n</project-context>";
-const WITH_BLOCK = withProjectContext(MESSAGE_CONTENT, BLOCK);
+const WITH_BLOCK = withAddedBlocks(MESSAGE_CONTENT, [BLOCK]);
 const BINDING = {
   projectId: "project-a",
   includeContext: true,
@@ -454,11 +455,17 @@ const BINDING = {
 
 describe("a message sent with project context, given back to its chat", () => {
   it.each([
-    { carrying: "nothing else", worktreeIntent: null },
-    { carrying: "a worktree intent", worktreeIntent: INTENT },
+    { blocks: "both", also: "nothing else", worktreeIntent: null },
+    { blocks: "both", also: "a worktree intent", worktreeIntent: INTENT },
+    { blocks: "instructions", also: "nothing else", worktreeIntent: null },
+    {
+      blocks: "instructions",
+      also: "a worktree intent",
+      worktreeIntent: INTENT,
+    },
   ])(
-    "shows the typed text and marks the chat, carrying $carrying",
-    async ({ worktreeIntent }) => {
+    "shows the typed text, sent with $blocks and $also",
+    async ({ blocks, worktreeIntent }) => {
       useAuthStore
         .getState()
         .setSignedIn(
@@ -470,8 +477,11 @@ describe("a message sent with project context, given back to its chat", () => {
       usePendingSandboxSendStore.getState().add(
         pendingSend({
           id: SEND_ID,
-          content: WITH_BLOCK,
-          projectContextAdded: true,
+          content: withAddedBlocks(MESSAGE_CONTENT, [
+            blocks === "both" ? BLOCK : null,
+            buildTaskInstructionsBlock(true),
+          ]),
+          blocksAdded: true,
           request: {
             kind: "message",
             chatId: CHAT_ID,
@@ -485,11 +495,61 @@ describe("a message sent with project context, given back to its chat", () => {
       await returnPendingSandboxMessage(SEND_ID, false, true);
 
       const draft = useComposerDraftStore.getState().drafts[CHAT_ID];
-      expect(draft?.projectContextProjectId).toBe("project-a");
+      expect(draft?.projectContextProjectId).toBe(
+        blocks === "both" ? "project-a" : null,
+      );
       expect(JSON.stringify(draft?.content)).not.toContain("project-context");
+      expect(JSON.stringify(draft?.content)).not.toContain("task-instructions");
       expect(draft?.content.content?.at(0)).toEqual(
         MESSAGE_CONTENT.content?.at(0),
       );
+      owner.release();
+    },
+  );
+});
+
+describe("a message the previous build held, given back", () => {
+  it.each([
+    {
+      to: "the task's new-agent composer",
+      giveBack: () => {
+        returnPendingSandboxSend(SEND_ID);
+        return useNewConversationModalStore.getState().draftPatchesByEpicId[
+          "epic-1"
+        ]?.content;
+      },
+    },
+    {
+      to: "a draft",
+      giveBack: () => {
+        returnPendingSandboxSendToDraft(SEND_ID);
+        return useLandingDraftStore.getState().drafts[0]?.content;
+      },
+    },
+  ])(
+    "shows $to the typed text, without the block that build added",
+    async ({ giveBack }) => {
+      useAuthStore
+        .getState()
+        .setSignedIn(
+          { userId: "user-1", userName: "U", email: "u@example.com" },
+          { userId: "user-1", username: "U" },
+          [],
+        );
+      useNewConversationModalStore.setState(
+        useNewConversationModalStore.getInitialState(),
+        true,
+      );
+      // That build's record: its own name for the mark, and no `blocksAdded`.
+      usePendingSandboxSendStore.getState().add({
+        ...pendingSend({ id: SEND_ID, content: WITH_BLOCK }),
+        blocksAdded: undefined,
+        projectContextAdded: true,
+      });
+      const owner = holdPendingSandboxSendOwnership(SEND_ID);
+      expect(await owner.ready).toBe(true);
+
+      expect(giveBack()).toEqual(MESSAGE_CONTENT);
       owner.release();
     },
   );
@@ -515,7 +575,7 @@ describe("a project task's message given back before its task had it", () => {
         id: SEND_ID,
         content: WITH_BLOCK,
         projectBinding: BINDING,
-        projectContextAdded: true,
+        blocksAdded: true,
       }),
     );
     const owner = holdPendingSandboxSendOwnership(SEND_ID);
@@ -561,6 +621,14 @@ describe("a message with context saved to Drafts from an occupied chat composer"
       content: WITH_BLOCK,
       project: filed,
       bound: "project-a",
+    },
+    {
+      sent: "with the instruction block alone, its project active",
+      content: withAddedBlocks(MESSAGE_CONTENT, [
+        buildTaskInstructionsBlock(true),
+      ]),
+      project: filed,
+      bound: null,
     },
     {
       sent: "with no block",

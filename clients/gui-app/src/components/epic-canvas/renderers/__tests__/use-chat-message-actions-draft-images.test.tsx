@@ -192,6 +192,7 @@ function inlineEdit(overrides: Partial<InlineEditState>): InlineEditState {
     initialContent: docWithImageAndText(SENT_IMAGE_HASH, "hi"),
     currentContent: docWithImageAndText(SENT_IMAGE_HASH, "hi"),
     includesProjectContext: false,
+    keptBlocks: [],
     revision: 0,
     dirty: true,
     pendingClientActionId: null,

@@ -37,7 +37,7 @@ import { CHAT_STORE_TEST_ENVIRONMENT } from "@/stores/chats/test-support/chat-st
 import type { ChatStreamCallbacks } from "@traycer-clients/shared/host-transport/chat-stream-client";
 import type { Chat } from "@traycer/protocol/persistence/epic/schemas";
 
-import { carryingProjectContext } from "@/lib/projects/__tests__/project-context-fixtures";
+import { CARRIED_BLOCKS } from "@/lib/projects/__tests__/project-context-fixtures";
 import { tooltipTextNear } from "@/components/ui/__tests__/tooltip-probe";
 interface TestDndEvent {
   readonly active: {
@@ -275,27 +275,30 @@ describe("<QueuedMessagePanel />", () => {
     expect(handles[0].getAttribute("data-slot")).toBe("tooltip-trigger");
   });
 
-  it("previews a queued message without its project context block", () => {
-    renderPanel({
-      queue: queueState([
-        {
-          ...queuedItem("queue-1", "Fix the bug", "pending"),
-          message: {
-            kind: "user",
-            content: carryingProjectContext(content("Fix the bug")),
-            browserAnnotations: [],
+  it.each(CARRIED_BLOCKS)(
+    "previews a queued message without its project context block, carrying $carrying",
+    ({ carry }) => {
+      renderPanel({
+        queue: queueState([
+          {
+            ...queuedItem("queue-1", "Fix the bug", "pending"),
+            message: {
+              kind: "user",
+              content: carry(content("Fix the bug")),
+              browserAnnotations: [],
+            },
           },
-        },
-      ]),
-      readOnly: false,
-      canAct: true,
-      onReorder: null,
-    });
+        ]),
+        readOnly: false,
+        canAct: true,
+        onReorder: null,
+      });
 
-    expect(
-      screen.getByTestId("queued-message-content-preview").textContent,
-    ).toBe("Fix the bug");
-  });
+      expect(
+        screen.getByTestId("queued-message-content-preview").textContent,
+      ).toBe("Fix the bug");
+    },
+  );
 
   it("collapses and expands queued rows from the header", () => {
     renderPanel({

@@ -270,6 +270,7 @@ describe("GeneralSettingsPanel", () => {
     useLocalSnapshotClearStore.setState({ clearedAtByScope: {} });
     useSettingsStore.setState({
       quoteReplyEnabled: true,
+      suggestMarkingTasksDone: true,
       linkOpen: {
         default: "in-app",
         markdown: "in-app",
@@ -406,6 +407,19 @@ describe("GeneralSettingsPanel", () => {
     fireEvent.click(toggle);
 
     expect(useSettingsStore.getState().quoteReplyEnabled).toBe(false);
+  });
+
+  it("turns off suggesting to mark tasks as done", () => {
+    renderPanel();
+    const toggle = screen.getByRole("switch", {
+      name: "Suggest marking tasks as done",
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(toggle);
+
+    expect(useSettingsStore.getState().suggestMarkingTasksDone).toBe(false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
   });
 
   it("labels the steering chord with the platform modifier", () => {

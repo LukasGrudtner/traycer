@@ -1,4 +1,12 @@
 import type { ComponentProps, ReactNode } from "react";
+import type { OpenEpicState } from "@/stores/epics/open-epic/store";
+import {
+  ACCOUNT_ID,
+  applied,
+  createOrganizationAccount,
+  customLabel,
+  type OrganizationAccount,
+} from "@/hooks/organization/__tests__/organization-account-fixture";
 import type { SandboxCatalogue } from "@traycer/protocol/host/sandbox-control";
 import { TestRouterProvider } from "@/__tests__/with-test-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1544,6 +1552,30 @@ function approvalState(
   };
 }
 
+/** The account the tile's task is organized in; none unless a case sets one. */
+let tileOrganization: OrganizationAccount | null = null;
+
+/** A reply ending on the step that marks its task as done. */
+function markDoneAssistantMessage(): Message {
+  const message = nextStepsAssistantMessage();
+  if (message.role !== "assistant") throw new Error("expected a reply");
+  return {
+    ...message,
+    blocks: message.blocks.map((block) =>
+      block.type === "text"
+        ? {
+            ...block,
+            text: [
+              "<TRAYCER_NEXT_STEPS>",
+              "- [] Mark this task as done",
+              "</TRAYCER_NEXT_STEPS>",
+            ].join("\n"),
+          }
+        : block,
+    ),
+  };
+}
+
 function renderChatTile() {
   return renderChatTileWithNode(CHAT_ARTIFACT);
 }
@@ -1678,7 +1710,13 @@ function chatTileProviders(queryClient: QueryClient, content: ReactNode) {
             <TooltipProvider>
               <TestEpicSessionWrapper epicId={EPIC_ID}>
                 <TabHostProvider hostId={CHAT_ARTIFACT.hostId}>
-                  {content}
+                  {tileOrganization === null ? (
+                    content
+                  ) : (
+                    <tileOrganization.Provider>
+                      {content}
+                    </tileOrganization.Provider>
+                  )}
                 </TabHostProvider>
               </TestEpicSessionWrapper>
             </TooltipProvider>
@@ -1870,6 +1908,7 @@ describe("<ChatTile />", () => {
         },
       },
     });
+    tileOrganization = null;
     useComposerRunSettingsStore.getState().resetForTests();
     useComposerHarnessMemoryStore.getState().resetForTests();
     loadingSurfaceTestState.unresolvedWorkspaceRenderCount = 0;
@@ -4640,6 +4679,146 @@ describe("<ChatTile />", () => {
           ],
         },
       ],
+    });
+  });
+
+  describe("the next step that marks the task", () => {
+    async function showMarkDoneStep(
+      access: "owner" | "viewer",
+    ): Promise<HTMLButtonElement> {
+      renderChatTile();
+      await waitForChatTileLoaded();
+      act(() => {
+        emitChatSnapshotWithMessages({
+          callbacks: chatHarness.callbacks(),
+          access,
+          queueItems: [],
+          settings: SESSION_SETTINGS,
+          messages: [hostUserMessage(), markDoneAssistantMessage()],
+          activeTurn: null,
+        });
+      });
+      await advanceLegendListTime(0);
+      return getButtonContainingText("Mark this task as done");
+    }
+
+    function account(done: boolean): OrganizationAccount {
+      const label = customLabel("done-label", "Done", ACCOUNT_ID);
+      return createOrganizationAccount({
+        catalog: [label],
+        taskLabels: done ? { [EPIC_ID]: [applied(label)] } : {},
+      });
+    }
+
+    it("marks the task and sends nothing, while the chat cannot send", async () => {
+      const organization = account(false);
+      tileOrganization = organization;
+      const step = await showMarkDoneStep("viewer");
+      const before = organization.view();
+      expect(step.disabled).toBe(false);
+
+      fireEvent.click(step);
+
+      await waitFor(() => {
+        expect(organization.held().taskLabels[EPIC_ID]?.labels).toHaveLength(1);
+      });
+      act(() => {
+        organization.frame();
+      });
+      expect(chatHarness.sent).toEqual([]);
+      const stepNow = () =>
+        getButtonContainingText("Mark this task as done").disabled;
+      await waitFor(() => {
+        expect(stepNow()).toBe(true);
+      });
+
+      // Marked as not done elsewhere: the step is offered again.
+      act(() => {
+        organization.receive(before);
+      });
+
+      await waitFor(() => {
+        expect(stepNow()).toBe(false);
+      });
+    });
+
+    it("is disabled on a task that is done", async () => {
+      tileOrganization = account(true);
+
+      const step = await showMarkDoneStep("owner");
+
+      expect(step.disabled).toBe(true);
+    });
+
+    function setEpicSession(
+      patch: Partial<
+        Pick<OpenEpicState, "durabilityStatus" | "permissionRole">
+      >,
+    ): void {
+      const session = __getOpenEpicRegistryForTests().get(EPIC_ID);
+      if (session === null) throw new Error("no open task session");
+      act(() => {
+        session.store.setState(patch);
+      });
+    }
+
+    it.each([
+      { why: "a viewer of the task", supported: true, role: "viewer" },
+      { why: "no edit can be sent for now", supported: false, role: "owner" },
+    ] as const)("is disabled for $why", async ({ supported, role }) => {
+      const organization = account(false);
+      organization.state.supported = supported;
+      tileOrganization = organization;
+      await showMarkDoneStep("owner");
+
+      setEpicSession({ permissionRole: role });
+
+      expect(getButtonContainingText("Mark this task as done").disabled).toBe(
+        true,
+      );
+    });
+
+    it("sends its text while the task is local, and marks it once promoted", async () => {
+      const organization = account(false);
+      tileOrganization = organization;
+      await showMarkDoneStep("owner");
+      setEpicSession({ durabilityStatus: "local" });
+
+      fireEvent.click(getButtonContainingText("Mark this task as done"));
+
+      expect(chatHarness.sent).toHaveLength(1);
+      expect(organization.state.sent).toEqual([]);
+
+      setEpicSession({ durabilityStatus: null });
+      // The sent message reads the same, so the step is found as the button.
+      fireEvent.click(
+        screen.getByRole("button", { name: "Mark this task as done" }),
+      );
+
+      await waitFor(() => {
+        expect(organization.held().taskLabels[EPIC_ID]?.labels).toHaveLength(1);
+      });
+      expect(chatHarness.sent).toHaveLength(1);
+    });
+
+    it.each([
+      { where: "the host cannot organize tasks", organized: true },
+      { where: "there is no organization", organized: false },
+    ])("sends its text where $where", async ({ organized }) => {
+      if (organized) {
+        const organization = account(false);
+        organization.state.hostSupport = false;
+        organization.state.supported = false;
+        tileOrganization = organization;
+      }
+      const step = await showMarkDoneStep("owner");
+
+      fireEvent.click(step);
+
+      expect(chatHarness.sent).toHaveLength(1);
+      expect(JSON.stringify(chatHarness.sent[0])).toContain(
+        "Mark this task as done",
+      );
     });
   });
 

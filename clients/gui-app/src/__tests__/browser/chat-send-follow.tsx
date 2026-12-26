@@ -981,7 +981,11 @@ export function Fixture(): ReactElement {
           surfaceVisible
           systemOverlayActive={false}
           getMessageActions={() => null}
-          nextStepActions={{ canSend: false, onSend: () => false }}
+          nextStepActions={{
+            canSend: false,
+            onSend: () => false,
+            taskMark: null,
+          }}
           planActions={{
             epicId: EPIC_ID,
             chatId: CHAT_ID,

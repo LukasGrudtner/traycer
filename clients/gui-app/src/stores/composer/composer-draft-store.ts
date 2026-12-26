@@ -5,7 +5,10 @@ import type { PendingHostDelete } from "@/lib/drafts/draft-mirror-session";
 import type { DraftDocument, DraftPublication } from "@traycer/protocol/host";
 import { isJsonContent } from "@/lib/editor/prosemirror-json";
 import { basePersistOptions, persistKey, STORE_KEYS } from "@/lib/persist";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import {
+  projectContextNameIn,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import {
   legacyComposerDraftId,
@@ -375,15 +378,15 @@ export const useComposerDraftStore = create<ComposerDraftStore>()(
         notifyDraftLocalEdit(draftId);
       },
       replaceDraft: (chatId, content, selection) => {
-        const split = splitProjectContext(content);
-        if (split !== null) {
+        const projectName = projectContextNameIn(content);
+        if (projectName !== null) {
           get().setProjectContextProject(
             chatId,
-            activeProjectIdNamed(split.projectName),
+            activeProjectIdNamed(projectName),
           );
         }
         const draftId = touchLocalComposerDraft(chatId, {
-          content: split?.rest ?? content,
+          content: withoutAddedBlocks(content),
           selection,
           bumpRevision: true,
           bumpResetEpoch: true,

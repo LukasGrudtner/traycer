@@ -202,6 +202,7 @@ function inlineEdit(edit: {
     initialContent: edit.initialContent,
     currentContent: edit.currentContent,
     includesProjectContext: false,
+    keptBlocks: [],
     revision: 0,
     dirty: true,
     pendingClientActionId: null,

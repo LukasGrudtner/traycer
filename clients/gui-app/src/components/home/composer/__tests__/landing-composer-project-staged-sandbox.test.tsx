@@ -23,10 +23,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { browserTabId } from "@/lib/browser-tab-identity";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
-import {
-  buildProjectContextBlock,
-  withProjectContext,
-} from "@/lib/projects/project-context-block";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
+import { useSettingsStore } from "@/stores/settings/settings-store";
 import type { Project } from "@/lib/projects/project-model";
 import { useStagedSandboxStore } from "@/stores/composer/staged-sandbox-store";
 import {
@@ -88,6 +88,17 @@ async function projectDraft(): Promise<string> {
   });
   await waitFor(() => {
     expect(toolbar().getState().selection.modelSlug).toBe("gpt-6-astra");
+  });
+  return draftId;
+}
+
+/** A draft of no project, on its page. */
+async function plainDraft(): Promise<string> {
+  const draftId = nextDraftId();
+  useLandingDraftStore.getState().createDraftWithId(draftId, null);
+  renderStartPage(draftId, null);
+  await waitFor(() => {
+    expect(toolbar().getState().selection.modelSlug).toBe("sonnet-5.5");
   });
   return draftId;
 }
@@ -159,7 +170,7 @@ describe("a project task sent to a staged sandbox", () => {
     const refuse = await sendStaged(typed);
 
     expect(pendingSend().content).toEqual(
-      withProjectContext(typed, blockOf(PROJECT)),
+      withAddedBlocks(typed, [blockOf(PROJECT)]),
     );
     await refuse();
 
@@ -168,12 +179,37 @@ describe("a project task sent to a staged sandbox", () => {
     expect(bindingOf(draft.id)).toEqual(binding);
   });
 
+  it.each([
+    { where: "in a project", inProject: true },
+    { where: "with no project", inProject: false },
+  ])(
+    "carries the instruction block $where, and gives the message back without it",
+    async ({ inProject }) => {
+      useSettingsStore.setState({ suggestMarkingTasksDone: true });
+      const draftId = inProject ? await projectDraft() : await plainDraft();
+      const typed = doc(["ship it"]);
+
+      const refuse = await sendStaged(typed);
+
+      expect(pendingSend().content).toEqual(
+        withAddedBlocks(typed, [
+          inProject ? blockOf(PROJECT) : null,
+          buildTaskInstructionsBlock(true),
+        ]),
+      );
+      expect(pendingSend().text).toBe("ship it");
+      await refuse();
+
+      expect(givenBack(draftId).content).toEqual(typed);
+    },
+  );
+
   it("keeps a block the person pasted when the send added none", async () => {
     const draftId = await projectDraft();
     act(() => {
       leaveOutLandingDraftContext(draftId);
     });
-    const pasted = withProjectContext(doc(["ship it"]), blockOf(PROJECT));
+    const pasted = withAddedBlocks(doc(["ship it"]), [blockOf(PROJECT)]);
 
     const refuse = await sendStaged(pasted);
 

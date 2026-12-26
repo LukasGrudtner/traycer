@@ -1,8 +1,3 @@
-import type { JsonContent } from "@traycer/protocol/common/registry";
-import {
-  extractPlainTextFromComposerJSONContent,
-  parseLeadingSlashCommand,
-} from "@/lib/composer/tiptap-json-content";
 import {
   projectRepositories,
   type Project,
@@ -52,82 +47,10 @@ export function buildProjectContextBlock(project: Project): string | null {
 }
 
 /**
- * `content` with `block` added as a paragraph of its own. The block leads,
- * except before a message that opens with a command or skill, which has to
- * stay first to be read as one. What a person typed is never replaced, so
- * `content` must not be carrying a block that was added for an earlier send.
+ * The project's name, when `text` is a context block in the shape built here,
+ * else `null`.
  */
-export function withProjectContext(
-  content: JsonContent,
-  block: string | null,
-): JsonContent {
-  if (block === null) return content;
-  const nodes = content.content ?? [];
-  const paragraph = paragraphOfLines(block);
-  const opensWithCommand =
-    parseLeadingSlashCommand(
-      extractPlainTextFromComposerJSONContent(content),
-    ) !== null;
-  return {
-    ...content,
-    content: opensWithCommand ? [...nodes, paragraph] : [paragraph, ...nodes],
-  };
-}
-
-/** A sent message as the person wrote it: without the context block. */
-export function withoutProjectContext(content: JsonContent): JsonContent {
-  return splitProjectContext(content)?.rest ?? content;
-}
-
-/**
- * `change` made to the person's part of a sent message, with its block still
- * where it is read from.
- */
-export function changingAroundProjectContext(
-  content: JsonContent,
-  change: (typed: JsonContent) => JsonContent,
-): JsonContent {
-  const split = splitProjectContext(content);
-  return split === null
-    ? change(content)
-    : withProjectContext(change(split.rest), split.text);
-}
-
-export interface ProjectContextSplit {
-  readonly projectName: string;
-  readonly text: string;
-  /** The message without the block. */
-  readonly rest: JsonContent;
-}
-
-/**
- * Takes the context block off a message, or `null` when it carries none. Only
- * a whole first or last paragraph in the block's own shape counts.
- */
-export function splitProjectContext(
-  content: JsonContent,
-): ProjectContextSplit | null {
-  const nodes = content.content ?? [];
-  let last = nodes.length - 1;
-  while (last > 0 && isEmptyParagraph(nodes[last])) last -= 1;
-  for (const index of [0, last]) {
-    const node = nodes.at(index);
-    if (node === undefined) continue;
-    const block = readBlock(node);
-    if (block === null) continue;
-    return {
-      ...block,
-      rest: { ...content, content: nodes.filter((_, at) => at !== index) },
-    };
-  }
-  return null;
-}
-
-function readBlock(
-  node: JsonContent,
-): { readonly projectName: string; readonly text: string } | null {
-  const text = paragraphLines(node);
-  if (text === null) return null;
+export function projectNameInContextBlock(text: string): string | null {
   const lines = text.split("\n");
   const [open, intro, gap, heading] = lines;
   if (
@@ -141,36 +64,7 @@ function readBlock(
   ) {
     return null;
   }
-  return { projectName: heading.slice(NAME_PREFIX.length), text };
-}
-
-/** The text of a paragraph of text and line breaks, else `null`. */
-function paragraphLines(node: JsonContent): string | null {
-  if (node.type !== "paragraph") return null;
-  const children = node.content ?? [];
-  const isPlain = children.every(
-    (child) => child.type === "text" || child.type === "hardBreak",
-  );
-  if (!isPlain) return null;
-  return children
-    .map((child) => (child.type === "hardBreak" ? "\n" : (child.text ?? "")))
-    .join("");
-}
-
-function paragraphOfLines(text: string): JsonContent {
-  return {
-    type: "paragraph",
-    content: text
-      .split("\n")
-      .flatMap((line, index) => [
-        ...(index === 0 ? [] : [{ type: "hardBreak" }]),
-        ...(line === "" ? [] : [{ type: "text", text: line }]),
-      ]),
-  };
-}
-
-function isEmptyParagraph(node: JsonContent): boolean {
-  return node.type === "paragraph" && (node.content ?? []).length === 0;
+  return heading.slice(NAME_PREFIX.length);
 }
 
 /** `owner/repo` lines, or the folders' names when no repository is known. */
