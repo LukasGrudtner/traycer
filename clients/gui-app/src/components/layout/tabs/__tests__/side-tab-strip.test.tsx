@@ -94,6 +94,7 @@ import {
   useLayoutStore,
 } from "@/stores/layout/layout-store";
 import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
+import { useTaskReviewsStore } from "@/stores/layout/task-reviews-store";
 import { NOTHING_PICKED } from "@/lib/projects/landing-project-binding";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import type { Project } from "@/lib/projects/project-model";
@@ -4178,12 +4179,26 @@ describe("<SideTabStrip />", () => {
       useSideTabStripStore.setState({
         foldedProjectIds: [],
         noProjectFolded: false,
+        openIdleGroupKeys: [],
       });
+      useTaskReviewsStore.setState({ reviews: {} });
+      useAppLocalNotificationsStore.getState().deactivateIdentity();
+      __resetAgentActivityStoreForTests();
     }
 
     beforeEach(() => {
       resetProjectStores();
       setSideStripView("project");
+      // Most of these tasks are idle: their "N idle" lines are open, so every
+      // row is drawn.
+      useSideTabStripStore.setState({
+        openIdleGroupKeys: [
+          "project:web",
+          "project:api",
+          "project:old",
+          "no-project",
+        ],
+      });
     });
     afterEach(resetProjectStores);
 
@@ -4480,7 +4495,7 @@ describe("<SideTabStrip />", () => {
       return screen.getByTestId("header-tab-strip-scroll");
     }
 
-    it("folds a project to its header, which counts each tab of a split and carries their badge, and keeps them in the shortcut order", async () => {
+    it("folds a project to its header, which tallies the hidden tabs' states in place of a count, and keeps them in the shortcut order", async () => {
       openSplitPair("left");
       useProjectsStore.setState({
         projects: [project("web", "Web", false, ["e-alpha"])],
@@ -4490,8 +4505,6 @@ describe("<SideTabStrip />", () => {
         chats: {},
       };
       await renderStrip("/elsewhere", LEFT_STRIP);
-      expect(screen.queryByTestId("side-strip-project-count")).toBeNull();
-      expect(screen.queryByTestId("side-strip-project-badge")).toBeNull();
 
       fireEvent.click(screen.getByRole("button", { name: "Collapse Web" }));
 
@@ -4503,13 +4516,11 @@ describe("<SideTabStrip />", () => {
       ).toBe("false");
       const header = screen.getByTestId("side-strip-project-header-web");
       expect(
-        within(header).getByTestId("side-strip-project-count").textContent,
-      ).toBe("2");
+        within(header).getByRole("img", { name: "1 needs you" }),
+      ).toBeDefined();
       expect(
-        within(header)
-          .getByTestId("side-strip-project-badge")
-          .getAttribute("data-kind"),
-      ).toBe("approval");
+        within(header).queryByTestId("side-strip-project-count"),
+      ).toBeNull();
       expect(useTabVisualOrderStore.getState().keys).toEqual([
         "epic:e-alpha",
         "epic:e-beta",
@@ -4739,8 +4750,13 @@ describe("<SideTabStrip />", () => {
         projects: [project("web", "Web", false, ["e-alpha"])],
       });
       await renderStrip("/elsewhere", LEFT_STRIP);
+      expect(screen.queryByTestId("side-strip-project-count")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Collapse Web" }));
       expect(inList('[role="tab"]')).toEqual([]);
+      // Each half of the split.
+      expect(screen.getByTestId("side-strip-project-count").textContent).toBe(
+        "2",
+      );
 
       act(() => {
         useTabsStore
@@ -4896,6 +4912,204 @@ describe("<SideTabStrip />", () => {
         "tab-epic-e-beta",
         "tab-epic-e-delta",
       ]);
+    });
+
+    describe("its tasks' states", () => {
+      const TITLES = ["Alpha", "Beta", "Gamma", "Delta", "Echo"];
+
+      /** Web holds all five; Alpha is active, Beta works, the rest are idle. */
+      async function renderWeb(
+        epics: SurfaceNotificationIndicators["epics"],
+      ): Promise<void> {
+        useSideTabStripStore.setState({ openIdleGroupKeys: [] });
+        openEpicTabs(TITLES);
+        useProjectsStore.setState({
+          projects: [
+            project(
+              "web",
+              "Web",
+              false,
+              TITLES.map((title) => `e-${title.toLowerCase()}`),
+            ),
+          ],
+        });
+        __setAgentActivityStateForTests(
+          { "e-beta": { working: ["b"], turn: ["b"] } },
+          "local",
+          "connected",
+        );
+        indicatorState.value = { epics, chats: {} };
+        await renderStrip("/elsewhere", LEFT_STRIP);
+      }
+
+      /** Opening a task is what reads its notifications. */
+      function open(
+        id: string,
+        epics: SurfaceNotificationIndicators["epics"],
+      ): void {
+        indicatorState.value = { epics, chats: {} };
+        activate(id);
+      }
+
+      const DONE = { ...NO_FLAGS, unreadDone: true };
+      const FAILED = { ...NO_FLAGS, unreadFailure: true };
+      const WAITING = { ...NO_FLAGS, pendingApproval: true };
+
+      function activeTab(): string | null {
+        return (
+          list()
+            .querySelector('[role="tab"][aria-selected="true"]')
+            ?.getAttribute("data-testid") ?? null
+        );
+      }
+
+      it("lists the ones that need the person first, then finished, working and the active idle one, tallies them, and folds the other idle ones", async () => {
+        await renderWeb({ "e-delta": WAITING, "e-gamma": DONE });
+
+        expect(inList('[role="tab"]')).toEqual([
+          "tab-epic-e-delta",
+          "tab-epic-e-gamma",
+          "tab-epic-e-beta",
+          "tab-epic-e-alpha",
+        ]);
+        expect(
+          within(screen.getByTestId("side-strip-project-header-web")).getByRole(
+            "img",
+            { name: "1 needs you, 1 done, 1 working" },
+          ),
+        ).toBeDefined();
+        expect(screen.getByTestId("tab-epic-e-gamma").textContent).toContain(
+          "Done",
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "1 idle" }));
+
+        expect(inList('[role="tab"]').slice(-2)).toEqual([
+          "tab-epic-e-alpha",
+          "tab-epic-e-echo",
+        ]);
+      });
+
+      it("keeps a finished task's outcome after it is opened, until its Mark reviewed", async () => {
+        await renderWeb({ "e-gamma": FAILED });
+
+        open("e-gamma", {});
+        activate("e-alpha");
+
+        const gamma = screen.getByTestId("tab-epic-e-gamma");
+        expect(gamma.textContent).toContain("Failed");
+
+        fireEvent.click(
+          within(gamma).getByRole("button", { name: "Mark Gamma reviewed" }),
+        );
+
+        expect(screen.queryByTestId("tab-epic-e-gamma")).toBeNull();
+        // Marking it opened nothing.
+        expect(activeTab()).toBe("tab-epic-e-alpha");
+        expect(screen.getByRole("button", { name: "3 idle" })).toBeDefined();
+      });
+
+      it("marks the notification of an unread finish read with its Mark reviewed", async () => {
+        const notifications = useAppLocalNotificationsStore.getState();
+        notifications.activateIdentity("u-1");
+        notifications.upsert({
+          id: "failure",
+          originHostId: null,
+          updatedAt: 1,
+          readAt: null,
+          kind: "host.error",
+          sourceRef: null,
+          payload: { kind: "epic", epicId: "e-gamma" },
+          message: "The agent stopped with an error",
+          detail: null,
+        });
+        await renderWeb({});
+        expect(screen.getByTestId("tab-epic-e-gamma").textContent).toContain(
+          "Failed",
+        );
+
+        fireEvent.click(
+          screen.getByRole("button", { name: "Mark Gamma reviewed" }),
+        );
+
+        expect(
+          useAppLocalNotificationsStore.getState().byId.failure.readAt,
+        ).not.toBeNull();
+        expect(screen.queryByTestId("tab-epic-e-gamma")).toBeNull();
+      });
+
+      it("drops a kept outcome when the task runs again", async () => {
+        await renderWeb({ "e-gamma": DONE });
+        open("e-gamma", {});
+
+        act(() => {
+          __setAgentActivityStateForTests(
+            { "e-gamma": { working: ["g"], turn: ["g"] } },
+            "local",
+            "connected",
+          );
+        });
+        act(() => {
+          __setAgentActivityStateForTests({}, "local", "connected");
+        });
+
+        expect(
+          screen.getByTestId("tab-epic-e-gamma").textContent,
+        ).not.toContain("Done");
+      });
+
+      it("marks every finished task reviewed from one's menu", async () => {
+        await renderWeb({ "e-gamma": DONE, "e-delta": FAILED });
+        open("e-gamma", {});
+
+        fireEvent.contextMenu(screen.getByTestId("tab-epic-e-delta"));
+        fireEvent.click(
+          await screen.findByRole("menuitem", {
+            name: "Mark all finished as reviewed",
+          }),
+        );
+
+        expect(screen.queryByTestId("side-strip-next")).toBeNull();
+        expect(screen.queryByText("Done")).toBeNull();
+        expect(screen.queryByText("Failed")).toBeNull();
+      });
+
+      it("walks what needs the person with Next, then the finished tasks", async () => {
+        await renderWeb({
+          "e-gamma": WAITING,
+          "e-delta": WAITING,
+          "e-echo": DONE,
+        });
+        const next = screen.getByTestId("side-strip-next");
+        expect(next.textContent).toBe("2 need youNext");
+
+        fireEvent.click(next);
+        await waitFor(() => {
+          expect(activeTab()).toBe("tab-epic-e-gamma");
+        });
+        fireEvent.click(next);
+        await waitFor(() => {
+          expect(activeTab()).toBe("tab-epic-e-delta");
+        });
+        open("e-alpha", { "e-echo": DONE });
+
+        expect(next.textContent).toBe("1 finishedReview");
+        fireEvent.click(next);
+        await waitFor(() => {
+          expect(activeTab()).toBe("tab-epic-e-echo");
+        });
+      });
+
+      it.each(["layered", "activity"] as const)(
+        "leaves the %s view without a Next button or a Mark reviewed",
+        async (view) => {
+          setSideStripView(view);
+          await renderWeb({ "e-gamma": DONE });
+
+          expect(screen.queryByTestId("side-strip-next")).toBeNull();
+          expect(screen.queryByTestId("side-tab-review")).toBeNull();
+        },
+      );
     });
   });
 });

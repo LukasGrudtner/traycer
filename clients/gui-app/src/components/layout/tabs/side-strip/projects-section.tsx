@@ -140,7 +140,7 @@ function RailProjects(props: ProjectsProps): ReactNode {
           data-testid="side-strip-projects-popover"
         >
           <div className="flex items-center gap-1 px-2 pt-2">
-            <span className="min-w-0 flex-1 truncate px-2 text-overline font-medium tracking-wide text-muted-foreground uppercase">
+            <span className="min-w-0 flex-1 truncate px-2 text-ui-xs font-medium tracking-wide text-muted-foreground uppercase">
               Projects
             </span>
             <NewProjectButton

@@ -11,6 +11,8 @@ import { useBindingForAction } from "@/stores/settings/keybinding-store";
 import { useGroupEditorStore } from "@/stores/tabs/group-editor-store";
 import {
   ArrowLeftRight,
+  Check,
+  CheckCheck,
   CopyPlus,
   ExternalLink,
   Maximize2,
@@ -56,8 +58,17 @@ import {
   type TabSplitCommandId,
 } from "@/stores/tabs/tab-split-commands";
 
+/** The menu's review items for a finished task. */
+export interface TabReviewItems {
+  readonly onMarkReviewed: () => void;
+  /** `null` while it is the only finished task. */
+  readonly onMarkAllReviewed: (() => void) | null;
+}
+
 interface TabContextMenuContentProps {
   readonly tab: HeaderTab;
+  /** `null` on a tab with nothing to review. */
+  readonly review: TabReviewItems | null;
   readonly canClose: boolean;
   readonly canCloseOtherTabs: boolean;
   readonly canOpenInNewWindow: boolean;
@@ -299,6 +310,27 @@ function EpicTabMenuItems(props: {
   );
 }
 
+function TabReviewMenuItems(props: {
+  readonly review: TabReviewItems;
+}): ReactNode {
+  const { onMarkReviewed, onMarkAllReviewed } = props.review;
+  return (
+    <>
+      <ContextMenuItem onSelect={onMarkReviewed}>
+        <Check />
+        Mark reviewed
+      </ContextMenuItem>
+      {onMarkAllReviewed === null ? null : (
+        <ContextMenuItem onSelect={onMarkAllReviewed}>
+          <CheckCheck />
+          Mark all finished as reviewed
+        </ContextMenuItem>
+      )}
+      <ContextMenuSeparator />
+    </>
+  );
+}
+
 export function TabContextMenuContent(
   props: TabContextMenuContentProps,
 ): React.ReactNode {
@@ -351,6 +383,9 @@ export function TabContextMenuContent(
         useGroupEditorStore.getState().openRequested();
       }}
     >
+      {props.review === null ? null : (
+        <TabReviewMenuItems review={props.review} />
+      )}
       <TabAppearanceMenu tab={tab} />
       {tab.kind === "epic" ? (
         <EpicTabMenuItems

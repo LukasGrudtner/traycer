@@ -10,7 +10,10 @@ const API = projectFixture({ id: "api", name: "Api" });
 
 function reset(): void {
   useProjectsStore.setState({ projects: [] });
-  useSideTabStripStore.setState({ foldedProjectIds: [] });
+  useSideTabStripStore.setState({
+    foldedProjectIds: [],
+    openIdleGroupKeys: [],
+  });
   window.localStorage.clear();
 }
 
@@ -21,13 +24,19 @@ afterEach(() => {
 });
 
 describe("deleting a folded project", () => {
-  it("drops its fold and keeps the others", () => {
+  it("drops its folds and keeps the others", () => {
     useProjectsStore.setState({ projects: [WEB, API] });
-    useSideTabStripStore.setState({ foldedProjectIds: ["web", "api"] });
+    useSideTabStripStore.setState({
+      foldedProjectIds: ["web", "api"],
+      openIdleGroupKeys: ["project:web", "no-project"],
+    });
     render(<DeleteProjectDialog project={WEB} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
-    expect(useSideTabStripStore.getState().foldedProjectIds).toEqual(["api"]);
+    expect(useSideTabStripStore.getState()).toMatchObject({
+      foldedProjectIds: ["api"],
+      openIdleGroupKeys: ["no-project"],
+    });
   });
 });

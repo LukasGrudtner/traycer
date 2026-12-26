@@ -27,12 +27,18 @@ export interface SideTabStripState {
   readonly foldedProjectIds: ReadonlyArray<string>;
   /** Whether that view's "No project" is folded to its header. */
   readonly noProjectFolded: boolean;
+  /**
+   * The groups of that view whose idle tasks are listed rather than folded to
+   * a count, by `projectGroupKey`.
+   */
+  readonly openIdleGroupKeys: ReadonlyArray<string>;
   /** Clamped to the strip's minimum and maximum. */
   readonly setWidthPx: (widthPx: number) => void;
   readonly setCollapsed: (collapsed: boolean) => void;
   readonly setProjectsFolded: (folded: boolean) => void;
   readonly setProjectFolded: (projectId: string, folded: boolean) => void;
   readonly setNoProjectFolded: (folded: boolean) => void;
+  readonly setIdleGroupOpen: (groupKey: string, open: boolean) => void;
   /** Back to the default width. */
   readonly resetWidth: () => void;
   /**
@@ -43,6 +49,11 @@ export interface SideTabStripState {
    */
   readonly dragCollapsed: boolean | null;
   readonly setDragCollapsed: (dragCollapsed: boolean | null) => void;
+}
+
+/** The By project view's key for a project's group, or for the tasks in none. */
+export function projectGroupKey(projectId: string | null): string {
+  return projectId === null ? "no-project" : `project:${projectId}`;
 }
 
 const SIDE_TAB_STRIP_PERSIST_KEY = persistKey(STORE_KEYS.sideTabStrip);
@@ -77,6 +88,7 @@ export const useSideTabStripStore = create<SideTabStripState>()(
       projectsFolded: false,
       foldedProjectIds: [],
       noProjectFolded: false,
+      openIdleGroupKeys: [],
       setWidthPx: (widthPx) => {
         set({ widthPx: clampSideStripWidth(widthPx) });
       },
@@ -99,6 +111,14 @@ export const useSideTabStripStore = create<SideTabStripState>()(
       setNoProjectFolded: (noProjectFolded) => {
         set({ noProjectFolded });
       },
+      setIdleGroupOpen: (groupKey, open) => {
+        set((state) => {
+          const others = state.openIdleGroupKeys.filter(
+            (key) => key !== groupKey,
+          );
+          return { openIdleGroupKeys: open ? [...others, groupKey] : others };
+        });
+      },
       resetWidth: () => {
         set({ widthPx: SIDE_STRIP_DEFAULT_WIDTH_PX });
       },
@@ -116,6 +136,7 @@ export const useSideTabStripStore = create<SideTabStripState>()(
         projectsFolded: state.projectsFolded,
         foldedProjectIds: state.foldedProjectIds,
         noProjectFolded: state.noProjectFolded,
+        openIdleGroupKeys: state.openIdleGroupKeys,
       }),
       // Field by field: a record from another build, or hand-edited storage,
       // cannot put an out-of-range width or a non-boolean flag in the store.
@@ -136,6 +157,9 @@ export const useSideTabStripStore = create<SideTabStripState>()(
           ),
           noProjectFolded:
             persistedField(persistedState, "noProjectFolded") === true,
+          openIdleGroupKeys: stringsIn(
+            persistedField(persistedState, "openIdleGroupKeys"),
+          ),
         };
       },
     },

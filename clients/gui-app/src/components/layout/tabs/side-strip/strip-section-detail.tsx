@@ -3,6 +3,7 @@ import { Check, X } from "lucide-react";
 import { ProjectChip } from "@/components/projects/project-chip";
 import { displayTitle } from "@/lib/display-title";
 import { cn } from "@/lib/utils";
+import { SIDE_TAB_META_CLASS } from "./side-strip-tokens";
 import { StripElapsedTime } from "./strip-elapsed-time";
 import {
   NEEDS_YOU_VERB,
@@ -11,8 +12,10 @@ import {
   type ToReviewRow,
 } from "./strip-sections";
 
-/** Both lines' type: 12px, on the row's 16px line. */
-const DETAIL_CLASS = "flex min-w-0 items-center gap-1.5 text-ui-xs leading-4";
+const DETAIL_CLASS = cn(
+  "flex min-w-0 items-center gap-1.5",
+  SIDE_TAB_META_CLASS,
+);
 
 /**
  * The line's words fade at the edge, as the title above does, rather than end
@@ -124,7 +127,8 @@ export function SectionTime(props: {
     <StripElapsedTime
       since={props.since}
       className={cn(
-        "text-ui-xs tabular-nums",
+        SIDE_TAB_META_CLASS,
+        "tabular-nums",
         props.needsYou ? "text-warning-foreground/70" : "text-muted-foreground",
         props.className,
       )}
