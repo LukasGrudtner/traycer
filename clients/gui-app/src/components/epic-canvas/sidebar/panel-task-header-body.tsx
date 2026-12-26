@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { SIDE_TAB_TITLE_CLASS } from "@/components/layout/tabs/side-strip/side-strip-tokens";
+import { PANEL_TASK_HEADER_TITLE_CLASS } from "@/components/layout/tabs/side-strip/side-strip-tokens";
 import { cn } from "@/lib/utils";
 
 /**
@@ -29,7 +29,7 @@ export function PanelTaskHeaderBody(props: {
         <>
           <span
             className={cn(
-              SIDE_TAB_TITLE_CLASS,
+              PANEL_TASK_HEADER_TITLE_CLASS,
               "min-w-0 truncate font-semibold text-foreground",
             )}
           >

@@ -18,6 +18,7 @@ import {
 import { openRowMenuFromKeyboard } from "./open-row-menu-from-keyboard";
 import {
   SIDE_TAB_HOVER_CLASS,
+  SIDE_TAB_META_CLASS,
   SIDE_TAB_TITLE_CLASS,
 } from "./side-strip-tokens";
 
@@ -42,7 +43,7 @@ export function ArchivedProjectList(props: {
         onClick={() => {
           setOpen(!open);
         }}
-        className="flex h-7 w-full items-center gap-1 rounded-md px-2 text-start text-ui-xs text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex h-7 w-full items-center gap-1 rounded-md px-2 text-start text-[0.8125rem] text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ChevronRight
           aria-hidden
@@ -141,7 +142,9 @@ export function ArchivedProjectControls(props: {
               {project.name}
             </span>
             {props.note === null ? null : (
-              <span className="shrink-0 text-ui-xs">{props.note}</span>
+              <span className={cn(SIDE_TAB_META_CLASS, "shrink-0")}>
+                {props.note}
+              </span>
             )}
             {props.trailing}
           </button>

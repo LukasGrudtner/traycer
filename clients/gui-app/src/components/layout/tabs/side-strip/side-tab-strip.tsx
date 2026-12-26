@@ -31,8 +31,11 @@ import { SideStripResizeHandle } from "./side-strip-resize-handle";
 import { SideStripRowList } from "./side-strip-row-list";
 import { SideStripSkeleton } from "./side-strip-skeleton";
 import { SideStripTopBlock } from "./side-strip-top-block";
+import { StripNextButton } from "./strip-next-button";
 import { StripNeedsYouScope } from "./strip-needs-you-scope";
+import { StripReviewScope } from "./strip-review-scope";
 import { StripSectionsScope } from "./strip-sections-scope";
+import { useProjectGroupedStrip } from "./use-strip-project-groups";
 import type { SideTabRowVariant } from "./side-tab-row";
 import {
   SIDE_STRIP_MAX_WIDTH_CLASS,
@@ -67,6 +70,7 @@ export function SideTabStrip(props: {
   const collapsed = useSideStripCollapsed();
   const widthPx = useSideTabStripStore((state) => state.widthPx);
   const variant: SideTabRowVariant = collapsed ? "collapsed" : "expanded";
+  const groupedByProject = useProjectGroupedStrip();
   const stripRef = useRef<HTMLElement | null>(null);
   const widthEasing = useCollapseWidthEasing(stripRef);
   const stopWidthEasing = widthEasing.stop;
@@ -89,6 +93,11 @@ export function SideTabStrip(props: {
       surfaceRef(node);
     },
     [surfaceRef],
+  );
+  const rows = hydrated ? (
+    <SideStripRowList controller={controller} edge={edge} variant={variant} />
+  ) : (
+    <SideStripSkeleton count={persistedStripCount} variant={variant} />
   );
   return (
     <ColumnEdgeContext.Provider value={edge}>
@@ -137,17 +146,15 @@ export function SideTabStrip(props: {
             />
             <TabStripIndicatorScope indicators={controller.indicators}>
               <StripSectionsScope controller={controller}>
-                {hydrated ? (
-                  <SideStripRowList
-                    controller={controller}
-                    edge={edge}
-                    variant={variant}
-                  />
+                {groupedByProject ? (
+                  <StripReviewScope>
+                    {collapsed ? null : (
+                      <StripNextButton activeItemId={controller.activeItemId} />
+                    )}
+                    {rows}
+                  </StripReviewScope>
                 ) : (
-                  <SideStripSkeleton
-                    count={persistedStripCount}
-                    variant={variant}
-                  />
+                  rows
                 )}
               </StripSectionsScope>
             </TabStripIndicatorScope>

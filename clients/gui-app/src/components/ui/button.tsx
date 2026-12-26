@@ -114,6 +114,10 @@ const buttonVariants = cva(
         // to one, which takes no colour at all.
         "warning-ghost":
           "text-warning-foreground hover:bg-warning/15 active:press-scrim",
+        // `warning-ghost` with the role's tint at rest: the one button that
+        // takes the person to what is waiting on them.
+        warning:
+          "border-warning/30 bg-warning/10 text-warning-foreground hover:bg-warning/20 active:press-scrim",
         "success-ghost":
           "text-success-foreground hover:bg-success/15 active:press-scrim",
         "info-ghost":

@@ -41,6 +41,7 @@ import {
   seedSideStripIdleGroup,
   seedSideStripLongList,
   seedSideStripPairs,
+  seedSideStripProjects,
   seedSideStripSections,
   seedSideStripTabs,
   seedSideStripWaitingAgents,
@@ -80,6 +81,9 @@ import "@/index.css";
  * tasks that fills every section (Needs you, To review, Working, Idle), for
  * the claims only real layout answers: the rows' heights and what truncates
  * first at the narrowest width.
+ *
+ * `&view=project` draws those tasks in the By project view instead, filed in two
+ * projects and one in none.
  *
  * `?scene=sections&tasks=20` is that view over twenty tasks, enough to overflow
  * the list, and `moveTask` puts one of them in another section as its state
@@ -137,6 +141,8 @@ function readEdge(): EdgeSide {
 const EDGE = readEdge();
 const SECTIONS_SCENE =
   new URLSearchParams(window.location.search).get("scene") === "sections";
+const BY_PROJECT =
+  new URLSearchParams(window.location.search).get("view") === "project";
 const LONG_LIST =
   new URLSearchParams(window.location.search).get("tasks") === "20";
 const RAIL = new URLSearchParams(window.location.search).get("rail") === "1";
@@ -153,7 +159,7 @@ function seedScene(): void {
       arrangement: {
         ...DEFAULT_ARRANGEMENT,
         tabStripPlacement: EDGE,
-        sideStripView: "activity",
+        sideStripView: BY_PROJECT ? "project" : "activity",
       },
     });
   }
@@ -162,6 +168,7 @@ function seedScene(): void {
   else if (!SECTIONS_SCENE) seedSideStripTabs(false);
   else if (LONG_LIST) seedSideStripLongList();
   else seedSideStripSections();
+  if (BY_PROJECT) seedSideStripProjects();
 }
 const detachRequests: string[] = [];
 

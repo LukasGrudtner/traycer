@@ -161,7 +161,7 @@ function makeInput(): StripTabItemInput {
 function BareRow(props: { readonly input: StripTabItemInput }) {
   const { rootRef, ...item } = useStripTabItem(props.input);
   return (
-    <StripTabContextMenu item={item} input={props.input}>
+    <StripTabContextMenu item={item} input={props.input} review={null}>
       <div ref={rootRef} {...item.dragListeners} {...item.rootProps}>
         {item.rename.isEditing ? (
           <StripTabTitleInput item={item} tab={props.input.tab} className="" />
@@ -344,6 +344,15 @@ function registerChatWaitingOnApproval(): void {
   });
 }
 
+/** Whether a click reaches its target, past any listener on the document. */
+function clickGetsThrough(): boolean {
+  const onClick = vi.fn();
+  document.body.addEventListener("click", onClick, { once: true });
+  fireEvent.click(document.body);
+  document.body.removeEventListener("click", onClick);
+  return onClick.mock.calls.length > 0;
+}
+
 beforeEach(() => {
   navigation.calls.length = 0;
   // A cloud-homed epic's rename and History pin are cloud capabilities.
@@ -414,6 +423,9 @@ describe("useStripTabItem through a bare presentation", () => {
     act(() => {
       fireEvent.pointerUp(row, { pointerId: 1, clientX: 40, clientY: 10 });
     });
+    // dnd-kit swallows every click for a moment after a drag ends, which would
+    // take the next test's clicks too.
+    await waitFor(() => expect(clickGetsThrough()).toBe(true));
   });
 
   it("opens the context menu on a long press, and a moving touch cancels it", async () => {

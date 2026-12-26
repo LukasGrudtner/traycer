@@ -74,7 +74,8 @@ type ListSegment =
  * headers; the Activity view lists them in its sections, where the expanded
  * list fades at its bottom edge while more lies below, and the rail runs its
  * tiles in the same sections. The By project view lists them under their
- * projects, the rail's tiles in the same runs.
+ * projects, the ones that need the person first, the rail's tiles in the same
+ * runs.
  */
 export function SideStripRowList(props: {
   readonly controller: TabStripController;

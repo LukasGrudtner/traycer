@@ -105,7 +105,7 @@ export function twoLineStatusOf(
 }
 
 /**
- * A task row's one trailing status. In the Activity view (`row` set) a Needs
+ * A task row's one trailing status. With its state drawn (`row` set) a Needs
  * you or To review row says what a chip would on its second line, so its
  * trailing edge is the time, and a pending fork keeps its glyph; a Working or
  * Idle row draws the glyph or the meter, and the meter yields to the close

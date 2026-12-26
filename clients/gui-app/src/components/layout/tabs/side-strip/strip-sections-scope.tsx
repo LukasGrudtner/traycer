@@ -7,8 +7,8 @@ import { useStripSections } from "./use-strip-sections";
 
 /**
  * The window's tasks in sections, read once per strip in either view and
- * either placement: the Activity view's rows draw them, and their Needs you
- * task count is published for the counts outside the list, so the
+ * either placement: the Activity and By project rows draw them, and their
+ * Needs you task count is published for the counts outside the list, so the
  * Notifications pill and the header's bell say the number the Needs you header
  * does. Published before paint, so no frame shows the two disagreeing. Mount
  * it under the strip's `StripNeedsYouScope` and `TabStripIndicatorScope`.

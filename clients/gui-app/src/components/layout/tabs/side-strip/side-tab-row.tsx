@@ -7,11 +7,12 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import * as m from "motion/react-m";
 import { Button } from "@/components/ui/button";
 import { DropLine } from "@/components/ui/drop-line";
 import { HoverCard } from "@/components/ui/hover-card";
+import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
 import { useIsTextTruncated } from "@/hooks/ui/use-is-text-truncated";
 import { useMotionEnabled } from "@/lib/animation/use-motion-enabled";
 import { cn } from "@/lib/utils";
@@ -70,9 +71,10 @@ export interface SideTabDisclosure {
 }
 
 /**
- * What the Activity view's sections change about an expanded row: the title's
- * weight and tone, and, on a Needs you or To review row, the second line that
- * makes it a 52px two-line row. The Layered view passes `null`.
+ * What a task's state changes about an expanded row in the Activity and By
+ * project views: the title's weight and tone, and, on a Needs you or To review
+ * row, the second line that makes it a 52px two-line row. The Layered view
+ * passes `null`.
  */
 export interface SideRowSection {
   /** `strong` is a loud row's bold title, `muted` an idle one's. */
@@ -88,6 +90,13 @@ export interface SideTabRowClose {
   readonly testId: string;
   readonly disabled: boolean;
   readonly onClose: () => void;
+}
+
+/** The "Mark reviewed" button of a finished task. */
+export interface SideTabRowReview {
+  /** "Mark <title> reviewed". */
+  readonly label: string;
+  readonly onReview: () => void;
 }
 
 /**
@@ -146,7 +155,7 @@ export interface SideTabRowProps {
   /** Expanded: the one trailing status, or `null` for a row with none. */
   readonly status: SideTabRowStatus | null;
   /**
-   * The Activity view's section treatment, or `null` in the Layered view:
+   * The treatment of the task's state, or `null` in the Layered view:
    * expanded, the row's weight and second line; collapsed, an idle tile's dim.
    */
   readonly section: SideRowSection | null;
@@ -162,6 +171,8 @@ export interface SideTabRowProps {
   /** Open the card only while the painted title is cut short. */
   readonly hoverCardOnOverflow: boolean;
   readonly leaderBadge: ReactNode | null;
+  /** A finished task the By project view waits on the person to review. */
+  readonly review: SideTabRowReview | null;
   readonly close: SideTabRowClose | null;
   readonly dropIndicator: "before" | "after" | null;
   /**
@@ -404,8 +415,8 @@ function expandedFill(props: SideTabRowProps, sessionActive: boolean): string {
 
 /**
  * The collapsed tile fills like an expanded row: the active fill, else a hover
- * fill, and an idle task's tile in the Activity view dims to half until it is
- * hovered or focused, so its focus ring is never faint. The colour lives on the
+ * fill, and outside the Layered view an idle task's tile dims to half until it
+ * is hovered or focused, so its focus ring is never faint. The colour lives on the
  * monogram chip inside it. A tile a drop would split with is outlined in info
  * blue: the rail has no room to draw the pair it would become.
  */
@@ -540,6 +551,46 @@ function DisclosureChevron(props: { readonly disclosure: SideTabDisclosure }) {
   );
 }
 
+/** It joins the row's content as the close does, and stays on the active row. */
+function ReviewButton(props: {
+  readonly review: SideTabRowReview | null;
+  readonly active: boolean;
+}) {
+  const { review, active } = props;
+  if (review === null) return null;
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center justify-end",
+        !active && cn(JOIN_ON_REVEAL_CLASS, REVEAL_CLASS),
+      )}
+    >
+      <TooltipWrapper
+        label="Mark reviewed"
+        side="top"
+        sideOffset={undefined}
+        align={undefined}
+      >
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="muted"
+          aria-label={review.label}
+          data-testid="side-tab-review"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            review.onReview();
+          }}
+          className="size-5"
+        >
+          <Check className="size-3" />
+        </Button>
+      </TooltipWrapper>
+    </span>
+  );
+}
+
 function ExpandedContent(
   props: SideTabRowProps & {
     readonly titleRef: (node: HTMLSpanElement | null) => void;
@@ -608,6 +659,7 @@ function ExpandedContent(
             active={props.active}
             onFill={props.session === "active"}
             leaderBadge={props.leaderBadge}
+            review={props.review}
             close={props.close}
             status={props.status}
             disclosure={props.disclosure}
@@ -619,7 +671,8 @@ function ExpandedContent(
 }
 
 /**
- * The trailing edge, in order: the status, the disclosure chevron, the close.
+ * The trailing edge, in order: the status, the disclosure chevron, "Mark
+ * reviewed", which shows when the close does, and the close.
  * The leader badge replaces all of it. The close shows always on the active row
  * and on hover or keyboard focus elsewhere, and where the status is a glyph
  * the two share one cell and crossfade, so the title does not move. A chip or
@@ -631,6 +684,7 @@ function TrailingContent(props: {
   /** The row is the solid session fill, so its close takes the label colour. */
   readonly onFill: boolean;
   readonly leaderBadge: ReactNode | null;
+  readonly review: SideTabRowReview | null;
   readonly close: SideTabRowClose | null;
   readonly status: SideTabRowStatus | null;
   readonly disclosure: SideTabDisclosure | null;
@@ -647,6 +701,7 @@ function TrailingContent(props: {
       {props.disclosure === null ? null : (
         <DisclosureChevron disclosure={props.disclosure} />
       )}
+      <ReviewButton review={props.review} active={active} />
       {close === null ? null : (
         <span
           className={cn(

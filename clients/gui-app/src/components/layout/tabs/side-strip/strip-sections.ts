@@ -77,7 +77,7 @@ export type StripTaskRow = NeedsYouRow | ToReviewRow | WorkingRow | IdleRow;
 export type ReviewTimes = Readonly<Record<ReviewOutcome, number | null>>;
 
 /** The oldest prompt, whose request the person has waited on longest. */
-function oldestNeedsYouItem(
+export function oldestNeedsYouItem(
   items: ReadonlyArray<NeedsYouItem>,
 ): NeedsYouItem | null {
   if (items.length === 0) return null;
@@ -135,12 +135,17 @@ export function stripTaskRowOf(input: {
   }
 }
 
+/** A section's place in the order the strip draws them, the most urgent first. */
+export function sectionRank(section: StripSection): number {
+  return STRIP_SECTIONS.indexOf(section);
+}
+
 /** The more urgent of two sections, which a split pair is placed by. */
 export function moreUrgentSection(
   a: StripSection,
   b: StripSection,
 ): StripSection {
-  return STRIP_SECTIONS.indexOf(a) <= STRIP_SECTIONS.indexOf(b) ? a : b;
+  return sectionRank(a) <= sectionRank(b) ? a : b;
 }
 
 /** One tab of an entry, read on its own. */
@@ -305,4 +310,19 @@ export function groupEntriesBySection(
     const inSection = entries.filter((entry) => entry.section === section);
     return inSection.length === 0 ? [] : [{ section, entries: inSection }];
   });
+}
+
+/**
+ * Entries whose sections have changed, grouped again: inside a section the tabs
+ * are back in the strip's order, and the prompts follow them.
+ */
+export function regroupEntries(
+  entries: ReadonlyArray<StripSectionEntry>,
+): ReadonlyArray<StripSectionGroup> {
+  return groupEntriesBySection([
+    ...entries
+      .filter((entry): entry is StripTabEntry => entry.kind === "tabs")
+      .sort((a, b) => a.stripIndex - b.stripIndex),
+    ...entries.filter((entry) => entry.kind === "prompt"),
+  ]);
 }

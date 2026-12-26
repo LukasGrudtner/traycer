@@ -22,6 +22,7 @@ import { useProjectsStore } from "@/stores/projects/projects-store";
 import { openRowMenuFromKeyboard } from "./open-row-menu-from-keyboard";
 import {
   SIDE_TAB_HOVER_CLASS,
+  SIDE_TAB_META_CLASS,
   SIDE_TAB_TITLE_CLASS,
 } from "./side-strip-tokens";
 
@@ -148,7 +149,12 @@ export function ProjectRowControls(props: {
               {project.name}
             </span>
             {openTaskCount === 0 ? null : (
-              <span className="shrink-0 text-ui-xs text-muted-foreground tabular-nums">
+              <span
+                className={cn(
+                  SIDE_TAB_META_CLASS,
+                  "shrink-0 text-muted-foreground tabular-nums",
+                )}
+              >
                 {openTaskCount} open
               </span>
             )}
