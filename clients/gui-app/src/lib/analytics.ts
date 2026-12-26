@@ -361,6 +361,7 @@ export type AnalyticsSetting =
   | "pointerCursors"
   | "preventSleepWhileRunning"
   | "quoteReplyEnabled"
+  | "sessionSummariesEnabled"
   | "showGreeting"
   | "showRecentHistory"
   | "showTracy"
@@ -1473,6 +1474,7 @@ const ANALYTICS_SETTINGS = new Set<string>(
     pointerCursors: true,
     preventSleepWhileRunning: true,
     quoteReplyEnabled: true,
+    sessionSummariesEnabled: true,
     showGreeting: true,
     showRecentHistory: true,
     showTracy: true,

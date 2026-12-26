@@ -10,44 +10,64 @@ import type { NeedsYouReason } from "@/stores/notifications/needs-you-items";
 import type {
   LastRequest,
   TaskRequests,
+  TaskSummary,
 } from "@/stores/session-summary/last-request-store";
 import type { SessionState } from "./session-state";
 
 const SECTION_ROW_CLASS = "rounded-lg px-2 py-1.5";
 
 /**
- * The person's last request in the task and the message the task started with,
- * in their own words. The start is left out when it is also the last request.
+ * What the task is for and the person's last request in it, as summed up in
+ * `summary`. Whatever has no summary shows the person's own message: the one
+ * the task started with, left out when it is also the last request, and the
+ * request itself.
  */
 export function RequestsSummaryView(props: {
   readonly requests: Pick<TaskRequests, "request" | "startedWith">;
+  readonly summary: TaskSummary | null;
   /** `null` in the task's hover card, which holds no controls. */
   readonly onOpenRequest: ((request: LastRequest) => void) | null;
 }): ReactNode {
-  const { onOpenRequest } = props;
+  const { onOpenRequest, summary } = props;
   const { request, startedWith } = props.requests;
   const inCard = onOpenRequest === null;
+  const start = startedWith === request?.text ? null : startedWith;
   return (
     <div
       className={cn("flex min-w-0 flex-col", inCard && "gap-2")}
       data-testid="task-requests-summary"
     >
-      {request === null ? null : (
-        <LastRequestRow request={request} onOpen={onOpenRequest} />
-      )}
-      {startedWith === null || startedWith === request?.text ? null : (
+      {summary === null && start === null ? null : (
         <div
-          data-testid="task-started-with"
+          data-testid={summary === null ? "task-started-with" : "task-goal"}
           className={cn(
             "flex min-w-0 flex-col gap-0.5",
             !inCard && SECTION_ROW_CLASS,
           )}
         >
-          <span className="text-ui-xs text-muted-foreground">Started with</span>
-          <span className="line-clamp-2 text-ui-sm break-words text-foreground">
-            {startedWith}
+          <span className="text-ui-xs text-muted-foreground">
+            {summary === null ? "Started with" : "Task's goal"}
+          </span>
+          <span
+            className={cn(
+              "text-ui-sm break-words text-foreground",
+              summary === null ? "line-clamp-2" : "line-clamp-4",
+            )}
+          >
+            {summary?.goal ?? start}
           </span>
         </div>
+      )}
+      {request === null ? null : (
+        <LastRequestRow
+          request={request}
+          text={
+            summary?.messageId === request.messageId
+              ? summary.request
+              : request.text
+          }
+          onOpen={onOpenRequest}
+        />
       )}
     </div>
   );
@@ -55,9 +75,10 @@ export function RequestsSummaryView(props: {
 
 function LastRequestRow(props: {
   readonly request: LastRequest;
+  readonly text: string;
   readonly onOpen: ((request: LastRequest) => void) | null;
 }): ReactNode {
-  const { request, onOpen } = props;
+  const { request, text, onOpen } = props;
   const now = useSampledNow();
   const content = (
     <>
@@ -67,7 +88,7 @@ function LastRequestRow(props: {
           {formatMessageTime(request.at, now)}
         </span>
       </span>
-      {request.text.length === 0 ? (
+      {text.length === 0 ? (
         <span className="text-ui-sm text-muted-foreground">
           Image or file, no text
         </span>
@@ -78,7 +99,7 @@ function LastRequestRow(props: {
             onOpen === null ? "line-clamp-3" : "line-clamp-4",
           )}
         >
-          {request.text}
+          {text}
         </span>
       )}
     </>

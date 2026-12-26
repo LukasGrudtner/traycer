@@ -89,7 +89,7 @@ import {
   SAMPLE_RAIL_PRESENCE,
   SAMPLE_SIDEBAR_AGENTS,
   SAMPLE_SIDEBAR_ARTIFACTS,
-  SAMPLE_STARTED_WITH,
+  SAMPLE_SUMMARY,
   SAMPLE_TASK_TITLE,
   SAMPLE_VIEW_TAB_ID,
   sampleNoop,
@@ -365,8 +365,9 @@ function SampleSummaryBody(): ReactNode {
       <RequestsSummaryView
         requests={{
           request: { ...SAMPLE_LAST_REQUEST, at: now },
-          startedWith: SAMPLE_STARTED_WITH,
+          startedWith: null,
         }}
+        summary={SAMPLE_SUMMARY}
         onOpenRequest={sampleNoop}
       />
     </SessionSummarySection>

@@ -21,13 +21,22 @@ export interface LastRequest {
   readonly text: string;
 }
 
+/** What Claude wrote about the task, for the request it was written for. */
+export interface TaskSummary {
+  readonly goal: string;
+  readonly request: string;
+  readonly messageId: string;
+}
+
 export interface TaskRequests {
   /** `null` once the request was withdrawn, or before one was seen. */
   readonly request: LastRequest | null;
   /** The message the task was created with; `null` until the task was open here. */
   readonly startedWith: string | null;
+  /** `null` until one was written; its `request` is stale once the request moves on. */
+  readonly summary: TaskSummary | null;
   /**
-   * When `request` was written on this device. Windows merge on this and not
+   * When `request` or `summary` was written on this device. Windows merge on this and not
    * on `request.at`: undoing a message puts an older request in its place.
    */
   readonly recordedAt: number;
@@ -49,6 +58,12 @@ export interface LastRequestState {
     now: number,
   ) => void;
   readonly setStartedWith: (taskId: string, text: string, now: number) => void;
+  /** Dropped when the task's request is no longer the one it was written for. */
+  readonly setSummary: (
+    taskId: string,
+    summary: TaskSummary,
+    now: number,
+  ) => void;
   /** Withdraws the task's request when it is in `chatId`. */
   readonly forgetChat: (taskId: string, chatId: string, now: number) => void;
   readonly forgetTasks: (taskIds: ReadonlyArray<string>) => void;
@@ -75,6 +90,15 @@ const taskRequestsSchema = z.object({
     })
     .nullable(),
   startedWith: z.string().nullable(),
+  // Entries stored before summaries were written have none.
+  summary: z
+    .object({
+      goal: z.string(),
+      request: z.string(),
+      messageId: z.string(),
+    })
+    .nullable()
+    .default(null),
   recordedAt: z.number(),
 });
 
@@ -245,6 +269,7 @@ export const useLastRequestStore = create<LastRequestState>()(
             [taskId]: {
               request,
               startedWith: entry?.startedWith ?? null,
+              summary: entry?.summary ?? null,
               recordedAt: now,
             },
           }),
@@ -267,15 +292,47 @@ export const useLastRequestStore = create<LastRequestState>()(
               [taskId]: {
                 request: entry?.request ?? null,
                 startedWith,
+                summary: entry?.summary ?? null,
                 recordedAt: entry?.recordedAt ?? now,
               },
             }),
           );
         },
+        setSummary: (taskId, summary, now) => {
+          const state = get();
+          const entry = entryOf(state.byTaskId, taskId);
+          if (entry?.request?.messageId !== summary.messageId) return;
+          write(
+            withViewerRequests(state, {
+              ...state.byTaskId,
+              [taskId]: {
+                ...entry,
+                summary: {
+                  goal: requestExcerpt(summary.goal),
+                  request: requestExcerpt(summary.request),
+                  messageId: summary.messageId,
+                },
+                recordedAt: now,
+              },
+            }),
+          );
+        },
         forgetChat: (taskId, chatId, now) => {
-          if (entryOf(get().byTaskId, taskId)?.request?.chatId !== chatId)
-            return;
-          setRequest(taskId, null, now);
+          const state = get();
+          const entry = entryOf(state.byTaskId, taskId);
+          if (entry?.request?.chatId !== chatId) return;
+          // The summary was written from the deleted chat, so it goes too.
+          write(
+            withViewerRequests(state, {
+              ...state.byTaskId,
+              [taskId]: {
+                ...entry,
+                request: null,
+                summary: null,
+                recordedAt: now,
+              },
+            }),
+          );
         },
         forgetTasks: (taskIds) => {
           const state = get();

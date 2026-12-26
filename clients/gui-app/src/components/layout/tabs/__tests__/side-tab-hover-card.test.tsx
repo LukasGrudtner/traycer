@@ -190,6 +190,7 @@ describe("SideTabHoverCardBody", () => {
             text: "Keep the old export button",
           },
           startedWith: "Add CSV export",
+          summary: null,
           recordedAt: 1,
         },
       },

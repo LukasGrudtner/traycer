@@ -431,7 +431,11 @@ export const SAMPLE_LAST_REQUEST = {
   text: "Keep the old sign-in page until the new one is tested",
 };
 
-export const SAMPLE_STARTED_WITH = "Plan the new onboarding flow";
+export const SAMPLE_SUMMARY = {
+  goal: "Give new people a shorter way to sign up and get started.",
+  request: "Keep the old sign-in page available until the new one is tested.",
+  messageId: SAMPLE_LAST_REQUEST.messageId,
+};
 
 /** The Artifacts panel's rows; the first is the open, commented artifact. */
 export const SAMPLE_SIDEBAR_ARTIFACTS: ReadonlyArray<{

@@ -587,6 +587,7 @@ describe("<SideTabStrip /> a task row's hover card, by view", () => {
         "e-alpha": {
           request: null,
           startedWith: "Add CSV export",
+          summary: null,
           recordedAt: 1,
         },
       },
