@@ -1,6 +1,7 @@
 import { use, type ReactNode } from "react";
 import { useTopLevelStripPairPreview } from "@/components/epic-canvas/dnd/dnd-store";
 import { MainChatGlyph } from "@/components/projects/main-chat-label";
+import { TaskWorkspaceSummary } from "@/components/session-summary/task-workspace-summary";
 import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { LeaderDigitBadge } from "@/components/ui/leader-digit-badge";
 import { leaderDigitFor } from "@/components/ui/leader-digit-shortcuts";
@@ -192,7 +193,11 @@ export function SideStripTabRow(props: {
           }
           hoverCardBody={
             titleOnlyCard ? (
-              <TitleOnlyCard title={item.displayName} taskId={epicId} />
+              <TitleOnlyCard
+                title={item.displayName}
+                taskId={epicId}
+                hostId={tab.kind === "epic" ? tab.hostId : null}
+              />
             ) : (
               fullCard
             )
@@ -382,10 +387,16 @@ function fullCardOf(input: {
     );
   }
   const epicId = tab.kind === "epic" ? tab.epicId : null;
+  const hostId = tab.kind === "epic" ? tab.hostId : null;
   const askedRow = input.asked ? twoLineRowOf(input.row) : null;
   if (askedRow !== null) {
     return (
-      <RailSectionCard title={title} projectTaskId={epicId} row={askedRow} />
+      <RailSectionCard
+        title={title}
+        projectTaskId={epicId}
+        hostId={hostId}
+        row={askedRow}
+      />
     );
   }
   return (
@@ -393,6 +404,7 @@ function fullCardOf(input: {
       title={title}
       epicId={epicId}
       projectTaskId={epicId}
+      hostId={hostId}
       badge={input.badge}
       agents={input.agents}
     />
@@ -411,6 +423,8 @@ function sessionOf(
 function TitleOnlyCard(props: {
   readonly title: string;
   readonly taskId: string | null;
+  /** The computer the task is on; `null` for the selected one. */
+  readonly hostId: string | null;
 }): ReactNode {
   return (
     <div data-testid="side-tab-hover-card-body" className="flex flex-col gap-2">
@@ -418,7 +432,10 @@ function TitleOnlyCard(props: {
         {props.title}
       </div>
       {props.taskId === null ? null : (
-        <TaskCardRequests taskId={props.taskId} />
+        <>
+          <TaskCardRequests taskId={props.taskId} />
+          <TaskWorkspaceSummary epicId={props.taskId} hostId={props.hostId} />
+        </>
       )}
     </div>
   );

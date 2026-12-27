@@ -148,15 +148,18 @@ export function applySeedIntentOverride(input: {
  * Whether validating `remembered` against disk truth needs the full branch list
  * (from `worktree.listBranches`), which the seeder fetches lazily. Only an
  * existing-branch checkout, or a new-branch fork from a source other than the
- * working tree, can't be confirmed from the cheap workspace summary alone.
+ * working tree and the main branch, can't be confirmed from the cheap workspace
+ * summary alone.
  */
 export function rememberedNeedsBranchValidation(
   remembered: WorktreeFolderIntent | null,
   currentBranch: string | null,
+  mainBranch: string | null,
 ): boolean {
   if (remembered === null || remembered.kind !== "worktree") return false;
   if (remembered.branch.type === "existing") return true;
-  return remembered.branch.source !== currentBranch;
+  const { source } = remembered.branch;
+  return source !== currentBranch && source !== mainBranch;
 }
 
 /**

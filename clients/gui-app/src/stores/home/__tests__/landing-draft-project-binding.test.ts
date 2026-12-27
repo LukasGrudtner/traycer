@@ -32,6 +32,7 @@ const BINDING: LandingProjectBinding = {
     reasoningEffort: false,
     permissionMode: true,
     folders: ["host-a:/work/app"],
+    folderList: false,
   },
 };
 
