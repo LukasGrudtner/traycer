@@ -89,12 +89,16 @@ The button shows when the project has something to send. It isn't shown on phone
 
 ## Start A Task In A Project
 
-- **From the project.** Click **New task** on its page, or use the **+** or command palette entry described above. The new Task has the project picked and the project's folders on this computer selected.
-- **From the start page.** Click a project's **+** under **Projects**, which keeps what you have written and selects the project's folders on this computer. Or click **No project** below the composer and choose a project, or **New project…** to create one. The project's folders are selected if you haven't selected any. When your folders match only one project, **Add to _name_?** appears; click it to pick that project.
+- **From the project.** Click **New task** on its page, or use the **+** or command palette entry described above. The new Task has the project picked and the project's folders on this computer selected. Each folder that is a repository starts in a new worktree from its main branch.
+- **From the start page.** Click a project's **+** under **Projects**, which keeps what you have written and selects the project's folders on this computer. Or click **No project** below the composer and choose a project, or **New project…** to create one. The project's folders on this computer are selected in place of the ones kept from your last Task. If you added or removed a folder in this draft yourself, your folders stay. When your folders match only one project, **Add to _name_?** appears; click it to pick that project.
+
+When you send, each of the project's repository folders gets a new worktree from its main branch, unless the project's [new Task defaults](#new-task-defaults) say otherwise or you choose otherwise below the composer. A folder that isn't a repository is worked in directly.
+
+If the project has no folder on the computer the Task will run on, the composer says so. Click **Add folder to project** to choose one. You can also send without it.
 
 Picking a project adds its context to your first message and applies its new Task defaults. The defaults don't replace what you chose yourself in this draft, whether you chose it before picking the project or after: the agent and model, reasoning effort, permission mode, and how each folder is worked in. If you chose an agent or model, the project's default agent, model and reasoning effort are all left out. The Task is filed in the project when you send it.
 
-If you switch to another project, its context replaces the first one's. What the first project's defaults set for the agent, model, reasoning effort and permission mode is undone, and the new project's defaults apply, again keeping your own choices. The folders change too, unless you changed them. A folder that stays keeps the way it's worked in, unless you didn't choose it yourself and the new project has a default for that folder.
+If you switch to another project, its context replaces the first one's. What the first project's defaults set for the agent, model, reasoning effort and permission mode is undone, and the new project's defaults apply, again keeping your own choices. The folders change too, unless you changed them. A folder that stays keeps the way it's worked in if you chose it yourself. Otherwise it starts as the new project has it.
 
 **No project** removes the context and undoes the agent, model, reasoning effort and permission mode the project set. The folders stay, including a worktree choice that came from the project, and so do your own choices.
 
@@ -110,7 +114,7 @@ In a project's **Settings** tab, **New task defaults** sets what a new Task star
 | **Permission mode** | The agent's [permission mode](/settings/permissions). |
 | Each folder, by name | Whether the Task works in the local folder or a worktree, and on which branch. |
 
-Each one starts as **Last used**, which keeps whatever you used last. **Use what I used last** resets them all.
+Until you choose, the agent, model and permission mode read **Last used**, which keeps whatever you used last. A repository folder reads **New worktree from** its main branch, and a folder that isn't a repository reads **Last used**. **Reset all** puts them all back.
 
 - You can still change any of them in the composer before you send.
 - A project's defaults don't become your last used choices for other Tasks.
@@ -128,6 +132,8 @@ Right-click a Task's tab, or a Task in [History](/concepts/history) or in the st
 - **New project…** creates a project with the Task in it.
 
 A filed Task shows its project's name and color in History, in the start page's task list, and on the card that appears when you hover its tab in the sidebar.
+
+To see where a Task works, hover its tab or open its [Session summary](/panels/session-summary): both name each folder, its worktree and its branch.
 
 ## Archive Or Delete A Project
 
