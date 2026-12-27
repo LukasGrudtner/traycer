@@ -900,7 +900,13 @@ cloud. A Local row reads that computer's own host pages. Personal reads the
 cloud unless the window's host runs Personal by the dropdown's own rule
 (`hostRunsPersonal`: it reports Personal and has no Local row), when that
 host's pages stay; while that host's status is unknown the page shows
-loading. A cloud-read page mounts `ConfigurationSourceBoundary` before it,
+loading. Where the window's host has no `environment.status` and nothing
+serves `environment.list` (no server pool, and a host whose release has
+environments off, as a development build over a production host), Personal cannot be read from the cloud, so Agents,
+Providers, Permissions, Model routing and Variables & shells show the window
+host's own values, editable (`useEnvironmentsUnserved`); the pages only an
+environment has (`UNRELEASED_SETTINGS_SECTION_IDS`) keep the cloud read. A
+cloud-read page mounts `ConfigurationSourceBoundary` before it,
 resolves its descriptor through `environment.list@1.1` (the team's row, or
 the `ownerKind: "user"` row for Personal), and provides
 `ConfigurationSourceContext` with the environment id, room id, provider

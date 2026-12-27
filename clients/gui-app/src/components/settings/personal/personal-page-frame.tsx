@@ -36,6 +36,7 @@ import { useConfigurationSource } from "@/components/settings/environment/config
 import type { HostRpcRegistry } from "@/lib/host";
 import {
   SETTINGS_SECTIONS,
+  UNRELEASED_SETTINGS_SECTION_IDS,
   type SettingsSectionId,
 } from "@/lib/settings-sections";
 import {
@@ -129,7 +130,9 @@ function teamNameOf(state: PersonalHostState): string | null {
  * Which source an Environment page reads is decided here, one rule per pick:
  * a team reads the cloud; a Local row reads that computer's own pages;
  * Personal reads the cloud unless the window's host runs Personal
- * (`hostRunsPersonal`, the dropdown's own rule), when that host's pages stay;
+ * (`hostRunsPersonal`, the dropdown's own rule), when that host's pages stay,
+ * or nothing serves environments at all (`useEnvironmentsUnserved`), when the
+ * window host's own pages are all there is to show;
  * MCP servers and Skills read the cloud on Personal always.
  *
  * Mounted once per page by `SettingsPanelForSection`, which both settings
@@ -186,9 +189,10 @@ export function PersonalPageFrame(props: {
 }
 
 /**
- * A build without environments (`unreleased-features.ts`): every page is its
- * host's own, read through the Host picker (`usePersonalHostScope` resolves
- * to its selection there), as the release before the feature read them. The
+ * A page that is its host's own, as the release before environments read it:
+ * every page of a build without them (`unreleased-features.ts`), read through
+ * the Host picker (`usePersonalHostScope` resolves to its selection there),
+ * and Personal's where nothing serves environments, on the window's host. The
  * frame itself reads nothing, since there is no status, no notice and no
  * value kept on one host to show; the context carries the host for the rows
  * that address it.
@@ -239,6 +243,14 @@ function PersonalSourceFrame(props: {
   readonly children: ReactNode;
 }): ReactNode {
   const runs = useWindowHostRunsPersonal();
+  const unserved = useEnvironmentsUnserved();
+  if (unserved && !UNRELEASED_SETTINGS_SECTION_IDS.has(props.section)) {
+    return (
+      <HostOwnPageFrame section={props.section}>
+        {props.children}
+      </HostOwnPageFrame>
+    );
+  }
   if (runs === null) {
     return (
       <AgentSpinningDots
@@ -291,6 +303,22 @@ function useWindowHostRunsPersonal(): boolean | null {
     status.data,
     version,
   );
+}
+
+/**
+ * Whether environments are known to be served by nothing here: the window's
+ * host has no `environment.status`, so it runs none, and the tier that would
+ * list the person's has no `environment.list`. That is a build with no server
+ * pool on a host whose release has them switched off (a development build
+ * over a production host). Personal has no cloud read there, now or on a
+ * retry, while the host still serves its own settings. Unknown is not
+ * unserved: false until the handshake completes.
+ */
+function useEnvironmentsUnserved(): boolean {
+  const { client } = usePersonalHostScope();
+  const status = useHostNegotiatedMethodVersion(client, "environment.status");
+  const list = useHostNegotiatedMethodVersion(client, "environment.list");
+  return status === false && list === false;
 }
 
 /** A page whose source is a host's own: Personal on its host, or a Local row. */
