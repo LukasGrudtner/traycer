@@ -24,7 +24,7 @@ export function TaskWorkspaceSummary(props: {
   const hostIds = agentHostIds.length === 0 ? [props.hostId] : agentHostIds;
   return hostIds.map((hostId) => (
     <ComputerDirectories
-      key={hostId ?? ""}
+      key={hostId}
       epicId={props.epicId}
       hostId={hostId}
     />

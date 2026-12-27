@@ -482,7 +482,7 @@ describe("the project's folders over the computer's remembered ones", () => {
     expect(draftFolders(draftId)).toEqual(["/work/0", "/work/1"]);
   });
 
-  it("do not take the place of folders the person added that match the last project's", async () => {
+  it("do not take the place of folders the person added that match the last project's", () => {
     seedProjectWithFolders();
     const draftId = newDraft();
     setLandingDraftProject(draftId, "project-a");
