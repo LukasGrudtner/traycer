@@ -33,6 +33,7 @@ import { useRemoteFolderPickerStore } from "@/stores/workspace/remote-folder-pic
 import { useSetupTerminalsStore } from "@/stores/worktree/setup-terminals";
 import { useWorktreeIntentMemoryStore } from "@/stores/worktree/worktree-intent-memory-store";
 import { useWorktreeIntentStagingStore } from "@/stores/worktree/worktree-intent-staging-store";
+import { useDoneWorktreeStore } from "@/stores/worktree/done-worktree-store";
 import { useSurfaceHostSelectionStore } from "@/stores/host/surface-host-selection-store";
 import { useLayoutStore } from "@/stores/layout/layout-store";
 import { useWatchHostStore } from "@/stores/host-scope/watch-host-store";
@@ -163,6 +164,11 @@ const STORE_PERSIST_NAME_CASES: ReadonlyArray<
     "useSetupTerminalsStore",
     useSetupTerminalsStore,
     "traycer-gui-app:setup-terminals",
+  ],
+  [
+    "useDoneWorktreeStore",
+    useDoneWorktreeStore,
+    "traycer-gui-app:done-worktrees",
   ],
   ["useLayoutStore", useLayoutStore, "traycer-gui-app:layout"],
   ["useWatchHostStore", useWatchHostStore, "traycer-gui-app:watch-host"],

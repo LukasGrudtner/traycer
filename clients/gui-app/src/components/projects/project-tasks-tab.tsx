@@ -9,9 +9,13 @@ import {
   buildHistoryItemsFromTasks,
   type HistoryItem,
 } from "@/components/home/data/home-page.data";
+import { MainChatGlyph } from "@/components/projects/main-chat-label";
+import { ProjectMainChatCard } from "@/components/projects/project-main-chat-card";
 import { Button } from "@/components/ui/button";
 import { useEpicDeleteInFlightReader } from "@/hooks/epic/use-epic-batch-delete-mutation";
 import { useEpicGetTaskContexts } from "@/hooks/epic/use-epic-get-task-contexts-query";
+import { useIsMainChatGone } from "@/hooks/projects/use-is-main-chat-gone";
+import { useOpenProjectMainChat } from "@/hooks/projects/use-open-project-main-chat";
 import { openEpicFromList } from "@/lib/commands/actions/open-epic-from-list";
 import {
   displayTitle,
@@ -23,6 +27,7 @@ import {
   decodeStringMapSnapshot,
   encodeStringMapSnapshot,
 } from "@/lib/string-map-snapshot";
+import { DoneTaskWorktree } from "@/components/projects/done-task-worktree";
 import { ProjectDoneTasks } from "@/components/projects/project-done-tasks";
 import { ProjectTaskRow } from "@/components/projects/project-task-row";
 import { useOrganizationTasks } from "@/hooks/organization/organization-context";
@@ -99,6 +104,8 @@ export function ProjectTasksTab(props: {
       [...project.tasks].sort((left, right) => right.addedAt - left.addedAt),
     [project.tasks],
   );
+  const openMainChat = useOpenProjectMainChat();
+  const isMainChatGone = useIsMainChatGone();
 
   // The stored title is what shows before the task answers, and for good where
   // it cannot be asked, so a newer one replaces it. Written when the answered
@@ -179,6 +186,7 @@ export function ProjectTasksTab(props: {
   if (newestFirst.length === 0) {
     return (
       <div className="flex flex-col items-start gap-3">
+        <ProjectMainChatCard project={project} />
         <p className="text-ui-sm text-muted-foreground">
           No tasks in this project yet.
         </p>
@@ -188,13 +196,18 @@ export function ProjectTasksTab(props: {
   }
 
   const rows = newestFirst.map((task) => {
+    const mainChat =
+      project.mainChat?.taskId === task.taskId ? project.mainChat : null;
     // Kept either way: a task reported gone can still exist on a computer
     // that was not asked, so only the person removes it.
-    const absent = isConfirmedAbsentTaskContext(
-      resolutionsById.get(task.taskId),
-    );
+    const resolution = resolutionsById.get(task.taskId);
+    const absent =
+      mainChat === null
+        ? isConfirmedAbsentTaskContext(resolution)
+        : isMainChatGone(mainChat, resolution);
     return {
       task,
+      mainChat,
       absent,
       done:
         !absent &&
@@ -206,16 +219,32 @@ export function ProjectTasksTab(props: {
         ) === "done",
     };
   });
-  const open = rows.filter((row) => !row.done);
-  const done = rows.filter((row) => row.done);
+  // The main chat leads the list, done or not; the rest keep their order.
+  const main = rows.filter((row) => row.mainChat !== null);
+  const rest = rows.filter((row) => row.mainChat === null);
+  const open = [...main, ...rest.filter((row) => !row.done)];
+  const done = rest.filter((row) => row.done);
 
   const renderRow = (row: (typeof rows)[number]) => (
     <ProjectTaskRow
       key={row.task.taskId}
-      title={rowTitle(row.task.title, tasksById.get(row.task.taskId))}
+      title={
+        row.mainChat === null
+          ? rowTitle(row.task.title, tasksById.get(row.task.taskId))
+          : "Main chat"
+      }
+      icon={row.mainChat === null ? null : <MainChatGlyph />}
       absent={row.absent}
       done={row.done}
-      onOpen={() => openTask(row.task)}
+      worktree={
+        row.done && row.mainChat === null ? (
+          <DoneTaskWorktree taskId={row.task.taskId} />
+        ) : null
+      }
+      onOpen={() => {
+        if (row.mainChat === null) openTask(row.task);
+        else openMainChat(row.mainChat);
+      }}
       onRemove={
         project.archived
           ? null
@@ -231,6 +260,7 @@ export function ProjectTasksTab(props: {
 
   return (
     <div className="flex flex-col gap-3">
+      <ProjectMainChatCard project={project} />
       {open.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-ui-sm text-muted-foreground">No open tasks.</p>

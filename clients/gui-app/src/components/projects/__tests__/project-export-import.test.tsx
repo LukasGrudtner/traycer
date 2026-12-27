@@ -156,7 +156,12 @@ describe("exporting a project", () => {
       expect(JSON.parse(await blob.text())).toEqual({
         format: "traycer-project",
         version: 1,
-        project: { ...PROJECT, tasks },
+        project: {
+          ...PROJECT,
+          tasks,
+          mainChat: undefined,
+          labelId: undefined,
+        },
       });
     },
   );

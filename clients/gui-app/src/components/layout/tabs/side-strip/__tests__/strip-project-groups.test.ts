@@ -65,7 +65,12 @@ function filed(
     id,
     name: id,
     archived,
-    tasks: taskIds.map((taskId) => ({ taskId, title: taskId, addedAt: 1 })),
+    tasks: taskIds.map((taskId) => ({
+      taskId,
+      title: taskId,
+      addedAt: 1,
+      startedByMainChat: false,
+    })),
   });
 }
 
@@ -106,6 +111,70 @@ describe("stripProjectGroupsOf", () => {
       ["no-project", ["loose"]],
     ]);
   });
+
+  it.each([
+    { name: "a tab of its own", tabs: [epic("main")], itemId: "main" },
+    {
+      name: "a split pair",
+      tabs: [epic("other"), epic("main")],
+      itemId: "other+main",
+    },
+  ])(
+    "puts the item holding the main chat's task first, as $name",
+    ({ tabs, itemId }) => {
+      const groups = stripProjectGroupsOf({
+        items: stripOf([epic("first")], [epic("second")], tabs),
+        projects: [
+          {
+            ...filed("web", false, ["first", "second", "other", "main"]),
+            mainChat: {
+              taskId: "main",
+              chatId: "chat-main",
+              hostId: "host-a",
+              startedAt: 1,
+            },
+          },
+        ],
+        draftProjectIds: new Map(),
+      });
+
+      expect(outline(groups)).toEqual([["web", [itemId, "first", "second"]]]);
+    },
+  );
+
+  it.each([
+    { where: "nowhere", tabs: [epic("other")], unlisted: true },
+    { where: "as a tab of its own", tabs: [epic("main")], unlisted: false },
+    {
+      where: "as the second half of a split listed under another project",
+      tabs: [epic("other"), epic("main")],
+      unlisted: true,
+    },
+  ])(
+    "leaves the main chat unlisted in its project only while its run does not hold it: open $where",
+    ({ tabs, unlisted }) => {
+      const mainChat = {
+        taskId: "main",
+        chatId: "chat-main",
+        hostId: "host-a",
+        startedAt: 1,
+      };
+      const groups = stripProjectGroupsOf({
+        items: stripOf(tabs),
+        projects: [
+          filed("api", false, ["other"]),
+          { ...filed("web", false, ["main"]), mainChat },
+        ],
+        draftProjectIds: new Map(),
+      });
+
+      expect(
+        groups.find(
+          (group) => group.kind === "project" && group.project.id === "web",
+        ),
+      ).toMatchObject({ unlistedMainChat: unlisted ? mainChat : null });
+    },
+  );
 
   it("files a split pair under its first tab's project", () => {
     const groups = stripProjectGroupsOf({

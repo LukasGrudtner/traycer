@@ -82,7 +82,8 @@ import { PlanSegment } from "./segments/plan-segment";
 import { ProviderNoticeSegment } from "./segments/provider-notice-segment";
 import { ReasoningSegment } from "./segments/reasoning-segment";
 import { SubagentSegment } from "./segments/subagent-segment";
-import { TextSegment } from "./segments/text-segment";
+import { ReplyTextSegment } from "./segments/text-segment";
+import { useMainChatProject } from "@/hooks/projects/use-main-chat-project";
 import { TodoSegment } from "./segments/todo-segment";
 import { ToolSegment } from "./segments/tool-segment";
 import { distinctRenderKeys } from "./segment-render-keys";
@@ -1075,13 +1076,15 @@ function BoundaryReplyReadAloud({
   segments: ReadonlyArray<MessageSegment>;
   resolveAgentLabel: AgentLabelResolver;
 }) {
+  const mainChat = useMainChatProject() !== null;
   const readParagraphs = useCallback(
     () =>
       spokenParagraphsFromReplyMarkdown(
         collectAssistantReplyMarkdowns(segments),
         resolveAgentLabel,
+        mainChat,
       ),
-    [resolveAgentLabel, segments],
+    [mainChat, resolveAgentLabel, segments],
   );
   return <ReadAloudButton readParagraphs={readParagraphs} />;
 }
@@ -1557,12 +1560,13 @@ export function AssistantSegment({
         );
       }
       return (
-        <TextSegment
+        <ReplyTextSegment
           findUnitId={findUnitId}
           markdown={segment.markdown}
           isStreaming={segment.isStreaming}
           nextStepActions={nextStepActions}
           imageContext={segment.assistantImageContext}
+          startTaskBlockId={segment.parentId === undefined ? segment.id : null}
         />
       );
     case "reasoning":

@@ -27,7 +27,9 @@ const EPIC_ID = "epic-1";
 const TASK_ID = "chat-context";
 const PROJECT = projectFixture({
   description: "Background",
-  tasks: [{ taskId: EPIC_ID, title: "Task", addedAt: 1 }],
+  tasks: [
+    { taskId: EPIC_ID, title: "Task", addedAt: 1, startedByMainChat: false },
+  ],
 });
 const BLOCK = buildProjectContextBlock(PROJECT);
 

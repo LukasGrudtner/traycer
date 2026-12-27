@@ -352,6 +352,7 @@ export function seedSideStripProjects(): void {
       taskId: `fixture-${name}`,
       title: name,
       addedAt,
+      startedByMainChat: false,
     }));
   useProjectsStore.setState({
     projects: [

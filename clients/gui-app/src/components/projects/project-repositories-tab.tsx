@@ -2,7 +2,7 @@ import { FolderPlus, X } from "lucide-react";
 import { AgentSpinningDots } from "@/components/ui/agent-spinning-dots";
 import { Button } from "@/components/ui/button";
 import { useEffectiveHostId } from "@/hooks/host/use-effective-host-id";
-import { useHostDirectoryList } from "@/hooks/host/use-host-directory-list-query";
+import { useProjectComputerLabel } from "@/hooks/projects/use-project-computer-label";
 import { useAddProjectFolders } from "@/components/projects/use-add-project-folders";
 import { useHostClient } from "@/lib/host";
 import {
@@ -32,7 +32,7 @@ export function ProjectRepositoriesTab(props: { readonly project: Project }) {
   const currentHostId = useEffectiveHostId();
   const { addFolders, isPreparing, refused, clearRefused } =
     useAddProjectFolders(project, useHostClient());
-  const computers = useHostDirectoryList().data;
+  const computerLabel = useProjectComputerLabel();
   const full = project.folders.length >= PROJECT_FOLDERS_MAX_COUNT;
 
   return (
@@ -41,11 +41,7 @@ export function ProjectRepositoriesTab(props: { readonly project: Project }) {
         <p className="text-ui-sm text-muted-foreground">No folders yet.</p>
       ) : null}
       {foldersByComputer(project.folders).map((group) => {
-        const computer =
-          computers?.find((entry) => entry.hostId === group.hostId)?.label ??
-          (group.hostId === currentHostId
-            ? "This computer"
-            : "Another computer");
+        const computer = computerLabel(group.hostId);
         return (
           <section key={group.hostId} aria-label={computer}>
             <h3 className="text-ui-xs font-medium text-muted-foreground">

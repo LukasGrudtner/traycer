@@ -19,7 +19,7 @@ import {
   rehypeTraycerAgentReferences,
 } from "./plugins/rehype-traycer-agent-references";
 import { extendAssistantImageSanitizeSchema } from "./plugins/rehype-sanitize-schema";
-import { parseTraycerNextStepsMarkdown } from "./traycer-next-steps";
+import { parseTraycerReplyMarkdown } from "./traycer-start-task";
 
 /** The label an agent or role reference shows, or `null` when unresolved. */
 export type AgentLabelResolver = (referenceId: string) => string | null;
@@ -32,8 +32,8 @@ export type AgentLabelResolver = (referenceId: string) => string | null;
  * (`spokenParagraphsFromRenderedReply`).
  *
  * It follows the render step by step so the two agree: `TextSegment` splits
- * next-step blocks out with `parseTraycerNextStepsMarkdown` and shows their
- * prose and option labels; Tailmark lexes each markdown part into top-level
+ * blocks out with `parseTraycerReplyMarkdown`, shows a next-step block's prose
+ * and option labels, and a start block as its card, which reads as its title; Tailmark lexes each markdown part into top-level
  * blocks and parses each block on its own (remark with GFM and indented code
  * disabled, rehype-raw, the product plugins and the agent-reference plugin
  * `AgentReferenceMarkdown` adds, then the assistant sanitize schema); an agent
@@ -45,15 +45,21 @@ export type AgentLabelResolver = (referenceId: string) => string | null;
 export function spokenParagraphsFromReplyMarkdown(
   markdowns: ReadonlyArray<string>,
   resolveAgentLabel: AgentLabelResolver,
+  readStartTasks: boolean,
 ): string[] {
   return markdowns.flatMap((markdown) =>
-    parseTraycerNextStepsMarkdown(markdown, false).flatMap((part) =>
-      part.kind === "markdown"
-        ? spokenMarkdown(part.markdown, resolveAgentLabel)
-        : [
-            ...spokenMarkdown(part.prose, resolveAgentLabel),
-            ...part.options.map((option) => option.prompt),
-          ],
+    parseTraycerReplyMarkdown(markdown, false, readStartTasks).flatMap(
+      (part) => {
+        if (part.kind === "markdown") {
+          return spokenMarkdown(part.markdown, resolveAgentLabel);
+        }
+        if (part.kind === "start_task") return [part.task.title];
+        if (part.kind === "start_task_writing") return [part.title];
+        return [
+          ...spokenMarkdown(part.prose, resolveAgentLabel),
+          ...part.options.map((option) => option.prompt),
+        ];
+      },
     ),
   );
 }

@@ -252,8 +252,9 @@ export function OrganizationProvider({
   const { mutateAsync } = mutation;
   const command = useCallback(
     async (action: OrganizationAction) => {
+      const commandId = crypto.randomUUID();
       await mutateAsync({
-        command: { commandId: crypto.randomUUID(), action },
+        command: { commandId, action },
         userId,
         hostId,
       });
@@ -263,6 +264,7 @@ export function OrganizationProvider({
       )
         throw new Error("Organization account changed.");
       retireSupersededDraftIntents(action);
+      return commandId;
     },
     [mutateAsync, client, userId, hostId],
   );
@@ -606,7 +608,7 @@ const DRAFT_INTENT_MAX_ATTEMPTS = 3;
  */
 function consumeDraftGroupIntents(
   view: OrganizationView,
-  command: (action: OrganizationAction) => Promise<void>,
+  command: (action: OrganizationAction) => Promise<string>,
   context: {
     readonly tracking: DraftIntentTracking;
     readonly recoveries: { current: number };

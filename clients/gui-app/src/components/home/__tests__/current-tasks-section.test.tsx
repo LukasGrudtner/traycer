@@ -310,7 +310,7 @@ function renderSectionWithOrganization(view: OrganizationView) {
     userId: "user-1",
     view,
     register: registerOrganizationTasks,
-    command: () => Promise.resolve(undefined),
+    command: () => Promise.resolve("command-1"),
     refresh: () => Promise.resolve(undefined),
     openDialog: openOrganizationDialog,
   };

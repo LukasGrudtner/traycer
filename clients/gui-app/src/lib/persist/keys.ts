@@ -512,7 +512,23 @@ export const PERSIST_STORES = [
     kind: "static",
   },
 
+  { camelName: "doneWorktrees", leaf: "done-worktrees", kind: "static" },
+
   // ── Non-zustand keys ─────────────────────────────────────────────────────
+  // `project-task-starts:<requestId>` — what became of each request to start a
+  // task from code (project-task-starts-store.ts).
+  {
+    camelName: "projectTaskStarts",
+    leaf: "project-task-starts",
+    kind: "scoped",
+  },
+  // `project-automatic-starts:<chatId>` — a main chat's automatic task starts
+  // of the last hour (automatic-start-limit.ts).
+  {
+    camelName: "projectAutomaticStarts",
+    leaf: "project-automatic-starts",
+    kind: "scoped",
+  },
   // `last-route:<windowId>` — per-window router history (persistent-history.ts).
   { camelName: "lastRoute", leaf: "last-route", kind: "static" },
   // This machine's own local host id (host-directory-service.ts).

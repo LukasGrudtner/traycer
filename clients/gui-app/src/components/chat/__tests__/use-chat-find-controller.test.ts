@@ -17,6 +17,9 @@ import { FULLY_LOADED_TRANSCRIPT } from "@/components/chat/chat-find-index";
 import type { TileFindAdapter } from "@/stores/tile-find";
 import { TileFindContext } from "@/components/epic-canvas/tile-find/tile-find-adapter-context";
 import { useChatFindController } from "@/components/chat/use-chat-find-controller";
+import { ChatTranscriptProvider } from "@/components/chat/chat-transcript-context";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import {
   ChatFindForceStoreContext,
   ChatFindForceTileInstanceIdContext,
@@ -26,6 +29,7 @@ import {
 import {
   createChatCollapsibleKey,
   derivePromotedSubagentRenderId,
+  deriveStartBriefCollapsibleKey,
   serializeChatCollapsibleKey,
 } from "@/components/chat/chat-collapsible-key";
 import type { ChatMessage as ChatMessageModel } from "@/stores/composer/chat-store";
@@ -70,6 +74,7 @@ describe("useChatFindController - chain-open on reveal", () => {
     cleanup();
     scroller.remove();
     registeredAdapter = null;
+    useProjectsStore.setState({ projects: [] });
     vi.restoreAllMocks();
   });
 
@@ -121,7 +126,7 @@ describe("useChatFindController - chain-open on reveal", () => {
     } | null = null;
 
     function Wrapper(props: { readonly children: ReactNode }) {
-      return createElement(
+      const transcript = createElement(
         ChatFindForceTileInstanceIdContext.Provider,
         { value: TILE_INSTANCE_ID },
         createElement(
@@ -133,6 +138,11 @@ describe("useChatFindController - chain-open on reveal", () => {
             props.children,
           ),
         ),
+      );
+      return createElement(
+        ChatTranscriptProvider,
+        { value: { chatId: "find-main-chat", hostId: "find-host" } },
+        transcript,
       );
     }
 
@@ -235,6 +245,57 @@ describe("useChatFindController - chain-open on reveal", () => {
       forceStore
         .getState()
         .forcedKeyIds.has(serializeChatCollapsibleKey(expectedKey)),
+    ).toBe(true);
+  });
+
+  it("opens a start block's brief in a project's main chat", () => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          mainChat: {
+            taskId: "find-task",
+            chatId: "find-main-chat",
+            hostId: "find-host",
+            startedAt: 1,
+          },
+        }),
+      ],
+    });
+    const { getAdapter, forceStore } = renderController(
+      [
+        {
+          ...makeMessage(1, "assistant"),
+          id: "msg-assistant",
+          segments: [
+            {
+              id: "text-1",
+              kind: "text",
+              markdown: `<TRAYCER_START_TASK>\ntitle: x\n\n${UNIQUE_NEEDLE}\n</TRAYCER_START_TASK>`,
+              isStreaming: false,
+            },
+          ],
+        },
+      ],
+      TRANSCRIPT_SCOPE,
+    );
+
+    act(() => {
+      void getAdapter().search({
+        requestId: 3,
+        query: UNIQUE_NEEDLE,
+        matchCase: false,
+      });
+    });
+
+    const brief = deriveStartBriefCollapsibleKey(
+      TILE_INSTANCE_ID,
+      "text-1",
+      "start:0",
+    );
+    expect(
+      forceStore
+        .getState()
+        .forcedKeyIds.has(serializeChatCollapsibleKey(brief)),
     ).toBe(true);
   });
 

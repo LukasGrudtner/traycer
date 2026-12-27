@@ -480,7 +480,9 @@ describe("queue edit and the project context mark", () => {
   };
   const project = projectFixture({
     description: "Background",
-    tasks: [{ taskId: "epic-1", title: "Task", addedAt: 1 }],
+    tasks: [
+      { taskId: "epic-1", title: "Task", addedAt: 1, startedByMainChat: false },
+    ],
   });
   const carrying = withAddedBlocks(typed, [buildProjectContextBlock(project)]);
 

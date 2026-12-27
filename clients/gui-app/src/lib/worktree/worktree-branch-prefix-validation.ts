@@ -16,6 +16,7 @@ const CONTROL_CHARACTERS_PATTERN = /[\x00-\x1f\x7f]/;
 // composed name down to an illegal or empty ref (a lone trailing `-` is a
 // valid ref character), so no post-composition repair is needed.
 const MAX_LENGTH = 40;
+const MAX_BRANCH_LENGTH = 200;
 
 /**
  * Light client-side check for the configurable worktree branch prefix -
@@ -26,6 +27,24 @@ export function worktreeBranchPrefixError(value: string): string | null {
   if (value.length > MAX_LENGTH) {
     return `Prefix is too long (max ${MAX_LENGTH} characters).`;
   }
+  return refTextError(value);
+}
+
+/** Whether a branch written by someone else can be asked for as it is. */
+export function isWorktreeBranchName(name: string): boolean {
+  return (
+    name !== "" &&
+    name.length <= MAX_BRANCH_LENGTH &&
+    name !== "@" &&
+    name !== "HEAD" &&
+    !name.endsWith("/") &&
+    !name.endsWith(".") &&
+    refTextError(name) === null
+  );
+}
+
+/** What a ref name may not hold, wherever in it the text goes. */
+function refTextError(value: string): string | null {
   if (/\s/.test(value)) return "Prefix can't contain spaces.";
   if (CONTROL_CHARACTERS_PATTERN.test(value)) {
     return "Prefix can't contain control characters.";

@@ -74,7 +74,9 @@ const ARTIFACT_ID = "artifact-save";
 const NAME = "Release plan";
 const SAVE = "Save to project";
 const SAVING = `Saving “${NAME}” to the project`;
-const FILED = [{ taskId: EPIC_ID, title: "Task", addedAt: 1 }];
+const FILED = [
+  { taskId: EPIC_ID, title: "Task", addedAt: 1, startedByMainChat: false },
+];
 
 let handle: OpenedStoreForTest;
 let serveBody: (text: string) => Promise<void>;

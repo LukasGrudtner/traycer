@@ -73,6 +73,7 @@ import {
   clearEpicCreateSeedPending,
   invalidateBindingListingsExceptHeld,
 } from "@/lib/worktree/pending-epic-create-seeds";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { evictChatTabPersistenceForChat } from "@/stores/chats/chat-tab-persistence-eviction";
 import { useLastRequestStore } from "@/stores/session-summary/last-request-store";
 import {
@@ -1188,6 +1189,14 @@ function useEpicDeleteChatMutation(
         // a host without the optional `host.chatRecords.subscribe` stream, or a
         // cross-host target whose stream this window does not mount.
         clearPendingChatCreation(variables.epicId, variables.chatId);
+        // A project's main chat goes with its agent. Archiving keeps it: an
+        // archived chat can still be opened and woken.
+        useProjectsStore.getState().forgetProjectMainChat({
+          taskId: variables.epicId,
+          chatId: variables.chatId,
+          hostId: null,
+          now: Date.now(),
+        });
         // Retain the confirmed removal across stale replica polls while the
         // owning host's cloud retraction is still travelling to the viewer.
         const handle = getOpenEpicRegistry().peek(variables.epicId);

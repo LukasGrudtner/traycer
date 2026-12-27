@@ -82,7 +82,7 @@ const ORGANIZATION: OrganizationContextValue = {
     failures: [],
   },
   register: () => () => undefined,
-  command: () => Promise.resolve(undefined),
+  command: () => Promise.resolve("command-1"),
   refresh: () => Promise.resolve(undefined),
   openDialog: () => undefined,
 };

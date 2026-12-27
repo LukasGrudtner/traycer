@@ -631,6 +631,17 @@ import { sandboxSummaryFixture } from "@/hooks/sandboxes/__tests__/sandbox-fixtu
 import type { TaskSandboxHost } from "@/hooks/epic/use-task-sandbox-end";
 import type { SandboxSummary } from "@traycer/protocol/host/sandbox-control";
 import { usePendingSandboxSendStore } from "@/stores/sandboxes/pending-sandbox-send-store";
+import {
+  carriesMainChatRole,
+  splitAddedBlocks,
+  withAddedBlocks,
+  withMainChatRoleBlock,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
+import { buildMainChatRoleBlock } from "@/lib/projects/main-chat-role";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useStagedSandboxStore } from "@/stores/composer/staged-sandbox-store";
 import { __chainCountForTests } from "@/lib/chats/chat-run-settings-write-queue";
 import {
@@ -1944,6 +1955,7 @@ describe("<ChatTile />", () => {
   afterEach(() => {
     cleanup();
     sandboxCatalogueTestState.catalogue = null;
+    useProjectsStore.setState({ projects: [] });
     viewport.mobile = false;
     restoreLegendListTestClock();
     vi.restoreAllMocks();
@@ -2533,6 +2545,60 @@ describe("<ChatTile />", () => {
     usePendingSandboxSendStore.setState({ sends: {} });
     useStagedSandboxStore.getState().clearAll();
   });
+
+  it.each([
+    { which: "a project's main chat", isMain: true },
+    { which: "another chat", isMain: false },
+  ])(
+    "hands a send to $which on a resting sandbox on with its role only if it is the main chat",
+    async ({ isMain }) => {
+      if (isMain) {
+        useProjectsStore.setState({
+          projects: [
+            projectFixture({
+              mainChat: {
+                taskId: EPIC_ID,
+                chatId: CHAT_ARTIFACT.id,
+                hostId: HOST_ID,
+                startedAt: 1,
+              },
+            }),
+          ],
+        });
+      }
+      const liveTile = renderChatTile();
+      await waitForChatTileLoaded();
+      const handle = __getChatSessionRegistryForTests().peek(
+        EPIC_ID,
+        CHAT_ARTIFACT.id,
+        HOST_ID,
+      );
+      if (handle === null) {
+        throw new Error("expected the live chat session handle");
+      }
+      liveTile.unmount();
+      sandboxCatalogueTestState.catalogue = {
+        providers: [],
+        offeredAgents: ["codex"],
+      };
+      renderRestingCopy(handle);
+      // The transcript it holds carries no role, so this send has to.
+      await waitFor(() => {
+        const button = screen.getByRole("button", { name: "Send" });
+        if (!(button instanceof HTMLButtonElement)) {
+          throw new Error("expected send button");
+        }
+        expect(button.disabled).toBe(false);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      const sends = Object.values(usePendingSandboxSendStore.getState().sends);
+      expect(sends).toHaveLength(1);
+      expect(carriesMainChatRole(sends[0].content)).toBe(isMain);
+      usePendingSandboxSendStore.setState({ sends: {} });
+      useStagedSandboxStore.getState().clearAll();
+    },
+  );
 
   it.each(["owner", "viewer"] as const)(
     "keeps a suspended live tile's footer as its only availability line for the %s before copy substitution",
@@ -3651,6 +3717,78 @@ describe("<ChatTile />", () => {
       throw new Error("expected deleteMessageSuffix frame");
     }
     expect(frame.fromMessageId).toBe("message-1");
+  });
+
+  it("keeps a main chat's role exactly once through an inline edit of the message that carries it", async () => {
+    // The task is filed, so the edit builds the project's context again.
+    const project = projectFixture({
+      instructions: "Use pnpm.",
+      tasks: [
+        {
+          taskId: EPIC_ID,
+          title: "Main chat",
+          addedAt: 1,
+          startedByMainChat: false,
+        },
+      ],
+      mainChat: {
+        taskId: EPIC_ID,
+        chatId: CHAT_ARTIFACT.id,
+        hostId: HOST_ID,
+        startedAt: 1,
+      },
+    });
+    useProjectsStore.setState({ projects: [project] });
+    const typed: JsonContent = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "plan it" }] },
+      ],
+    };
+    const content = withMainChatRoleBlock(
+      withAddedBlocks(typed, [buildProjectContextBlock(project)]),
+      buildMainChatRoleBlock({
+        project,
+        agentId: CHAT_ARTIFACT.id,
+        labelNames: [],
+        folderNames: [],
+      }),
+    );
+    renderChatTile();
+    await waitForChatTileLoaded();
+    act(() => {
+      emitChatSnapshotWithMessages({
+        callbacks: chatHarness.callbacks(),
+        access: "owner",
+        queueItems: [],
+        settings: null,
+        messages: [
+          {
+            role: "user",
+            messageId: "message-1",
+            sender: { type: "user", userId: "owner-1" },
+            message: { kind: "user", content, browserAnnotations: [] },
+            timestamp: 1,
+            sessionAnchor: null,
+          },
+        ],
+        activeTurn: null,
+      });
+    });
+
+    fireEvent.click(getButtonByAriaLabel("Edit message"));
+    const editor = screen.getByRole("textbox", { name: "Edit message" });
+    expect(editor.textContent).toBe("plan it");
+    fireEvent.click(getButtonByAriaLabel("Send edit"));
+
+    const edit = chatHarness.sent.find(
+      (frame) => frame.kind === "editUserMessage",
+    );
+    if (edit?.kind !== "editUserMessage") throw new Error("expected an edit");
+    expect(splitAddedBlocks(edit.content).blocks).toEqual(
+      splitAddedBlocks(content).blocks,
+    );
+    expect(withoutAddedBlocks(edit.content)).toEqual(typed);
   });
 
   it("resubmits an unchanged inline message with current composer settings", async () => {

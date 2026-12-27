@@ -9,8 +9,14 @@ import {
 import { ChevronRight } from "lucide-react";
 import { VERTICAL_STRIP_AXIS } from "@/components/epic-canvas/dnd/strip-axis";
 import { useMotionEnabled } from "@/lib/animation/use-motion-enabled";
+import { useEpicGetTaskContexts } from "@/hooks/epic/use-epic-get-task-contexts-query";
+import { useIsMainChatGone } from "@/hooks/projects/use-is-main-chat-gone";
 import type { Project } from "@/lib/projects/project-model";
 import { cn } from "@/lib/utils";
+import {
+  authorizesCloudCapability,
+  useAuthStore,
+} from "@/stores/auth/auth-store";
 import {
   useSideTabStripStore,
   type SideTabStripState,
@@ -27,6 +33,7 @@ import {
 import { ProjectRowControls } from "./project-row";
 import type { SideStripHandlers } from "./side-strip-item-input";
 import { SideStripItem } from "./side-strip-item";
+import { SideStripMainChatRow } from "./side-strip-main-chat-row";
 import {
   SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS,
   SIDE_STRIP_PROJECT_GROUP_CLASS,
@@ -39,6 +46,7 @@ import {
   SIDE_TAB_TITLE_CLASS,
 } from "./side-strip-tokens";
 import type { SideTabRowVariant } from "./side-tab-row";
+import { StripMainChatContext } from "./strip-main-chat-context";
 import {
   projectVisualOrderOf,
   type StripProjectGroup,
@@ -78,6 +86,9 @@ import { useStripProjectGroups } from "./use-strip-project-groups";
  * running, the most recent first in each. A mark before each name says which it
  * is. A task that changes state moves as it does in the Activity view: not from
  * under the pointer.
+ *
+ * A project's main chat leads its rows, ahead of that order, with a row of its
+ * own while no item of its run holds it.
  *
  * A header folds its rows away, and then tallies their states. A tab that
  * becomes active, or moves to another group while active, opens its group, as
@@ -144,6 +155,7 @@ export function SideStripProjectRows(props: {
   const drawn = rail
     ? groups.filter((group) => group.items.length > 0)
     : groups;
+  const goneMainChatTaskIds = useGoneMainChatTaskIds(groups, rail);
   return (
     <StripRowMotion scroller={scroller} placements={states} slide={slide}>
       {drawn.map((group, index) => {
@@ -161,6 +173,7 @@ export function SideStripProjectRows(props: {
             states={states}
             controller={controller}
             handlers={handlers}
+            goneMainChatTaskIds={goneMainChatTaskIds}
           />
         );
       })}
@@ -171,6 +184,46 @@ export function SideStripProjectRows(props: {
         </div>
       )}
     </StripRowMotion>
+  );
+}
+
+/**
+ * The tasks behind the main chats' own rows that are gone, asked about in one
+ * go. The rail draws no such row, so it asks about none.
+ */
+function useGoneMainChatTaskIds(
+  groups: ReadonlyArray<StripProjectGroup>,
+  rail: boolean,
+): ReadonlySet<string> {
+  const userId = useAuthStore((state) => state.contextMetadata?.userId ?? null);
+  const cloudAuthorized = useAuthStore((state) =>
+    authorizesCloudCapability(state.status),
+  );
+  const mainChats = useMemo(
+    () =>
+      rail
+        ? []
+        : groups.flatMap((group) =>
+            group.kind === "project" && group.unlistedMainChat !== null
+              ? [group.unlistedMainChat]
+              : [],
+          ),
+    [groups, rail],
+  );
+  const taskIds = useMemo(
+    () => mainChats.map((mainChat) => mainChat.taskId),
+    [mainChats],
+  );
+  const { resolutionsById } = useEpicGetTaskContexts(taskIds, userId, {
+    enabled: cloudAuthorized,
+  });
+  const isMainChatGone = useIsMainChatGone();
+  return new Set(
+    mainChats
+      .filter((mainChat) =>
+        isMainChatGone(mainChat, resolutionsById.get(mainChat.taskId)),
+      )
+      .map((mainChat) => mainChat.taskId),
   );
 }
 
@@ -269,21 +322,25 @@ function ProjectGroupRun(
   props: ProjectGroupProps & {
     /** A rail run that opens with its hairline. */
     readonly marked: boolean;
+    readonly goneMainChatTaskIds: ReadonlySet<string>;
   },
 ): ReactNode {
-  const { marked, ...groupProps } = props;
+  const { marked, goneMainChatTaskIds, ...groupProps } = props;
   const { group, variant, entries, controller } = groupProps;
   // The rail has no headers, so no fold.
   const headed = variant === "expanded" && isHeaded(group) ? group : null;
   const storedFold = useSideTabStripStore(
     (state) => headed !== null && isStoredFolded(state, headed),
   );
+  const hasRows = hasRowsOf(group);
   // With no rows there is nothing to fold; the stored fold waits for some.
-  const folded = storedFold && group.items.length > 0;
+  const folded = storedFold && hasRows;
   const rows = folded ? null : (
-    <StripRowIndentContext value={headed !== null}>
-      <ProjectGroupItems {...groupProps} />
-    </StripRowIndentContext>
+    <ProjectGroupBody
+      {...groupProps}
+      headed={headed}
+      goneMainChatTaskIds={goneMainChatTaskIds}
+    />
   );
   if (headed === null) {
     return (
@@ -308,17 +365,44 @@ function ProjectGroupRun(
       data-strip-run
       className={cn(
         SIDE_STRIP_PROJECT_GROUP_CLASS,
-        !folded && headed.items.length > 0 && SIDE_STRIP_PROJECT_ROWS_END_CLASS,
+        !folded && hasRows && SIDE_STRIP_PROJECT_ROWS_END_CLASS,
       )}
     >
       <ProjectGroupHeader
         group={headed}
         entries={entries}
+        hasRows={hasRows}
         folded={folded}
         current={current}
       />
       {rows}
     </div>
+  );
+}
+
+/** A group's rows, the main chat's own row first while it has one. */
+function ProjectGroupBody(
+  props: ProjectGroupProps & {
+    /** The group when its rows are under a header, else `null`. */
+    readonly headed: HeadedProjectGroup | null;
+    readonly goneMainChatTaskIds: ReadonlySet<string>;
+  },
+): ReactNode {
+  const { headed, goneMainChatTaskIds, ...groupProps } = props;
+  const run = headed?.kind === "project" ? headed : null;
+  return (
+    <StripRowIndentContext value={headed !== null}>
+      <StripMainChatContext value={run?.project.mainChat?.taskId ?? null}>
+        {run === null || run.unlistedMainChat === null ? null : (
+          <SideStripMainChatRow
+            project={run.project}
+            mainChat={run.unlistedMainChat}
+            gone={goneMainChatTaskIds.has(run.unlistedMainChat.taskId)}
+          />
+        )}
+        <ProjectGroupItems {...groupProps} />
+      </StripMainChatContext>
+    </StripRowIndentContext>
   );
 }
 
@@ -359,22 +443,33 @@ function FoldedTally(props: {
   );
 }
 
+/** A main chat's own row counts as one of its run's. */
+function hasRowsOf(group: StripProjectGroup): boolean {
+  return (
+    group.items.length > 0 ||
+    (group.kind === "project" && group.unlistedMainChat !== null)
+  );
+}
+
 /** A group's header, which is not a tab: the arrows pass it. */
 function ProjectGroupHeader(props: {
   readonly group: HeadedProjectGroup;
   readonly entries: StripEntriesByItem;
+  readonly hasRows: boolean;
   readonly folded: boolean;
   readonly current: boolean;
 }): ReactNode {
   const { group, folded, current } = props;
-  const tally = folded ? (
-    <FoldedTally items={group.items} entries={props.entries} />
-  ) : null;
+  // A main chat's own row is no tab: nothing to count.
+  const tally =
+    folded && group.items.length > 0 ? (
+      <FoldedTally items={group.items} entries={props.entries} />
+    ) : null;
   if (group.kind === "project") {
     return (
       <ProjectHeader
         project={group.project}
-        hasRows={group.items.length > 0}
+        hasRows={props.hasRows}
         folded={folded}
         current={current}
         tally={tally}

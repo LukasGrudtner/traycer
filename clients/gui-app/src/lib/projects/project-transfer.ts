@@ -51,7 +51,8 @@ export interface ImportProjectInput {
 
 /**
  * The file a project is exported as. Task ids only open for the account they
- * belong to, so the list is left out unless asked for.
+ * belong to, so the list is left out unless asked for. The main chat and the
+ * project's label are never written.
  */
 export function serializeProjectFile(
   project: Project,
@@ -61,7 +62,12 @@ export function serializeProjectFile(
     {
       format: PROJECT_FILE_FORMAT,
       version: PROJECT_FILE_VERSION,
-      project: includeTasks ? project : { ...project, tasks: [] },
+      project: {
+        ...project,
+        tasks: includeTasks ? project.tasks : [],
+        mainChat: undefined,
+        labelId: undefined,
+      },
     },
     null,
     2,
@@ -117,6 +123,8 @@ export function importProject(
       new Set(state.projects.map((existing) => existing.name)),
     ),
     archived: false,
+    mainChat: null,
+    labelId: null,
     createdAt: input.now,
     updatedAt: input.now,
     notes: input.project.notes.map((note, index) => ({

@@ -1,4 +1,4 @@
-import type { Project } from "@/lib/projects/project-model";
+import type { Project, ProjectMainChat } from "@/lib/projects/project-model";
 import { selectTaskProject } from "@/stores/projects/projects-store";
 import { tabRefKey } from "@/stores/tabs/layout";
 import type { StripItemTabs } from "./strip-item-tabs";
@@ -14,6 +14,12 @@ export type StripProjectGroup =
       readonly kind: "project";
       readonly project: Project;
       readonly items: ReadonlyArray<StripItemTabs>;
+      /**
+       * The project's main chat while no item of this run holds its task, so
+       * that it needs a row of its own. Its tab may still be open, as the
+       * second half of a split listed in another run.
+       */
+      readonly unlistedMainChat: ProjectMainChat | null;
     }
   | {
       readonly kind: "no-project";
@@ -26,7 +32,8 @@ export type StripProjectGroup =
  * The strip's items as the By project view lists them: the tabs that are not
  * tasks, then every active project in the projects' order, then each archived
  * project with an open tab, then the tasks in none. Each run keeps the strip's
- * order, and a split pair goes where its first tab does.
+ * order, except that a project's main chat leads its run, and a split pair goes
+ * where its first tab does.
  */
 export function stripProjectGroupsOf(input: {
   readonly items: ReadonlyArray<StripItemTabs>;
@@ -54,11 +61,17 @@ export function stripProjectGroupsOf(input: {
     const run = projectId === undefined ? undefined : filed.get(projectId);
     (run ?? unfiled).push(item);
   }
-  const runOf = (project: Project): StripProjectGroup => ({
-    kind: "project",
-    project,
-    items: filed.get(project.id) ?? [],
-  });
+  const runOf = (project: Project): StripProjectGroup => {
+    const run = filed.get(project.id) ?? [];
+    const leads = (item: StripItemTabs): boolean =>
+      holdsMainChat(item, project);
+    return {
+      kind: "project",
+      project,
+      items: [...run.filter(leads), ...run.filter((item) => !leads(item))],
+      unlistedMainChat: run.some(leads) ? null : project.mainChat,
+    };
+  };
   const headed = [
     ...projects.filter((project) => !project.archived).map(runOf),
     ...projects
@@ -81,6 +94,12 @@ export function stripProjectGroupsOf(input: {
           },
         ]),
   ];
+}
+
+/** Whether one of the item's tabs is the task of the project's main chat. */
+export function holdsMainChat(item: StripItemTabs, project: Project): boolean {
+  const taskId = project.mainChat?.taskId;
+  return item.tabs.some((tab) => tab.kind === "epic" && tab.epicId === taskId);
 }
 
 /**

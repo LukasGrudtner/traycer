@@ -23,7 +23,12 @@ import {
   useProjectsStore,
 } from "@/stores/projects/projects-store";
 
-const TASK = { taskId: "task-1", title: "Fix login", addedAt: 1 };
+const TASK = {
+  taskId: "task-1",
+  title: "Fix login",
+  addedAt: 1,
+  startedByMainChat: false,
+};
 const ALPHA = projectFixture({ id: "alpha", name: "Alpha", tasks: [TASK] });
 const BETA = projectFixture({ id: "beta", name: "Beta" });
 const OLD = projectFixture({ id: "old", name: "Old", archived: true });
@@ -167,6 +172,7 @@ describe("a task menu's Project", () => {
         taskId: `other-${index}`,
         title: "",
         addedAt: 1,
+        startedByMainChat: false,
       })),
     });
     useProjectsStore.setState({ projects: [full] });

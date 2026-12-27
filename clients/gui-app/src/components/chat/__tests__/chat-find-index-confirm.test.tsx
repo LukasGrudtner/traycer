@@ -580,6 +580,7 @@ function mountRow(
     queuePauseReasonProtocolSupported: support,
     splitLongTurns: true,
     botSendQuestionStates: null,
+    mainChat: false,
   });
   const element = document.createElement("div");
   element.dataset.messageId = message.id;
@@ -2514,6 +2515,7 @@ describe("chat find: census of index text the transcript does not paint", () => 
         queuePauseReasonProtocolSupported: null,
         splitLongTurns: true,
         botSendQuestionStates: null,
+        mainChat: false,
       },
     ).flatMap((projectedRow) => projectedRow.units);
     expect(
@@ -2540,6 +2542,7 @@ describe("chat find: census of index text the transcript does not paint", () => 
           queuePauseReasonProtocolSupported: null,
           splitLongTurns: true,
           botSendQuestionStates: null,
+          mainChat: false,
         },
       ).flatMap((projectedRow) => projectedRow.units);
       const anyUnitMatches = hydratedUnits.some((unit) =>

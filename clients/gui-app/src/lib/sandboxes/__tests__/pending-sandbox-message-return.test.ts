@@ -613,7 +613,14 @@ describe("a project task's message given back before its task had it", () => {
 
 describe("a message with context saved to Drafts from an occupied chat composer", () => {
   const filed = projectFixture({
-    tasks: [{ taskId: "epic-1", title: "Fix login", addedAt: 1 }],
+    tasks: [
+      {
+        taskId: "epic-1",
+        title: "Fix login",
+        addedAt: 1,
+        startedByMainChat: false,
+      },
+    ],
   });
 
   it.each([

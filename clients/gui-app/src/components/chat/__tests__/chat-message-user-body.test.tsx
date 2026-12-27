@@ -2571,7 +2571,9 @@ describe("editing a message sent in a project", () => {
   };
   const filedProject = projectFixture({
     instructions: "Old rule.",
-    tasks: [{ taskId: "epic-1", title: "Task", addedAt: 1 }],
+    tasks: [
+      { taskId: "epic-1", title: "Task", addedAt: 1, startedByMainChat: false },
+    ],
   });
   const sentBlock = buildProjectContextBlock(filedProject);
   const editUserMessage = vi.fn<ChatActions["editUserMessage"]>(() => ({

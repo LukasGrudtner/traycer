@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import {
+  carriesMainChatRole,
   changingAroundAddedBlocks,
   projectContextNameIn,
   splitAddedBlocks,
   withAddedBlocks,
+  withMainChatRoleBlock,
   withoutAddedBlocks,
 } from "@/lib/composer/added-blocks";
 import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { buildMainChatRoleBlock } from "@/lib/projects/main-chat-role";
 import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
 
 function built(block: string | null): string {
@@ -20,6 +23,12 @@ const CONTEXT = built(
   buildProjectContextBlock(projectFixture({ instructions: "Use pnpm." })),
 );
 const INSTRUCTIONS = built(buildTaskInstructionsBlock(true));
+const ROLE = buildMainChatRoleBlock({
+  project: projectFixture({}),
+  agentId: "chat-main",
+  labelNames: [],
+  folderNames: [],
+});
 /** A context block a person pasted: another project's than the send's. */
 const PASTED_CONTEXT = built(
   buildProjectContextBlock(projectFixture({ instructions: "Use bun." })),
@@ -59,6 +68,12 @@ const INSTRUCTION_BLOCK = {
   text: INSTRUCTIONS,
 };
 
+const ROLE_BLOCK = {
+  kind: "main-chat-role",
+  label: "Main chat role",
+  text: ROLE,
+};
+
 const CASES = [
   {
     carrying: "both blocks",
@@ -77,6 +92,18 @@ const CASES = [
     texts: [CONTEXT, null],
     blocks: [PROJECT_BLOCK],
     projectName: "Project A",
+  },
+  {
+    carrying: "all three blocks",
+    texts: [CONTEXT, INSTRUCTIONS, ROLE],
+    blocks: [PROJECT_BLOCK, INSTRUCTION_BLOCK, ROLE_BLOCK],
+    projectName: "Project A",
+  },
+  {
+    carrying: "the main chat role alone",
+    texts: [ROLE],
+    blocks: [ROLE_BLOCK],
+    projectName: null,
   },
 ];
 
@@ -137,6 +164,24 @@ describe("withAddedBlocks", () => {
 
     expect(found(sent).map((block) => block.text)).toEqual([CONTEXT]);
     expect(withoutAddedBlocks(sent)).toEqual(typed);
+  });
+});
+
+describe.each([
+  { opens: "plain text", first: "ship it" },
+  { opens: "a command", first: "/review the diff" },
+])("withMainChatRoleBlock on a message opening with $opens", ({ first }) => {
+  it("adds the role after a block already there", () => {
+    const message = doc([paragraph(first)]);
+
+    const sent = withMainChatRoleBlock(
+      withAddedBlocks(message, [CONTEXT]),
+      ROLE,
+    );
+
+    expect(found(sent)).toEqual([PROJECT_BLOCK, ROLE_BLOCK]);
+    expect(withoutAddedBlocks(sent)).toEqual(message);
+    expect(carriesMainChatRole(sent)).toBe(true);
   });
 });
 

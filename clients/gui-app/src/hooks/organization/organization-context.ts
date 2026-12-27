@@ -33,7 +33,8 @@ export interface OrganizationContextValue {
   readonly view: OrganizationView | undefined;
   readonly register: (key: string, taskIds: readonly string[]) => () => void;
   readonly openDialog: (dialog: OrganizationDialog) => void;
-  readonly command: (action: OrganizationAction) => Promise<void>;
+  /** Resolves with the command's id once the host has accepted it. */
+  readonly command: (action: OrganizationAction) => Promise<string>;
   readonly refresh: () => Promise<void>;
 }
 export const OrganizationContext =

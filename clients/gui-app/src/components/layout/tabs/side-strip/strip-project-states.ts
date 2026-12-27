@@ -1,7 +1,7 @@
 import type { TaskActivityTimes } from "@/stores/layout/task-activity-times-store";
 import type { TaskReviews } from "@/stores/layout/task-reviews-store";
 import type { StripItemTabs } from "./strip-item-tabs";
-import type { StripProjectGroup } from "./strip-project-groups";
+import { holdsMainChat, type StripProjectGroup } from "./strip-project-groups";
 import type {
   StripSectionGroup,
   StripTabEntry,
@@ -145,9 +145,29 @@ export function recencyByItemOf(
   );
 }
 
+function stateOrderOf(
+  group: StripProjectGroup,
+  states: StripStatesByItem,
+  newerFirst: (a: StripItemTabs, b: StripItemTabs) => number,
+): ReadonlyArray<StripItemTabs> {
+  const leads = (item: StripItemTabs): boolean =>
+    group.kind === "project" && holdsMainChat(item, group.project);
+  const others = group.items.filter((item) => !leads(item));
+  return [
+    ...group.items.filter(leads),
+    ...others.filter((item) => !states.has(item.itemId)),
+    ...PROJECT_STATES.flatMap((state) =>
+      others
+        .filter((item) => states.get(item.itemId) === state)
+        .toSorted(newerFirst),
+    ),
+  ];
+}
+
 /**
  * The groups with each one's tasks by state, the most recent first in each,
- * after its New Task drafts. The tabs that are not tasks keep the strip's order.
+ * after its New Task drafts. A project's main chat stays ahead of them all,
+ * whatever it is doing. The tabs that are not tasks keep the strip's order.
  */
 export function byStateAndRecency(
   groups: ReadonlyArray<StripProjectGroup>,
@@ -166,14 +186,7 @@ export function byStateAndRecency(
       ? group
       : {
           ...group,
-          items: [
-            ...group.items.filter((item) => !states.has(item.itemId)),
-            ...PROJECT_STATES.flatMap((state) =>
-              group.items
-                .filter((item) => states.get(item.itemId) === state)
-                .toSorted(newerFirst),
-            ),
-          ],
+          items: stateOrderOf(group, states, newerFirst),
         },
   );
 }
