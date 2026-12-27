@@ -14,6 +14,7 @@ import { useEpicDurabilityPlane } from "@/components/epic-canvas/panels/epic-dur
 import { EpicDurabilityRemedies } from "@/components/epic-canvas/panels/epic-durability-remedies";
 import { EpicWriteCommandsEntryPoint } from "@/components/epic-canvas/panels/epic-write-commands-entry-point";
 import { EpicUsageEntryPoint } from "@/components/epic-canvas/panels/epic-usage-entry-point";
+import { EpicLifecycleAction } from "@/components/epic-canvas/panels/epic-lifecycle-action";
 import { EpicSweepAction } from "@/components/epic-canvas/panels/epic-sweep-action";
 import { EpicConnectionToasts } from "@/components/epic-canvas/panels/epic-connection-toasts";
 import { CanvasSkeleton } from "@/components/epic-canvas/skeletons/canvas-skeleton";
@@ -223,8 +224,8 @@ interface EpicShellStatusRowProps {
 
 /**
  * Top-right status row: keep the connection pill present while a live session
- * establishes, but defer host-backed usage/sweep controls until its snapshot
- * makes their data dependencies valid.
+ * establishes, but defer the usage, task state and sweep controls until its
+ * snapshot makes their data dependencies valid.
  */
 function EpicShellStatusRow(props: EpicShellStatusRowProps) {
   return (
@@ -246,6 +247,7 @@ function EpicShellStatusRow(props: EpicShellStatusRowProps) {
           {/* The durability plane's only in-row presence: its paused-only
               actions. Its statement is the connection pill's tooltip. */}
           <EpicDurabilityRemedies />
+          <EpicLifecycleAction epicId={props.epicId} tabId={props.tabId} />
           <EpicSweepAction epicId={props.epicId} tabId={props.tabId} />
         </>
       ) : null}

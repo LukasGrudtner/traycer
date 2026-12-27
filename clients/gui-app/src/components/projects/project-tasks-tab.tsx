@@ -26,7 +26,7 @@ import {
 import { ProjectDoneTasks } from "@/components/projects/project-done-tasks";
 import { ProjectTaskRow } from "@/components/projects/project-task-row";
 import { useOrganizationTasks } from "@/hooks/organization/organization-context";
-import { isTaskDone } from "@/hooks/organization/use-task-done";
+import { taskLifecycleOf } from "@/hooks/organization/use-task-lifecycle";
 import {
   authorizesCloudCapability,
   useAuthStore,
@@ -199,11 +199,11 @@ export function ProjectTasksTab(props: {
       done:
         !absent &&
         !localHomedTaskIds.has(task.taskId) &&
-        isTaskDone(
+        taskLifecycleOf(
           organization?.view,
           organization?.userId ?? null,
           task.taskId,
-        ),
+        ) === "done",
     };
   });
   const open = rows.filter((row) => !row.done);

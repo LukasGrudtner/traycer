@@ -360,7 +360,7 @@ describe("SideTabHoverCardBody", () => {
     ["approval", "Needs approval"],
     ["reply", "Needs a reply"],
     ["failed", "Failed"],
-    ["unread", "Done, unread"],
+    ["unread", "Finished, unread"],
   ] as const)(
     "states the %s badge ahead of running or background work",
     (badge, label) => {

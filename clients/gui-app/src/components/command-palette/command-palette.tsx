@@ -4,12 +4,11 @@
  * hands both to the shell. Tests use `CommandPaletteTestShell`
  * instead so they skip React sources.
  *
- * Pathname is read non-reactively from the router adapter: the
- * palette mounts above `RouterProvider` in `traycer-app.tsx`, so
- * `useRouterState` isn't available here. Selections that navigate
- * also close the palette, so a stale pathname can't surface.
+ * Pathname is read from the router adapter: the palette mounts above
+ * `RouterProvider` in `traycer-app.tsx`, so `useRouterState` isn't
+ * available here.
  */
-import { useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   CommandPaletteShell,
   RootView,
@@ -19,6 +18,7 @@ import { useCommandPaletteRouter } from "@/components/command-palette/command-pa
 import { useFocusedComposerKind } from "@/hooks/command-palette/use-focused-composer-kind";
 import { buildCommandContext } from "@/lib/commands/context";
 import { useCommandItems } from "@/lib/commands/use-command-items";
+import { useCommandPaletteStore } from "@/stores/command-palette/command-palette-store";
 
 /**
  * Computes items from every source and renders the root list. The shell mounts
@@ -35,9 +35,10 @@ export function CommandPalette() {
   const router = useCommandPaletteRouter();
   const focusedComposerKind = useFocusedComposerKind();
 
-  const ctx = useMemo(
-    () => buildCommandContext({ router, focusedComposerKind }),
-    [router, focusedComposerKind],
+  // Read again whenever the palette's store changes, so each opening acts on
+  // the page and task in front by then.
+  const ctx = useCommandPaletteStore(
+    useShallow(() => buildCommandContext({ router, focusedComposerKind })),
   );
 
   return <CommandPaletteShell ctx={ctx} RootList={PaletteRootList} />;

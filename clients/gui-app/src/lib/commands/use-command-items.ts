@@ -20,6 +20,7 @@ import { helpSource } from "@/lib/commands/sources/help.source";
 import { historyNavigationSource } from "@/lib/commands/sources/history-navigation.source";
 import { navigationSource } from "@/lib/commands/sources/navigation.source";
 import { projectsSource } from "@/lib/commands/sources/projects.source";
+import { taskLifecycleSource } from "@/lib/commands/sources/task-lifecycle.source";
 import type { CommandContext, CommandItem } from "@/lib/commands/types";
 
 export interface UseCommandItemsResult {
@@ -37,6 +38,7 @@ export function useCommandItems(ctx: CommandContext): UseCommandItemsResult {
   const helpItems = helpSource.useItems(ctx);
   const customizeItems = customizeSource.useItems(ctx);
   const projectItems = projectsSource.useItems(ctx);
+  const taskLifecycleItems = taskLifecycleSource.useItems(ctx);
 
   const items = useMemo<ReadonlyArray<CommandItem>>(
     () => [
@@ -49,6 +51,7 @@ export function useCommandItems(ctx: CommandContext): UseCommandItemsResult {
       ...helpItems,
       ...customizeItems,
       ...projectItems,
+      ...taskLifecycleItems,
     ],
     [
       syncItems,
@@ -60,6 +63,7 @@ export function useCommandItems(ctx: CommandContext): UseCommandItemsResult {
       helpItems,
       customizeItems,
       projectItems,
+      taskLifecycleItems,
     ],
   );
 

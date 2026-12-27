@@ -55,6 +55,7 @@ export interface MobileHistoryListProps {
   readonly isBulkSelectionPending: boolean;
   readonly onLoadMore: () => void;
   readonly onOpenItem: (item: HistoryItem) => void;
+  readonly onSelectEpic: ((epicId: string) => void) | null;
   readonly onRefresh: () => Promise<unknown>;
 }
 
@@ -101,6 +102,7 @@ export function MobileHistoryList(props: MobileHistoryListProps): ReactNode {
     isBulkSelectionPending,
     onLoadMore,
     onOpenItem,
+    onSelectEpic,
     onRefresh,
   } = props;
 
@@ -185,6 +187,7 @@ export function MobileHistoryList(props: MobileHistoryListProps): ReactNode {
           isBulkSelectionPending={isBulkSelectionPending}
           onLoadMore={onLoadMore}
           onOpenItem={onOpenItem}
+          onSelectEpic={onSelectEpic}
         />
       </div>
     </div>
@@ -262,6 +265,7 @@ interface MobileHistoryListBodyProps {
   readonly isBulkSelectionPending: boolean;
   readonly onLoadMore: () => void;
   readonly onOpenItem: (item: HistoryItem) => void;
+  readonly onSelectEpic: ((epicId: string) => void) | null;
 }
 
 function MobileHistoryListBody(props: MobileHistoryListBodyProps): ReactNode {
@@ -316,6 +320,7 @@ function MobileHistoryListBody(props: MobileHistoryListBodyProps): ReactNode {
             onRequestDelete={props.onRequestDelete}
             onSetPinned={props.onSetPinned}
             onOpen={props.onOpenItem}
+            onSelectEpic={props.onSelectEpic}
           />
         ))}
       </ul>

@@ -215,6 +215,13 @@ describe("SideTabMeter accessible label", () => {
     expect(meter().getAttribute("aria-label")).toBe("waiting for your reply");
   });
 
+  it("names an unread finish", () => {
+    render(
+      <SideTabMeter agents={NO_LIVE_AGENTS} attention="unread" size="tile" />,
+    );
+    expect(meter().getAttribute("aria-label")).toBe("finished, unread");
+  });
+
   it("omits a zero tier", () => {
     render(
       <SideTabMeter
