@@ -63,6 +63,10 @@ import {
 import type { HeaderTab } from "@/stores/tabs/types";
 
 const navigation = vi.hoisted((): { calls: unknown[] } => ({ calls: [] }));
+// What a card says of where the task works has its own suite.
+vi.mock("@/components/session-summary/task-workspace-summary", () => ({
+  TaskWorkspaceSummary: () => null,
+}));
 vi.mock("@/lib/tab-navigation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/tab-navigation")>();
   return {
