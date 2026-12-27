@@ -22,11 +22,13 @@ import {
   projectContextFoldLabel,
   projectNameInContextBlock,
 } from "@/lib/projects/project-context-block";
+import {
+  isStartedTaskBlock,
+  STARTED_TASK_LABEL,
+} from "@/lib/projects/started-task-block";
 
 type AddedBlockKind =
-  | "project-context"
-  | "task-instructions"
-  | "main-chat-role";
+  "project-context" | "started-task" | "task-instructions" | "main-chat-role";
 
 export interface AddedBlock {
   readonly kind: AddedBlockKind;
@@ -37,6 +39,8 @@ export interface AddedBlock {
 
 interface KnownBlock {
   readonly kind: AddedBlockKind;
+  /** The name of the tags around it. */
+  readonly tag: string;
   /** The fold label of `text` read as this kind, or `null` when it is not one. */
   readonly label: (text: string) => string | null;
 }
@@ -48,21 +52,35 @@ interface KnownBlock {
 const KNOWN_BLOCKS: ReadonlyArray<KnownBlock> = [
   {
     kind: "project-context",
+    tag: "project-context",
     label: (text) => {
       const name = projectNameInContextBlock(text);
       return name === null ? null : projectContextFoldLabel(name);
     },
   },
   {
+    kind: "started-task",
+    tag: "traycer-started-task",
+    label: (text) => (isStartedTaskBlock(text) ? STARTED_TASK_LABEL : null),
+  },
+  {
     kind: "task-instructions",
+    tag: "task-instructions",
     label: (text) =>
       isTaskInstructionsBlock(text) ? TASK_INSTRUCTIONS_LABEL : null,
   },
   {
     kind: "main-chat-role",
+    tag: "traycer-main-chat",
     label: (text) => (isMainChatRoleBlock(text) ? MAIN_CHAT_ROLE_LABEL : null),
   },
 ];
+
+/** The `<` that starts any block's tag, opening or closing. */
+const ANY_TAG_START = new RegExp(
+  `<(?=/?(?:${KNOWN_BLOCKS.map((known) => known.tag).join("|")}))`,
+  "gi",
+);
 
 interface AddedBlocksSplit {
   readonly blocks: ReadonlyArray<AddedBlock>;
@@ -129,6 +147,24 @@ export function withAddedBlocks(
     content: opensWithCommand
       ? [...nodes, ...paragraphs]
       : [...paragraphs, ...nodes],
+  };
+}
+
+/**
+ * A message of `blocks` and then `text`, which an agent wrote rather than the
+ * person. It stays plain text: no tag in it can end or imitate a block, and it
+ * holds no mention. `blocks` must name at least one, so the text never opens
+ * the message, where it could be read as a command.
+ */
+export function addedBlocksThenPlainText(
+  blocks: ReadonlyArray<string | null>,
+  text: string,
+): JsonContent {
+  const led = withAddedBlocks({ type: "doc", content: [] }, blocks);
+  const plain = text.replace(/\r\n?/g, "\n").replace(ANY_TAG_START, "&lt;");
+  return {
+    ...led,
+    content: [...(led.content ?? []), paragraphOfLines(plain)],
   };
 }
 

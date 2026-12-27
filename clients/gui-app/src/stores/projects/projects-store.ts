@@ -15,6 +15,7 @@ import {
   createProject,
   addProjectFolders,
   deleteProject,
+  fileStartedTask,
   fileTask,
   forgetProjectMainChat,
   removeProjectFolder,
@@ -24,6 +25,7 @@ import {
   setProjectArchived,
   setProjectDefaults,
   setProjectInstructions,
+  setProjectLabel,
   setProjectMainChat,
   setProjectStartTasksAutomatically,
   unfileTask,
@@ -43,6 +45,7 @@ import {
   type SetProjectInstructionsInput,
   type SetProjectMainChatInput,
   type SetProjectStartTasksAutomaticallyInput,
+  type SetProjectLabelInput,
   type UnfileTaskInput,
   type UpdateProjectInput,
   type UpsertProjectNoteInput,
@@ -75,6 +78,8 @@ interface ProjectsStoreState extends ProjectsState {
   readonly removeProjectNote: (input: RemoveProjectNoteInput) => boolean;
   readonly setProjectDefaults: (input: SetProjectDefaultsInput) => boolean;
   readonly fileTask: (input: FileTaskInput) => boolean;
+  readonly fileStartedTask: (input: FileTaskInput) => boolean;
+  readonly setProjectLabel: (input: SetProjectLabelInput) => boolean;
   readonly unfileTask: (input: UnfileTaskInput) => boolean;
   readonly renameFiledTask: (input: RenameFiledTaskInput) => boolean;
   readonly setProjectMainChat: (input: SetProjectMainChatInput) => boolean;
@@ -165,6 +170,16 @@ export const useProjectsStore = create<ProjectsStoreState>()(
         removeProjectNote: (input) => apply(removeProjectNote, input),
         setProjectDefaults: (input) => apply(setProjectDefaults, input),
         fileTask: (input) => apply(fileTask, input),
+        fileStartedTask: (input) => {
+          if (!apply(fileStartedTask, input)) return false;
+          // A project at its task limit keeps everything as it was.
+          return (
+            selectProject(get(), input.projectId)?.tasks.some(
+              (task) => task.taskId === input.taskId && task.startedByMainChat,
+            ) === true
+          );
+        },
+        setProjectLabel: (input) => apply(setProjectLabel, input),
         unfileTask: (input) => apply(unfileTask, input),
         renameFiledTask: (input) => write(renameFiledTask, input),
         setProjectMainChat: (input) => {

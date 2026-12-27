@@ -121,6 +121,12 @@ export interface SetProjectMainChatInput {
   readonly now: number;
 }
 
+export interface SetProjectLabelInput {
+  readonly projectId: string;
+  readonly labelId: string;
+  readonly now: number;
+}
+
 export interface ForgetProjectMainChatInput {
   readonly taskId: string;
   /** `null` when the whole task is gone. */
@@ -403,6 +409,31 @@ export function fileTask(
   }));
 }
 
+/** {@link fileTask}, recording that the project's main chat started the task. */
+export function fileStartedTask(
+  state: ProjectsState,
+  input: FileTaskInput,
+): ProjectsState {
+  return changeProject(
+    fileTask(state, input),
+    input.projectId,
+    input.now,
+    (project) =>
+      project.tasks.some(
+        (task) => task.taskId === input.taskId && !task.startedByMainChat,
+      )
+        ? {
+            ...project,
+            tasks: project.tasks.map((task) =>
+              task.taskId === input.taskId
+                ? { ...task, startedByMainChat: true }
+                : task,
+            ),
+          }
+        : project,
+  );
+}
+
 export function unfileTask(
   state: ProjectsState,
   input: UnfileTaskInput,
@@ -464,6 +495,18 @@ export function setProjectMainChat(
       ? project
       : { ...project, mainChat: input.mainChat };
   });
+}
+
+/** Remembers the task label that stands for the project. */
+export function setProjectLabel(
+  state: ProjectsState,
+  input: SetProjectLabelInput,
+): ProjectsState {
+  return changeProject(state, input.projectId, input.now, (project) =>
+    project.labelId === input.labelId
+      ? project
+      : { ...project, labelId: input.labelId },
+  );
 }
 
 /** For a main chat that was deleted. Its task, if it remains, stays filed. */

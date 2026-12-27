@@ -109,12 +109,32 @@ function taskCreationMode(
  */
 export function useEpicCreateForClient(
   client: HostClient<HostRpcRegistry> | null,
-): UseMutationResult<
+): EpicCreateMutation {
+  return useEpicCreate(client, true);
+}
+
+/**
+ * {@link useEpicCreateForClient} for a caller that looks for a chat's task
+ * itself after a lost answer and shows what became of it: it gets no "couldn't
+ * create" notice for an outcome that is still unknown.
+ */
+export function useEpicCreateForSelfReportingCaller(
+  client: HostClient<HostRpcRegistry> | null,
+): EpicCreateMutation {
+  return useEpicCreate(client, false);
+}
+
+type EpicCreateMutation = UseMutationResult<
   ResponseOfMethod<HostRpcRegistry, "epic.create">,
   HostRpcError,
   RequestOfMethod<HostRpcRegistry, "epic.create">,
   CreateEpicMutationContext
-> {
+>;
+
+function useEpicCreate(
+  client: HostClient<HostRpcRegistry> | null,
+  noticesUnknownOutcome: boolean,
+): EpicCreateMutation {
   const queryClient = useQueryClient();
   // The label the composer's own inline refusal names the device by, so the
   // toast says the sentence the composer shows for that device.
@@ -322,6 +342,7 @@ export function useEpicCreateForClient(
           toastFromHostError(error, "Couldn't create epic.");
           return;
         }
+        if (!noticesUnknownOutcome) return;
         void pollEpicExistence({
           client,
           // The host the create was DISPATCHED on, captured in `onMutate`. A

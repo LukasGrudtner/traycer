@@ -163,6 +163,7 @@ import {
 } from "@/lib/worktree/default-branch-name";
 import {
   defaultFolderIntent,
+  mainCheckoutBranch,
   mainCheckoutHasCommit,
 } from "@/lib/worktree/worktree-intent-seeding";
 import { useSettingsStore } from "@/stores/settings/settings-store";
@@ -1932,7 +1933,7 @@ function readCachedDefaultWorktreeIntent(
     ) {
       return [];
     }
-    const currentBranch = branchForCachedSummary(summary);
+    const currentBranch = mainCheckoutBranch(summary);
     // A detached HEAD or a branch with no commit has no fork source: no default.
     return currentBranch === null || !mainCheckoutHasCommit(summary)
       ? []
@@ -1964,13 +1965,6 @@ function readCachedDefaultWorktreeIntent(
       }),
     ),
   };
-}
-
-function branchForCachedSummary(
-  summary: WorktreeWorkspaceSummaryV14,
-): string | null {
-  const mainEntry = summary.worktrees.find((worktree) => worktree.isMain);
-  return mainEntry?.branch ?? summary.mainBranch ?? null;
 }
 
 function rememberLandingWorktreeIntent(

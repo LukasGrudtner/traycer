@@ -11,9 +11,11 @@ import type {
   WorktreeBindingSelectorRowV12,
   WorktreeIntent,
 } from "@traycer/protocol/host/worktree-schemas";
+import { isHostErrorAnswer } from "@traycer/protocol/host-transport/remote/rpc-types";
 import { CURRENT_EPIC_VERSION } from "@traycer-clients/shared/epic/epic-version";
 import type { HostClient } from "@traycer-clients/shared/host-client/host-client";
 import {
+  HostRequestAbortedError,
   HostRpcError,
   type RequestOfMethod,
 } from "@traycer-clients/shared/host-transport/host-messenger";
@@ -260,12 +262,7 @@ export function createSeededEpic(
     });
 }
 
-/**
- * Creates a task holding one empty chat, outside the composer. Resolves `false`
- * when there is no task to use: the create was refused or failed, which the
- * create mutation has already said, or the account changed meanwhile.
- */
-export async function createTask(input: {
+interface CreateTaskInput {
   readonly client: HostClient<HostRpcRegistry>;
   readonly queryClient: QueryClient;
   readonly createEpic: CreateEpicCommand;
@@ -278,7 +275,43 @@ export async function createTask(input: {
   readonly folders: ReadonlyArray<WorkspaceFolderInfo>;
   /** `null` only with no folders. */
   readonly worktreeIntent: WorktreeIntent | null;
-}): Promise<boolean> {
+}
+
+/** How a create outside the composer ended. */
+type TaskCreation =
+  /** `initialTurnStarted`: the host said the first message's turn had begun. */
+  | { readonly kind: "created"; readonly initialTurnStarted: boolean }
+  /** It was refused or failed: there is no task. */
+  | { readonly kind: "failed"; readonly reason: string }
+  /** Whether the task was made could not be learned. */
+  | { readonly kind: "unknown"; readonly reason: string };
+
+/**
+ * Creates a task holding one empty chat, outside the composer. Resolves `false`
+ * when there is no task to use: the create was refused or failed, which the
+ * create mutation has already said, or the account changed meanwhile.
+ */
+export async function createTask(input: CreateTaskInput): Promise<boolean> {
+  const created = await createTaskWithFirstMessage({
+    ...input,
+    initialMessage: null,
+    lostAnswerPolls: 1,
+  });
+  return created.kind === "created";
+}
+
+/** {@link createTask} with the chat's first message, saying how it ended. */
+export async function createTaskWithFirstMessage(
+  input: CreateTaskInput & {
+    /** The host sends it and starts the chat's turn; `null` leaves it empty. */
+    readonly initialMessage: CreateEpicChatSeedV14["initialMessage"];
+    /**
+     * How many times in a row a task whose answer was lost is waited for, each
+     * for the existence poll's budget.
+     */
+    readonly lostAnswerPolls: number;
+  },
+): Promise<TaskCreation> {
   const { taskId, hostId, folders, worktreeIntent } = input;
   const userId = useAuthStore.getState().profile?.userId ?? null;
   const now = Date.now();
@@ -290,7 +323,7 @@ export async function createTask(input: {
   // and its session has to open on the computer that created it.
   markEpicCreatedThisSession(taskId, hostId);
   const seed: { recover: (() => void) | null } = { recover: null };
-  const landed = await createSeededEpic({
+  const creation = await createSeededEpic({
     queryClient: input.queryClient,
     createEpic: input.createEpic,
     epicId: taskId,
@@ -316,33 +349,69 @@ export async function createTask(input: {
         worktreeIntent,
       ),
       worktreeIntent,
-      initialMessage: null,
+      initialMessage: input.initialMessage,
     },
   }).then(
-    (response) => response.refusal === undefined,
-    async (error: unknown) => {
+    (response): TaskCreation =>
+      response.refusal === undefined
+        ? {
+            kind: "created",
+            initialTurnStarted: response.initialTurnStarted === true,
+          }
+        : { kind: "failed", reason: response.refusal.message },
+    async (error: unknown): Promise<TaskCreation> => {
+      if (!(error instanceof HostRpcError)) {
+        return { kind: "unknown", reason: "The task could not be confirmed." };
+      }
+      if (!mayHaveCreated(error)) {
+        return { kind: "failed", reason: refusalReason(error) };
+      }
       // A lost answer leaves a task that may well exist: ask for it by name.
-      if (!(error instanceof HostRpcError)) return false;
-      if (!createOutcomeIsDecidable(error)) return false;
-      const exists = await pollEpicExistence({
-        client: input.client,
-        hostId,
-        epicId: taskId,
-      }).then(
-        (verdict) => verdict === "exists",
-        () => false,
-      );
-      if (exists) seed.recover?.();
-      return exists;
+      for (let poll = 0; poll < input.lostAnswerPolls; poll += 1) {
+        const exists = await pollEpicExistence({
+          client: input.client,
+          hostId,
+          epicId: taskId,
+        }).then(
+          (verdict) => verdict === "exists",
+          () => false,
+        );
+        if (exists) {
+          seed.recover?.();
+          return { kind: "created", initialTurnStarted: false };
+        }
+      }
+      return {
+        kind: "unknown",
+        reason: "No answer came back, and the task was not found.",
+      };
     },
   );
-  if (!landed || (useAuthStore.getState().profile?.userId ?? null) !== userId) {
+  const sameAccount =
+    (useAuthStore.getState().profile?.userId ?? null) === userId;
+  if (creation.kind !== "created" || !sameAccount) {
     unmarkEpicCreatedThisSession(taskId);
     useComposerRunSettingsStore.getState().clearEpicRunSettings([taskId]);
-    return false;
+    return creation.kind === "created"
+      ? { kind: "unknown", reason: "The account changed during the create." }
+      : creation;
   }
   markEpicCreatedThisSession(taskId, hostId);
-  return true;
+  return creation;
+}
+
+/** Only the host's answer says why; the client's own error text stays unshown. */
+function refusalReason(error: HostRpcError): string {
+  return isHostErrorAnswer(error)
+    ? error.message
+    : "The task could not be created.";
+}
+
+/** An abort stops the wait for a create already sent, not the create. */
+function mayHaveCreated(error: HostRpcError): boolean {
+  return error instanceof HostRequestAbortedError
+    ? error.mayHaveDispatched
+    : createOutcomeIsDecidable(error);
 }
 
 function buildEpicLight(input: {
