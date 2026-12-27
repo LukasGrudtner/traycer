@@ -475,6 +475,68 @@ describe("a project's folder default on a new task", () => {
     });
   });
 
+  it("is a new worktree from the main branch where the saved branch was deleted", async () => {
+    host.folders = [
+      {
+        kind: "resolved",
+        path: OTHER_PATH,
+        name: "other",
+        repoIdentifier: OTHER_REPO,
+      },
+    ];
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          folders: [
+            {
+              hostId: HOST_ID,
+              workspacePath: OTHER_PATH,
+              name: "other",
+              repo: OTHER_REPO,
+            },
+          ],
+          defaults: {
+            harnessId: null,
+            model: null,
+            reasoningEffort: null,
+            permissionMode: null,
+            worktreeByFolderKey: {
+              [projectFolderKey(HOST_ID, OTHER_PATH)]: {
+                kind: "worktree",
+                scripts: null,
+                workspacePath: OTHER_PATH,
+                repoIdentifier: OTHER_REPO,
+                isPrimary: false,
+                branch: { type: "existing", name: "deleted" },
+              },
+            },
+          },
+        }),
+      ],
+    });
+    useWorktreeIntentMemoryStore.getState().setFolderIntent(
+      HOST_ID,
+      {
+        kind: "local",
+        workspacePath: OTHER_PATH,
+        repoIdentifier: OTHER_REPO,
+        isPrimary: false,
+      },
+      1,
+    );
+    const draftId = useLandingDraftStore.getState().createDraft(null);
+    setLandingDraftProject(draftId, "project-a");
+
+    renderPicker(draftId);
+
+    await waitFor(() => {
+      expect(stagedFor(draftId, OTHER_PATH)).toMatchObject({
+        kind: "worktree",
+        branch: { type: "new", source: "development" },
+      });
+    });
+  });
+
   it.each([
     { picked: "Local", shown: "worktree" },
     { picked: "New worktree", shown: "local" },

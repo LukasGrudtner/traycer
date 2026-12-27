@@ -69,7 +69,7 @@ import {
 } from "@/hooks/workspace/use-workspace-folder-actions";
 import { useWorkspaceRecordRecentWorkspace } from "@/hooks/workspace/use-workspace-record-recent-workspace-mutation";
 import { type LandingDraftWorkspaceSnapshot } from "@/stores/home/landing-draft-store";
-import { projectFolderChoice } from "@/lib/projects/project-folder-choice";
+import { projectFolderChoices } from "@/lib/projects/project-folder-choice";
 import { resolvePrimaryPath } from "@/lib/worktree/resolve-primary-path";
 import { locateReplaceBoundFolder } from "./locate-replace-bound-folder";
 import {
@@ -1108,9 +1108,11 @@ function HomeWorkspaceRows(props: {
     props.stagingKey.surface === "landing" ? props.stagingKey.draftId : null;
   const folderProject = useLandingDraftProject(folderDraftId);
   const pickedFolders = useLandingDraftPickedFolders(folderDraftId);
-  const projectChoiceFor = useCallback(
-    (summary: WorktreeWorkspaceSummaryV15): WorktreeFolderIntent | null =>
-      projectFolderChoice({
+  const projectChoicesFor = useCallback(
+    (
+      summary: WorktreeWorkspaceSummaryV15,
+    ): ReadonlyArray<WorktreeFolderIntent> =>
+      projectFolderChoices({
         project: folderProject,
         pickedFolders,
         hostId: rowsHostId,
@@ -1136,7 +1138,7 @@ function HomeWorkspaceRows(props: {
         // A project choice that needs no list can still leave the remembered
         // one that does as the fallback, so either asks for it.
         return [
-          projectChoiceFor(summary),
+          ...projectChoicesFor(summary),
           epicEntryFor(summary.workspacePath) ??
             rememberedFor(summary.workspacePath),
         ].some((choice) =>
@@ -1149,7 +1151,7 @@ function HomeWorkspaceRows(props: {
           ? [summary.workspacePath]
           : [];
       }),
-    [gitSummaries, rememberedFor, epicEntryFor, projectChoiceFor, seedIntent],
+    [gitSummaries, rememberedFor, epicEntryFor, projectChoicesFor, seedIntent],
   );
   const branchValidationQueries = useHostQueries<
     HostRpcRegistry,
@@ -1220,10 +1222,10 @@ function HomeWorkspaceRows(props: {
       // A seed (the source conversation's live binding) is authoritative and
       // staged verbatim, so it short-circuits the memory/default tiers AND their
       // branch-validation wait below.
-      const projectChoice = projectChoiceFor(summary);
+      const projectChoices = projectChoicesFor(summary);
       const needsBranches =
         seedEntry === null &&
-        [projectChoice, epicEntry ?? remembered].some((choice) =>
+        [...projectChoices, epicEntry ?? remembered].some((choice) =>
           rememberedNeedsBranchValidation(
             choice,
             currentBranch,
@@ -1239,7 +1241,7 @@ function HomeWorkspaceRows(props: {
       const entry = seedEntryForFolder({
         seedFolderIntent: seedEntry,
         epicIntentEntry: epicEntry,
-        projectChoice,
+        projectChoices,
         rememberedFolderIntent: remembered,
         branches,
         folder,
@@ -1249,7 +1251,7 @@ function HomeWorkspaceRows(props: {
     });
   }, [
     epicEntryFor,
-    projectChoiceFor,
+    projectChoicesFor,
     seedStageEntry,
     seedCapturedIntent,
     gitSummaries,

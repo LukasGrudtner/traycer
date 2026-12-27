@@ -164,10 +164,10 @@ import {
   defaultFolderIntent,
   mainCheckoutBranch,
   mainCheckoutHasCommit,
-  resolveRememberedFolderIntent,
+  resolveProjectFolderIntent,
   type SeedFolderContext,
 } from "@/lib/worktree/worktree-intent-seeding";
-import { projectFolderChoice } from "@/lib/projects/project-folder-choice";
+import { projectFolderChoices } from "@/lib/projects/project-folder-choice";
 import {
   selectProject,
   useProjectsStore,
@@ -1981,8 +1981,8 @@ function readCachedDefaultWorktreeIntent(
       summary,
     };
     // No branch list here: a choice that needs one falls to the default.
-    const chosen = resolveRememberedFolderIntent({
-      remembered: projectFolderChoice({
+    const chosen = resolveProjectFolderIntent({
+      choices: projectFolderChoices({
         project,
         pickedFolders: binding?.picked.folders ?? [],
         hostId,

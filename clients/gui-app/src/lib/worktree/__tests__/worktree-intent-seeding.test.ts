@@ -435,7 +435,7 @@ describe("seedEntryForFolder", () => {
       seedEntryForFolder({
         seedFolderIntent: seed,
         epicIntentEntry: rememberedExisting("from-epic"),
-        projectChoice: null,
+        projectChoices: [],
         rememberedFolderIntent: rememberedLocal,
         branches: null,
         folder: folderContext({}),
@@ -449,7 +449,7 @@ describe("seedEntryForFolder", () => {
       seedEntryForFolder({
         seedFolderIntent: null,
         epicIntentEntry: null,
-        projectChoice: null,
+        projectChoices: [],
         rememberedFolderIntent: rememberedLocal,
         branches: [],
         folder: folderContext({}),
@@ -463,7 +463,7 @@ describe("seedEntryForFolder", () => {
     const result = seedEntryForFolder({
       seedFolderIntent: null,
       epicIntentEntry: epicEntry,
-      projectChoice: null,
+      projectChoices: [],
       rememberedFolderIntent: rememberedLocal,
       // The existing branch still exists on disk, so the epic pick is valid.
       branches: [branch("from-epic")],
@@ -483,7 +483,7 @@ describe("seedEntryForFolder", () => {
     const entry = seedEntryForFolder({
       seedFolderIntent: null,
       epicIntentEntry: rememberedExisting("gone-from-epic"),
-      projectChoice: null,
+      projectChoices: [],
       rememberedFolderIntent: null,
       branches: [branch("main")],
       folder: folderContext({ defaultNewBranchName: "traycer/fallback" }),
@@ -500,7 +500,7 @@ describe("seedEntryForFolder", () => {
       seedEntryForFolder({
         seedFolderIntent: null,
         epicIntentEntry: null,
-        projectChoice: null,
+        projectChoices: [],
         rememberedFolderIntent: rememberedLocal,
         branches: [],
         folder: folderContext({}),
@@ -514,7 +514,7 @@ describe("seedEntryForFolder", () => {
     const entry = seedEntryForFolder({
       seedFolderIntent: null,
       epicIntentEntry: null,
-      projectChoice: null,
+      projectChoices: [],
       rememberedFolderIntent: rememberedExisting("gone"),
       branches: [branch("main")],
       folder: folderContext({ defaultNewBranchName: "traycer/fallback" }),
@@ -531,7 +531,7 @@ describe("seedEntryForFolder", () => {
     const entry = seedEntryForFolder({
       seedFolderIntent: null,
       epicIntentEntry: null,
-      projectChoice: null,
+      projectChoices: [],
       rememberedFolderIntent: null,
       branches: [],
       folder: folderContext({}),
@@ -549,7 +549,7 @@ describe("seedEntryForFolder", () => {
       seedEntryForFolder({
         seedFolderIntent: null,
         epicIntentEntry: null,
-        projectChoice: null,
+        projectChoices: [],
         rememberedFolderIntent: null,
         branches: [],
         folder: folderContext({
@@ -578,7 +578,7 @@ describe("seedEntryForFolder", () => {
         seedEntryForFolder({
           seedFolderIntent: null,
           epicIntentEntry: rememberedNew("dev"),
-          projectChoice: null,
+          projectChoices: [],
           rememberedFolderIntent: null,
           branches: [],
           folder: unbornFolder,
@@ -592,7 +592,7 @@ describe("seedEntryForFolder", () => {
         seedEntryForFolder({
           seedFolderIntent: null,
           epicIntentEntry: null,
-          projectChoice: null,
+          projectChoices: [],
           rememberedFolderIntent: rememberedNew("dev"),
           branches: [],
           folder: unbornFolder,
@@ -605,7 +605,7 @@ describe("seedEntryForFolder", () => {
       const entry = seedEntryForFolder({
         seedFolderIntent: null,
         epicIntentEntry: null,
-        projectChoice: null,
+        projectChoices: [],
         rememberedFolderIntent: rememberedNew("release"),
         branches: [branch("release")],
         folder: unbornFolder,
@@ -627,7 +627,7 @@ describe("seedEntryForFolder", () => {
       seedEntryForFolder({
         seedFolderIntent: null,
         epicIntentEntry: null,
-        projectChoice: null,
+        projectChoices: [],
         rememberedFolderIntent: null,
         branches: [],
         folder: folderContext({
@@ -654,7 +654,7 @@ describe("seedEntryForFolder with a project's choice", () => {
   const input = {
     seedFolderIntent: null,
     epicIntentEntry: null,
-    projectChoice: chosen,
+    projectChoices: [chosen],
     rememberedFolderIntent: rememberedLocal,
     branches: [],
     folder,
@@ -676,8 +676,17 @@ describe("seedEntryForFolder with a project's choice", () => {
     expect(
       seedEntryForFolder({
         ...input,
-        projectChoice: rememberedImport("/trees/gone"),
+        projectChoices: [rememberedImport("/trees/gone")],
       }),
     ).toEqual(rememberedLocal);
+  });
+
+  it("takes its next choice before the folder's memory", () => {
+    expect(
+      seedEntryForFolder({
+        ...input,
+        projectChoices: [rememberedImport("/trees/gone"), chosen],
+      }),
+    ).toEqual(chosen);
   });
 });

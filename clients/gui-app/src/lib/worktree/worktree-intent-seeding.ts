@@ -242,6 +242,27 @@ export function resolveRememberedFolderIntent(input: {
   };
 }
 
+/**
+ * The first of a project's choices for a folder that still fits it, or `null`
+ * when none does. Validated as {@link resolveRememberedFolderIntent} does.
+ */
+export function resolveProjectFolderIntent(input: {
+  readonly choices: ReadonlyArray<WorktreeFolderIntent>;
+  readonly branches: ReadonlyArray<WorktreeBranch> | null;
+  readonly folder: SeedFolderContext;
+}): WorktreeFolderIntent | null {
+  const { choices, branches, folder } = input;
+  for (const remembered of choices) {
+    const resolved = resolveRememberedFolderIntent({
+      remembered,
+      branches,
+      folder,
+    });
+    if (resolved !== null) return resolved;
+  }
+  return null;
+}
+
 function isSourceValid(
   source: string,
   folder: SeedFolderContext,
@@ -271,15 +292,15 @@ function isSourceValid(
  *    against disk (its own `isPrimary` carries over) - reopening an epic
  *    restores it, but a stale branch/worktree self-heals to the default rather
  *    than staging a doomed pick that only fails at `worktree.create`.
- *  - project choice: what the draft's project sets for this folder, validated
- *    against disk.
+ *  - project choices: what the draft's project says of this folder, the first
+ *    that still fits it on disk.
  *  - per-folder memory: the last choice for this folder, validated against disk.
  *  - default: a new worktree off the working tree.
  */
 export function seedEntryForFolder(input: {
   readonly seedFolderIntent: WorktreeFolderIntent | null;
   readonly epicIntentEntry: WorktreeFolderIntent | null;
-  readonly projectChoice: WorktreeFolderIntent | null;
+  readonly projectChoices: ReadonlyArray<WorktreeFolderIntent>;
   readonly rememberedFolderIntent: WorktreeFolderIntent | null;
   readonly branches: ReadonlyArray<WorktreeBranch> | null;
   readonly folder: SeedFolderContext;
@@ -304,8 +325,8 @@ export function seedEntryForFolder(input: {
     });
     return replayedEpic ?? defaultFolderIntent(input.folder);
   }
-  const chosen = resolveRememberedFolderIntent({
-    remembered: input.projectChoice,
+  const chosen = resolveProjectFolderIntent({
+    choices: input.projectChoices,
     branches: input.branches,
     folder: input.folder,
   });
