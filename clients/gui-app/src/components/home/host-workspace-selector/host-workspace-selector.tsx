@@ -69,7 +69,6 @@ import {
 } from "@/hooks/workspace/use-workspace-folder-actions";
 import { useWorkspaceRecordRecentWorkspace } from "@/hooks/workspace/use-workspace-record-recent-workspace-mutation";
 import {
-  useLandingDraftStore,
   type LandingDraftWorkspaceSnapshot,
 } from "@/stores/home/landing-draft-store";
 import { resolvePrimaryPath } from "@/lib/worktree/resolve-primary-path";
@@ -88,6 +87,7 @@ import {
 } from "@/stores/worktree/worktree-intent-staging-store";
 import { projectFolderKey } from "@/lib/projects/project-model";
 import {
+  moveLandingDraftFolders,
   noteProjectFolderPick,
   useLandingDraftWorktreeDefaults,
 } from "@/stores/projects/landing-project-store";
@@ -554,6 +554,8 @@ export function ActiveHostWorkspaceControls(
     listedHostOption,
     hostOptions.hosts,
   );
+  // Set on a start page only, where it also names a page with no draft yet.
+  const landingDraftKey = use(LandingDraftKeyContext);
   const homeWorkspaceSource = useHomeWorkspaceSource(
     props.stagingKey,
     props.workspaceSeed,
@@ -612,12 +614,11 @@ export function ActiveHostWorkspaceControls(
     // draft on mount or react to lease-driven automatic failover.
     if (
       (hostId !== activeHostId || composerPin.selection !== hostId) &&
-      props.stagingKey.surface === "landing" &&
-      props.stagingKey.draftId !== null
+      props.stagingKey.surface === "landing"
     ) {
-      useLandingDraftStore
-        .getState()
-        .restoreDraftWorkspaceForHost(props.stagingKey.draftId, hostId);
+      // A page with no draft yet keeps its picks under its mount key.
+      const draftKey = props.stagingKey.draftId ?? landingDraftKey;
+      if (draftKey !== null) moveLandingDraftFolders(draftKey, hostId);
     }
     if (composerPin.selection !== hostId) {
       composerPin.setSelection(hostId);

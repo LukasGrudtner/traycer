@@ -270,6 +270,7 @@ describe("projectDraftWrite", () => {
           reasoningEffort: true,
           permissionMode: true,
           folders: [],
+          folderList: false,
         },
         harnesses: HARNESSES,
         hostKnowsAutoMode: false,

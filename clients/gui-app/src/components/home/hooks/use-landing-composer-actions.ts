@@ -93,6 +93,7 @@ import {
   landingDraftContextBlock,
   landingDraftLastUsedSettings,
   projectFilingFor,
+  restoreLandingDraftFolders,
 } from "@/stores/projects/landing-project-store";
 import { normalizeComposerContentWithSelection } from "@/lib/composer/composer-content-normalizer";
 // The inline step is shared with the in-epic send, the edit-and-resend, the
@@ -1850,9 +1851,7 @@ function ensureSubmissionDraft(
       // app-wide active host.
       .getGlobalRunSettings(hostId),
   );
-  useLandingDraftStore
-    .getState()
-    .restoreDraftWorkspaceForHost(createdDraftId, hostId);
+  restoreLandingDraftFolders(createdDraftId, hostId);
   useLandingDraftStore
     .getState()
     .setDraftContent(createdDraftId, content, null);

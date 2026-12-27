@@ -22,7 +22,13 @@ import {
   valueAt,
   write,
 } from "./project-composer-harness";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   folderFixtures,
@@ -33,10 +39,16 @@ import { useComposerHarnessMemoryStore } from "@/stores/composer/composer-harnes
 import { useComposerRunSettingsStore } from "@/stores/composer/composer-run-settings-store";
 import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
 import {
+  moveLandingDraftFolders,
+  noteProjectFolderListPick,
+  restoreLandingDraftFolders,
   setLandingDraftProject,
   useLandingProjectStore,
 } from "@/stores/projects/landing-project-store";
+import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
+import { useHomeWorkspaceSource } from "@/components/home/host-workspace-selector/use-home-workspace-source";
 import { useProjectsStore } from "@/stores/projects/projects-store";
+import { useWorkspaceFoldersStore } from "@/stores/workspace/workspace-folders-store";
 
 const UNAVAILABLE_LINE = /default model isn't available/;
 const UNREAD_LINE = /defaults couldn't be applied/;
@@ -344,6 +356,147 @@ describe("the project's folders on a chip pick", () => {
     await waitFor(() => {
       expect(draftFolders(draftId)).toEqual(["/work/0", "/work/1"]);
     });
+  });
+});
+
+/** A folder the computer remembers from an earlier task. */
+function rememberFolder(hostId: string, path: string): void {
+  useWorkspaceFoldersStore
+    .getState()
+    .addResolvedFolders(hostId, [
+      { hostId, path, name: path, repoIdentifier: null },
+    ]);
+}
+
+describe("the project's folders over the computer's remembered ones", () => {
+  it("are selected on a project pick", async () => {
+    seedProjectWithFolders();
+    rememberFolder(HOST_ID, "/work/remembered");
+    const draftId = newDraft();
+    restoreLandingDraftFolders(draftId, HOST_ID);
+    renderStartPage(draftId, null);
+    expect(draftFolders(draftId)).toEqual(["/work/remembered"]);
+
+    await pickProject("Project A");
+
+    expect(draftFolders(draftId)).toEqual(["/work/0", "/work/1"]);
+  });
+
+  it("are not selected once the person changed the draft's folders", async () => {
+    seedProjectWithFolders();
+    rememberFolder(HOST_ID, "/work/added");
+    const draftId = newDraft();
+    restoreLandingDraftFolders(draftId, HOST_ID);
+    noteProjectFolderListPick(draftId);
+    renderStartPage(draftId, null);
+
+    await pickProject("Project A");
+
+    expect(draftFolders(draftId)).toEqual(["/work/added"]);
+  });
+
+  it("are selected on a page that had no draft and showed a remembered folder", async () => {
+    seedProjectWithFolders();
+    rememberFolder(HOST_ID, "/work/remembered");
+    const draftId = nextDraftId();
+    renderStartPage(draftId, null);
+
+    await pickProject("Project A");
+
+    await waitFor(() => {
+      expect(draftFolders(draftId)).toEqual(["/work/0", "/work/1"]);
+    });
+  });
+
+  it("follow the draft to a computer the project has folders on", () => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          folders: [
+            { hostId: HOST_ID, workspacePath: "/a", name: "a", repo: null },
+            {
+              hostId: OTHER_HOST_ID,
+              workspacePath: "/b",
+              name: "b",
+              repo: null,
+            },
+          ],
+        }),
+      ],
+    });
+    rememberFolder(OTHER_HOST_ID, "/work/elsewhere");
+    const draftId = newDraft();
+    setLandingDraftProject(draftId, "project-a");
+    noteProjectFolderListPick(draftId);
+
+    moveLandingDraftFolders(draftId, OTHER_HOST_ID);
+
+    expect(draftFolders(draftId)).toEqual(["/b"]);
+  });
+
+  it("leave the remembered ones on a computer the project has no folder on", () => {
+    seedProjectWithFolders();
+    rememberFolder(OTHER_HOST_ID, "/work/elsewhere");
+    const draftId = newDraft();
+    setLandingDraftProject(draftId, "project-a");
+
+    moveLandingDraftFolders(draftId, OTHER_HOST_ID);
+
+    expect(draftFolders(draftId)).toEqual(["/work/elsewhere"]);
+  });
+
+  it("are not selected once the person removed every folder", async () => {
+    seedProjectWithFolders();
+    const draftId = newDraft();
+    noteProjectFolderListPick(draftId);
+    renderStartPage(draftId, null);
+
+    await pickProject("Project A");
+
+    expect(draftFolders(draftId)).toEqual([]);
+  });
+
+  it("leave a list changed before the page had a draft", () => {
+    seedProjectWithFolders();
+    rememberFolder(HOST_ID, "/work/added");
+    const draftId = nextDraftId();
+    noteProjectFolderListPick(draftId);
+    setLandingDraftProject(draftId, "project-a");
+    useLandingDraftStore.getState().createDraftWithId(draftId, null);
+
+    restoreLandingDraftFolders(draftId, HOST_ID);
+
+    expect(draftFolders(draftId)).toEqual(["/work/added"]);
+  });
+
+  it("count a folder removed in the picker as the person's choice", () => {
+    rememberFolder(HOST_ID, "/work/remembered");
+    const draftId = newDraft();
+    restoreLandingDraftFolders(draftId, HOST_ID);
+    const { result } = renderHook(
+      () =>
+        useHomeWorkspaceSource(
+          { surface: "landing", hostId: HOST_ID, draftId },
+          null,
+          HOST_ID,
+        ),
+      {
+        wrapper: (props: { readonly children: ReactNode }) => (
+          <LandingDraftKeyContext value={draftId}>
+            {props.children}
+          </LandingDraftKeyContext>
+        ),
+      },
+    );
+
+    act(() => {
+      result.current.removeFolder("/work/remembered");
+    });
+
+    expect(
+      useLandingDraftStore.getState().drafts.find((d) => d.id === draftId)
+        ?.projectBinding?.picked.folderList,
+    ).toBe(true);
   });
 });
 
