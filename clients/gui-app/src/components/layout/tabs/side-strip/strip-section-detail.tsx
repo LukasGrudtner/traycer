@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { ProjectChip } from "@/components/projects/project-chip";
+import { TaskWorkspaceSummary } from "@/components/session-summary/task-workspace-summary";
 import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { displayTitle } from "@/lib/display-title";
 import { cn } from "@/lib/utils";
@@ -217,6 +218,8 @@ export function RailSectionCard(props: {
   readonly title: string;
   /** The task whose project the card names; `null` for none. */
   readonly projectTaskId: string | null;
+  /** The computer the task is on; `null` for the selected one. */
+  readonly hostId: string | null;
   readonly row: NeedsYouRow | ToReviewRow;
 }): ReactNode {
   const { row } = props;
@@ -239,7 +242,13 @@ export function RailSectionCard(props: {
         />
       )}
       {props.projectTaskId === null ? null : (
-        <TaskCardRequests taskId={props.projectTaskId} />
+        <>
+          <TaskCardRequests taskId={props.projectTaskId} />
+          <TaskWorkspaceSummary
+            epicId={props.projectTaskId}
+            hostId={props.hostId}
+          />
+        </>
       )}
       {waiting ? <NeedsYouDetail row={row} /> : <ToReviewDetail row={row} />}
       {since === null ? null : (

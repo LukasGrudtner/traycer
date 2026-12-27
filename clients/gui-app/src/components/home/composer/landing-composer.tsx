@@ -131,7 +131,9 @@ import {
   landingDraftContextBlock,
   landingDraftLastUsedSettings,
   landingDraftAgentMemoryWrites,
+  moveLandingDraftFolders,
   noteProjectDraftPick,
+  restoreLandingDraftFolders,
   settleProjectDefaults,
 } from "@/stores/projects/landing-project-store";
 import { subscribeFollowingSurfaceReset } from "@/stores/host/surface-host-selection-store";
@@ -663,7 +665,7 @@ export function LandingComposer(props: LandingComposerProps) {
       }
       const id = draftId ?? createdUnboundDraftIdRef.current;
       if (id === null) return;
-      useLandingDraftStore.getState().restoreDraftWorkspaceForHost(id, hostId);
+      moveLandingDraftFolders(id, hostId);
     },
     [composerSurfaceKey, draftId],
   );
@@ -818,9 +820,7 @@ export function LandingComposer(props: LandingComposerProps) {
     );
     // Keep the workspace aligned with the caller's captured placement, which
     // supplied the settings above, before accepting a submit.
-    useLandingDraftStore
-      .getState()
-      .restoreDraftWorkspaceForHost(createdDraftId, activeHostId);
+    restoreLandingDraftFolders(createdDraftId, activeHostId);
     createdUnboundDraftIdRef.current = createdDraftId;
     // The workspace picker's staging key is keyed by this draft id
     // (`{surface:"landing", draftId}`), so minting it here flips that key

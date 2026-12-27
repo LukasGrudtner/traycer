@@ -35,6 +35,8 @@ export interface ProjectPickedFields {
   readonly permissionMode: boolean;
   /** `projectFolderKey`s of the folders whose workspace mode they chose. */
   readonly folders: ReadonlyArray<string>;
+  /** Whether they added or removed a folder themselves. */
+  readonly folderList: boolean;
 }
 
 export const NOTHING_PICKED: ProjectPickedFields = {
@@ -42,6 +44,7 @@ export const NOTHING_PICKED: ProjectPickedFields = {
   reasoningEffort: false,
   permissionMode: false,
   folders: [],
+  folderList: false,
 };
 
 /**
@@ -81,6 +84,8 @@ const pickedSchema = z.object({
   reasoningEffort: z.boolean(),
   permissionMode: z.boolean(),
   folders: z.array(z.string()),
+  // Picks saved before this was noted carry none.
+  folderList: z.boolean().default(false),
 });
 
 const bindingSchema = z.object({
@@ -139,6 +144,7 @@ function samePickedFields(
     left.model === right.model &&
     left.reasoningEffort === right.reasoningEffort &&
     left.permissionMode === right.permissionMode &&
+    left.folderList === right.folderList &&
     left.folders.length === right.folders.length &&
     left.folders.every((key, index) => key === right.folders[index])
   );

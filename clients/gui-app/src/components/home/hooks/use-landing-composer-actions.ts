@@ -58,6 +58,7 @@ import {
 import { useWorktreeIntentMemoryStore } from "@/stores/worktree/worktree-intent-memory-store";
 import type { WorkspaceFolderInfo } from "@/stores/workspace/workspace-folders-store";
 import {
+  landingDraftProjectBinding,
   useLandingDraftStore,
   type LandingDraftWorkspaceSnapshot,
 } from "@/stores/home/landing-draft-store";
@@ -93,6 +94,7 @@ import {
   landingDraftContextBlock,
   landingDraftLastUsedSettings,
   projectFilingFor,
+  restoreLandingDraftFolders,
 } from "@/stores/projects/landing-project-store";
 import { normalizeComposerContentWithSelection } from "@/lib/composer/composer-content-normalizer";
 // The inline step is shared with the in-epic send, the edit-and-resend, the
@@ -167,14 +169,18 @@ import { selectHostFocusedRef } from "@/stores/tabs/selectors";
 import { getSystemTabModalApi } from "@/stores/tabs/system-tab-modal-bridge";
 import { toast } from "sonner";
 import { returnedSandboxMessageLine } from "@/lib/sandboxes/sandbox-strings";
-import {
-  buildDefaultBranchByPath,
-  EMPTY_DEFAULT_BRANCH,
-} from "@/lib/worktree/default-branch-name";
+import { buildDefaultBranchByPath } from "@/lib/worktree/default-branch-name";
 import {
   defaultFolderIntent,
   mainCheckoutHasCommit,
+  resolveRememberedFolderIntent,
+  type SeedFolderContext,
 } from "@/lib/worktree/worktree-intent-seeding";
+import { projectFolderChoice } from "@/lib/projects/project-folder-choice";
+import {
+  selectProject,
+  useProjectsStore,
+} from "@/stores/projects/projects-store";
 import { useSettingsStore } from "@/stores/settings/settings-store";
 import type { LandingSandboxSendHandoff } from "./landing-sandbox-send-handoff";
 
@@ -1850,9 +1856,7 @@ function ensureSubmissionDraft(
       // app-wide active host.
       .getGlobalRunSettings(hostId),
   );
-  useLandingDraftStore
-    .getState()
-    .restoreDraftWorkspaceForHost(createdDraftId, hostId);
+  restoreLandingDraftFolders(createdDraftId, hostId);
   useLandingDraftStore
     .getState()
     .setDraftContent(createdDraftId, content, null);
@@ -2029,6 +2033,7 @@ function readLandingWorkspaceContext(
           queryClient,
           hostId,
           activeDraft.workspace,
+          exactDraftId,
         ),
       ),
       workspaceFolderInfoByPath: activeDraft.workspace.folderInfoByPath,
@@ -2052,7 +2057,12 @@ function readLandingWorkspaceContext(
     ...canonicalLaunchWorkspace(
       globalWorkspace,
       stagedWorktreeIntent,
-      readCachedDefaultWorktreeIntent(queryClient, hostId, globalWorkspace),
+      readCachedDefaultWorktreeIntent(
+        queryClient,
+        hostId,
+        globalWorkspace,
+        null,
+      ),
     ),
     workspaceFolderInfoByPath: globalBucket.folderInfoByPath,
     worktreeIntentSuspended,
@@ -2108,10 +2118,15 @@ function canonicalLaunchWorkspace(
   };
 }
 
+/**
+ * The worktree choices for folders the picker has yet to stage: what the
+ * draft's project says, or else a new worktree off the working tree.
+ */
 function readCachedDefaultWorktreeIntent(
   queryClient: QueryClient,
   hostId: string | null,
   workspace: LandingDraftWorkspaceSnapshot,
+  draftId: string | null,
 ): WorktreeIntent | null {
   const response = queryClient.getQueryData<{
     readonly workspaces: ReadonlyArray<WorktreeWorkspaceSummaryV14>;
@@ -2130,47 +2145,65 @@ function readCachedDefaultWorktreeIntent(
     response?.workspaces.map((summary) => [summary.workspacePath, summary]) ??
       [],
   );
-  const worktreeDefaults = workspace.folders.flatMap((workspacePath) => {
+  const summaries = workspace.folders.flatMap((workspacePath) => {
     const summary = summariesByPath.get(workspacePath);
-    if (
-      summary === undefined ||
+    return summary === undefined ||
       summary.resolvedAt === null ||
       !summary.isGitRepo
-    ) {
-      return [];
-    }
-    const currentBranch = branchForCachedSummary(summary);
-    // A detached HEAD or a branch with no commit has no fork source: no default.
-    return currentBranch === null || !mainCheckoutHasCommit(summary)
       ? []
-      : [{ summary, currentBranch }];
+      : [summary];
   });
-  if (worktreeDefaults.length === 0) return null;
+  if (summaries.length === 0) return null;
 
+  const binding = landingDraftProjectBinding(
+    useLandingDraftStore.getState(),
+    draftId,
+  );
+  const projectId = binding?.projectId ?? null;
+  const project =
+    projectId === null
+      ? null
+      : selectProject(useProjectsStore.getState(), projectId);
   const defaultBranchByPath = buildDefaultBranchByPath(
-    worktreeDefaults.map((entry) => entry.summary),
-    worktreeDefaults.length > 1,
+    summaries,
+    summaries.length > 1,
     useSettingsStore.getState().worktreeBranchPrefix,
   );
   const primaryPath = resolvePrimaryPath(
     workspace.folders,
     workspace.primaryPath,
   );
-  return {
-    entries: worktreeDefaults.map(({ summary, currentBranch }) =>
-      defaultFolderIntent({
-        workspacePath: summary.workspacePath,
-        repoIdentifier: summary.repoIdentifier,
-        isPrimary: summary.workspacePath === primaryPath,
-        isGitRepo: true,
-        hasCommit: true,
-        currentBranch,
-        defaultNewBranchName: (
-          defaultBranchByPath[summary.workspacePath] ?? EMPTY_DEFAULT_BRANCH
-        ).name,
+  const entries = summaries.flatMap((summary) => {
+    const currentBranch = branchForCachedSummary(summary);
+    const hasCommit = mainCheckoutHasCommit(summary);
+    const folder: SeedFolderContext = {
+      workspacePath: summary.workspacePath,
+      repoIdentifier: summary.repoIdentifier,
+      isPrimary: summary.workspacePath === primaryPath,
+      isGitRepo: true,
+      hasCommit,
+      currentBranch,
+      defaultNewBranchName: defaultBranchByPath[summary.workspacePath].name,
+      summary,
+    };
+    // No branch list here: a choice that needs one falls to the default.
+    const chosen = resolveRememberedFolderIntent({
+      remembered: projectFolderChoice({
+        project,
+        pickedFolders: binding?.picked.folders ?? [],
+        hostId,
+        summary,
       }),
-    ),
-  };
+      branches: null,
+      folder,
+    });
+    if (chosen !== null) return [chosen];
+    // A detached HEAD or a branch with no commit has no fork source: no default.
+    return currentBranch === null || !hasCommit
+      ? []
+      : [defaultFolderIntent(folder)];
+  });
+  return entries.length === 0 ? null : { entries };
 }
 
 function branchForCachedSummary(

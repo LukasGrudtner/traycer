@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
+import { useAddProjectFolders } from "@/components/projects/use-add-project-folders";
 import { OrganizationDot } from "@/components/organization/organization-metadata";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useComposerPlacement } from "@/hooks/host/use-composer-placement";
 import {
+  PROJECT_FOLDERS_MAX_COUNT,
   projectRepositories,
   type Project,
 } from "@/lib/projects/project-model";
@@ -22,6 +24,7 @@ import {
   type LandingDraftWorkspaceSnapshot,
 } from "@/stores/home/landing-draft-store";
 import {
+  selectAddedProjectFolders,
   setLandingDraftProject,
   useLandingProjectStore,
 } from "@/stores/projects/landing-project-store";
@@ -119,7 +122,12 @@ export function LandingProjectNotice(props: {
   const projects = useProjectsStore(selectActiveProjects);
   const project = useDraftProject(draftId);
   if (project !== null) {
-    return <UnappliedDefaultsLine draftId={draftId} project={project} />;
+    return (
+      <>
+        <MissingFolderLine draftId={draftId} project={project} />
+        <UnappliedDefaultsLine draftId={draftId} project={project} />
+      </>
+    );
   }
   if (projects.length === 0) return null;
   return <ProjectSuggestion draftId={draftId} projects={projects} />;
@@ -145,6 +153,64 @@ function UnappliedDefaultsLine(props: {
     <p role="status" className="col-span-full text-ui-xs text-muted-foreground">
       {UNAPPLIED_DEFAULTS_TEXT[reason]}
     </p>
+  );
+}
+
+/** That the project has no folder here for the task to work in. */
+function MissingFolderLine(props: {
+  readonly draftId: string;
+  readonly project: Project;
+}): ReactNode {
+  const { draftId, project } = props;
+  const { resolvedHostId, hostLabel, client } =
+    useComposerPlacement(null).target;
+  const { addFolders, isPreparing, refused } = useAddProjectFolders(
+    project,
+    client,
+  );
+  const draftWorkspace = useLandingDraftStore(
+    (state) =>
+      state.drafts.find((draft) => draft.id === draftId)?.workspace ?? null,
+  );
+  const remembered = useWorkspaceFoldersStore((state) =>
+    selectWorkspaceFoldersBucket(state, resolvedHostId),
+  );
+  if (resolvedHostId === null) return null;
+  const present = project.folders.some(
+    (folder) => folder.hostId === resolvedHostId,
+  );
+  if (present) return null;
+  const repoless = (draftWorkspace ?? remembered).folders.length === 0;
+
+  async function add() {
+    const hostId = await addFolders();
+    if (hostId === null) return;
+    selectAddedProjectFolders(draftId, project.id, hostId);
+  }
+
+  return (
+    <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2">
+      <p role="status" className="text-ui-xs text-muted-foreground">
+        {project.name} has no folder on {hostLabel}.
+        {repoless ? " This task would start without a repo." : null}
+      </p>
+      <Button
+        type="button"
+        variant="link"
+        size="inline-xs"
+        disabled={
+          isPreparing || project.folders.length >= PROJECT_FOLDERS_MAX_COUNT
+        }
+        onClick={() => void add()}
+      >
+        Add folder to project
+      </Button>
+      {refused || project.folders.length >= PROJECT_FOLDERS_MAX_COUNT ? (
+        <p role="alert" className="text-ui-xs text-destructive">
+          A project can have up to {PROJECT_FOLDERS_MAX_COUNT} folders.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

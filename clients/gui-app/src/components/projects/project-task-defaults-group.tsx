@@ -91,7 +91,7 @@ export function ProjectTaskDefaultsGroup(props: {
             size="inline-xs"
             onClick={() => change(() => null)}
           >
-            Use what I used last
+            Reset all
           </Button>
         )}
       </div>
@@ -154,14 +154,15 @@ function DefaultRow(props: {
   );
 }
 
-/** A setting the project leaves to the last used one. */
-function LastUsed(props: {
+/** A setting the project leaves unchosen, naming what a task then takes. */
+function Unchosen(props: {
+  readonly label: string;
   readonly disabled: boolean;
   readonly onChoose: () => void;
 }): ReactNode {
   return (
     <>
-      <span className="text-ui-sm text-muted-foreground">Last used</span>
+      <span className="text-ui-sm text-muted-foreground">{props.label}</span>
       <Button
         type="button"
         variant="outline"
@@ -307,7 +308,11 @@ function PermissionDefault(props: {
     props.change((current) => ({ ...current, permissionMode }));
   if (mode === null) {
     return (
-      <LastUsed disabled={props.readOnly} onChoose={() => save(appDefault)} />
+      <Unchosen
+        label="Last used"
+        disabled={props.readOnly}
+        onChoose={() => save(appDefault)}
+      />
     );
   }
   return (
@@ -412,8 +417,10 @@ function FolderChoice(props: {
 }): ReactNode {
   const { item, chosen, readOnly } = props;
   if (!chosen) {
+    const source = item.isGitRepo ? newWorktreeSource(item.summary) : null;
     return (
-      <LastUsed
+      <Unchosen
+        label={source === null ? "Last used" : `New worktree from ${source}`}
         disabled={readOnly}
         onChoose={() =>
           item.onSelectMode(item.isGitRepo ? "worktree" : "local")
@@ -431,6 +438,18 @@ function FolderChoice(props: {
       />
       <FolderBranchControl item={item} boundaryEl={null} readOnly={readOnly} />
     </>
+  );
+}
+
+/** The branch a new worktree in the folder starts from unless one is chosen. */
+function newWorktreeSource(
+  summary: WorkspaceRunItem["summary"],
+): string | null {
+  if (summary === null) return null;
+  return (
+    summary.mainBranch ??
+    summary.worktrees.find((entry) => entry.isMain)?.branch ??
+    null
   );
 }
 
@@ -497,7 +516,7 @@ function folderItem(input: {
               isPrimary: false,
               isGitRepo,
               hasCommit: mainCheckoutHasCommit(summary),
-              currentBranch,
+              currentBranch: newWorktreeSource(summary),
               defaultNewBranchName: branchName,
             }),
       );

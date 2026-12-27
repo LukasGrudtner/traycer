@@ -150,6 +150,9 @@ export function HeaderTabVisual(props: HeaderTabVisualProps) {
                     <SideTabHoverCardBody
                       title={props.displayName}
                       epicId={epicId}
+                      hostId={
+                        props.tab.kind === "epic" ? props.tab.hostId : null
+                      }
                       // The top strip draws no Projects.
                       projectTaskId={null}
                       badge={badge}

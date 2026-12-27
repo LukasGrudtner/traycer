@@ -12,11 +12,7 @@ import {
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
 import { projectContextNameIn } from "@/lib/composer/added-blocks";
-import {
-  projectFolderKey,
-  type Project,
-  type ProjectTaskDefaults,
-} from "@/lib/projects/project-model";
+import { projectFolderKey, type Project } from "@/lib/projects/project-model";
 import {
   agentMemoryWrites,
   blankAppliedDefaults,
@@ -36,12 +32,12 @@ import {
   useProjectsStore,
 } from "@/stores/projects/projects-store";
 import { useSettingsStore } from "@/stores/settings/settings-store";
+import type { WorkspaceFolderInfo } from "@/stores/workspace/workspace-folders-store";
 import {
-  selectWorkspaceFoldersBucket,
-  useWorkspaceFoldersStore,
-  type WorkspaceFolderInfo,
-} from "@/stores/workspace/workspace-folders-store";
-import { useWorktreeIntentStagingStore } from "@/stores/worktree/worktree-intent-staging-store";
+  readStagedWorktreeIntent,
+  useWorktreeIntentStagingStore,
+  type WorktreeStagingKey,
+} from "@/stores/worktree/worktree-intent-staging-store";
 
 const FILED_TITLE_MAX_LENGTH = 120;
 
@@ -115,13 +111,42 @@ export function putLandingDraftInProject(
   }
   const project = selectProject(useProjectsStore.getState(), projectId);
   if (project === null) return;
+  const hostId = readComposerHostIdSnapshot();
+  if (hostId === null) return;
   if (landingDraft(draftId) !== undefined) {
-    selectProjectFolders(draftId, project);
+    selectProjectFolders(draftId, project, hostId);
     return;
   }
-  const hostId = readComposerHostIdSnapshot();
-  if (hostId === null || projectFoldersOn(project, hostId).length === 0) return;
+  if (projectFoldersOn(project, hostId).length === 0) return;
   awaitFolders(draftId, { projectId, replace: true });
+}
+
+/**
+ * Selects the project's folders on the draft, or on the draft a page is about to
+ * make, once they were added to the project from it.
+ */
+export function selectAddedProjectFolders(
+  draftId: string,
+  projectId: string,
+  hostId: string,
+): void {
+  const project = selectProject(useProjectsStore.getState(), projectId);
+  if (project === null) return;
+  const draft = landingDraft(draftId);
+  if (draft === undefined) {
+    awaitFolders(draftId, { projectId, replace: true });
+    return;
+  }
+  // Folders the person put there stay beside the ones they just chose.
+  if (keepsOwnFolders(draft)) {
+    useLandingDraftStore
+      .getState()
+      .addDraftResolvedFolders(draftId, projectFoldersOn(project, hostId));
+  } else {
+    selectProjectFolders(draftId, project, hostId);
+  }
+  // A choice staged before the folder was the project's is not the person's.
+  unstageProjectFolders(draftId, project);
 }
 
 /**
@@ -221,6 +246,52 @@ export function noteProjectFolderPick(
   );
 }
 
+/** The person added or removed a folder, in a draft or a page yet to have one. */
+export function noteProjectFolderListPick(draftId: string): void {
+  recordDraftPick(draftId, (picked) => ({ ...picked, folderList: true }));
+}
+
+/**
+ * Whether the draft holds a list the person made on `hostId`, so naming that
+ * computer again moves nothing.
+ */
+export function keepsLandingDraftFolderList(
+  draftId: string,
+  hostId: string,
+): boolean {
+  const draft = landingDraft(draftId);
+  if (draft === undefined || !keepsOwnFolders(draft)) return false;
+  const { folders, folderInfoByPath } = draft.workspace;
+  return folders.every((path) => folderInfoByPath[path].hostId === hostId);
+}
+
+/**
+ * Gives a draft the folders the computer remembers, then its project's folders
+ * there, unless the person changed the list.
+ */
+export function restoreLandingDraftFolders(
+  draftId: string,
+  hostId: string | null,
+): void {
+  useLandingDraftStore.getState().restoreDraftWorkspaceForHost(draftId, hostId);
+  const binding = currentBinding(draftId);
+  if (binding === null || binding.projectId === null || hostId === null) return;
+  if (binding.picked.folderList) return;
+  const project = selectProject(useProjectsStore.getState(), binding.projectId);
+  if (project !== null) selectProjectFolders(draftId, project, hostId);
+}
+
+/**
+ * {@link restoreLandingDraftFolders} for a draft moved to another computer:
+ * what the person added or removed was the last one's.
+ */
+export function moveLandingDraftFolders(draftId: string, hostId: string): void {
+  if (currentBinding(draftId)?.picked.folderList === true) {
+    recordDraftPick(draftId, (picked) => ({ ...picked, folderList: false }));
+  }
+  restoreLandingDraftFolders(draftId, hostId);
+}
+
 /** Leaves the drafts of archived or deleted projects with no project. */
 export function releaseLandingDraftProjects(
   projectIds: ReadonlySet<string>,
@@ -266,7 +337,8 @@ export function releaseGoneDraftProjects(
 
 /**
  * The draft a page was waiting on exists: gives it the folders, if it is still
- * for that project and has none, or those it has are to be replaced.
+ * for that project and the person has none of their own there, or those it has
+ * are to be replaced.
  */
 export function settleAwaitedFolders(draftId: string): void {
   const { awaitingFoldersByDraftId } = useLandingProjectStore.getState();
@@ -276,50 +348,57 @@ export function settleAwaitedFolders(draftId: string): void {
   const { projectId, replace } = awaited;
   const draft = landingDraft(draftId);
   const project = selectProject(useProjectsStore.getState(), projectId);
+  const hostId = readComposerHostIdSnapshot();
   if (
     project === null ||
     draft === undefined ||
-    (draft.workspace.folders.length > 0 && !replace) ||
+    hostId === null ||
+    (!replace && keepsOwnFolders(draft)) ||
     currentBinding(draftId)?.projectId !== projectId
   ) {
     return;
   }
-  selectProjectFolders(draftId, project);
+  selectProjectFolders(draftId, project, hostId);
+  if (replace) unstageProjectFolders(draftId, project);
 }
 
 /**
- * Selects the project's folders on the draft's computer, in place of any it
- * has. With none there, the draft keeps its own.
+ * Selects the project's folders on `hostId`, the draft's computer, in place of
+ * any it has. With none there, the draft keeps its own.
  */
-export function selectProjectFolders(draftId: string, project: Project): void {
-  const hostId = readComposerHostIdSnapshot();
-  if (hostId === null || projectFoldersOn(project, hostId).length === 0) return;
-  replaceWithProjectFolders(draftId, project);
-}
-
-/**
- * Drops the draft's staged choice for each folder the project has a default
- * for, so the folder picker chooses again and takes the project's.
- */
-export function unstageProjectDefaultFolders(
+export function selectProjectFolders(
   draftId: string,
   project: Project,
+  hostId: string,
 ): void {
-  const { defaults } = project;
-  if (defaults === null) return;
+  if (projectFoldersOn(project, hostId).length === 0) return;
+  replaceWithProjectFolders(draftId, project, hostId);
+}
+
+/**
+ * Drops the draft's staged choice for each of the project's folders they did
+ * not choose, so the folder picker chooses again as the project has it.
+ */
+export function unstageProjectFolders(draftId: string, project: Project): void {
   const chosen = currentBinding(draftId)?.picked.folders ?? [];
   // A page with no draft yet stages under no draft id.
   const minted = landingDraft(draftId) !== undefined;
   for (const { hostId, workspacePath } of project.folders) {
-    const key = projectFolderKey(hostId, workspacePath);
-    if (!Object.hasOwn(defaults.worktreeByFolderKey, key)) continue;
-    if (chosen.includes(key)) continue;
-    useWorktreeIntentStagingStore
-      .getState()
-      .unstageEntry(
-        { surface: "landing", hostId, draftId: minted ? draftId : null },
-        workspacePath,
-      );
+    if (chosen.includes(projectFolderKey(hostId, workspacePath))) continue;
+    const key: WorktreeStagingKey = {
+      surface: "landing",
+      hostId,
+      draftId: minted ? draftId : null,
+    };
+    // A setup script is only ever the person's own.
+    const scripted = readStagedWorktreeIntent(key)?.entries.some(
+      (entry) =>
+        entry.workspacePath === workspacePath &&
+        entry.kind === "worktree" &&
+        entry.scripts !== null,
+    );
+    if (scripted === true) continue;
+    useWorktreeIntentStagingStore.getState().unstageEntry(key, workspacePath);
   }
 }
 
@@ -381,20 +460,24 @@ export function landingDraftAgentMemoryWrites(
   });
 }
 
-const NO_WORKTREE_DEFAULTS: ProjectTaskDefaults["worktreeByFolderKey"] = {};
-
-/** The folder choices of the project `draftId` is for, by folder key. */
-export function useLandingDraftWorktreeDefaults(
-  draftId: string | null,
-): ProjectTaskDefaults["worktreeByFolderKey"] {
+/** The project `draftId` is for. */
+export function useLandingDraftProject(draftId: string | null): Project | null {
   const projectId = useLandingDraftStore(
     (state) => landingDraftProjectBinding(state, draftId)?.projectId ?? null,
   );
   return useProjectsStore((state) =>
-    projectId === null
-      ? NO_WORKTREE_DEFAULTS
-      : (selectProject(state, projectId)?.defaults?.worktreeByFolderKey ??
-        NO_WORKTREE_DEFAULTS),
+    projectId === null ? null : selectProject(state, projectId),
+  );
+}
+
+/** `projectFolderKey`s of the folders whose mode was picked in `draftId`. */
+export function useLandingDraftPickedFolders(
+  draftId: string | null,
+): ReadonlyArray<string> {
+  return useLandingDraftStore(
+    (state) =>
+      landingDraftProjectBinding(state, draftId)?.picked.folders ??
+      NOTHING_PICKED.folders,
   );
 }
 
@@ -572,10 +655,9 @@ function revertProjectValues(draftId: string, hostId: string | null): void {
 }
 
 /**
- * Gives a draft with no folders the project's, and swaps the folders of the
- * project it leaves for the new one's while they are untouched. Any other
- * folders stay. A page with no draft yet asks its composer for one, unless it
- * already shows remembered folders.
+ * Swaps the folders of the project the draft leaves for the new one's while they
+ * are untouched, and gives any other draft the new one's unless its folders are
+ * the person's own. A page with no draft yet asks its composer for one.
  */
 function bindProjectFolders(
   draftId: string,
@@ -587,15 +669,26 @@ function bindProjectFolders(
       ? null
       : selectProject(useProjectsStore.getState(), projectId);
   const draft = landingDraft(draftId);
-  if (project !== null && draft !== undefined) {
-    if (draft.workspace.folders.length === 0) {
-      selectProjectFolders(draftId, project);
-    } else if (holdsProjectFolders(draft, previousProjectId)) {
-      replaceWithProjectFolders(draftId, project);
+  const hostId = readComposerHostIdSnapshot();
+  if (
+    project !== null &&
+    draft !== undefined &&
+    hostId !== null &&
+    !keepsOwnFolders(draft)
+  ) {
+    if (
+      draft.workspace.folders.length > 0 &&
+      holdsProjectFolders(draft, previousProjectId)
+    ) {
+      replaceWithProjectFolders(draftId, project, hostId);
+    } else {
+      selectProjectFolders(draftId, project, hostId);
     }
   }
   const awaiting =
-    project !== null && draft === undefined && pageNeedsFolders(project);
+    project !== null &&
+    draft === undefined &&
+    pageNeedsFolders(draftId, project);
   awaitFolders(
     draftId,
     awaiting ? { projectId: project.id, replace: false } : null,
@@ -636,27 +729,33 @@ function holdsProjectFolders(
   );
 }
 
-function pageNeedsFolders(project: Project): boolean {
+/** Whether the person added or removed a folder, so a project leaves them. */
+function keepsOwnFolders(draft: LandingDraftTab): boolean {
+  return draft.projectBinding?.picked.folderList === true;
+}
+
+function pageNeedsFolders(draftId: string, project: Project): boolean {
   const hostId = readComposerHostIdSnapshot();
-  if (hostId === null) return false;
-  const shown = selectWorkspaceFoldersBucket(
-    useWorkspaceFoldersStore.getState(),
-    hostId,
-  ).folders;
-  return shown.length === 0 && projectFoldersOn(project, hostId).length > 0;
+  return (
+    hostId !== null &&
+    currentBinding(draftId)?.picked.folderList !== true &&
+    projectFoldersOn(project, hostId).length > 0
+  );
 }
 
 /**
- * Makes the draft's folders the project's on its computer, which may be none. A
+ * Makes the draft's folders the project's on `hostId`, which may be none. A
  * folder that leaves takes its staged worktree choice with it, as when removed
  * by hand.
  */
-function replaceWithProjectFolders(draftId: string, project: Project): void {
+function replaceWithProjectFolders(
+  draftId: string,
+  project: Project,
+  hostId: string,
+): void {
   const store = useLandingDraftStore.getState();
   const draft = landingDraft(draftId);
   if (draft === undefined) return;
-  const hostId = readComposerHostIdSnapshot();
-  if (hostId === null) return;
   const folders = projectFoldersOn(project, hostId);
   const wanted = new Set(folders.map((folder) => folder.path));
   for (const path of draft.workspace.folders) {
@@ -707,7 +806,7 @@ function chooseProjectFoldersAgain(
 ): void {
   if (projectId === null) return;
   const project = selectProject(useProjectsStore.getState(), projectId);
-  if (project !== null) unstageProjectDefaultFolders(draftId, project);
+  if (project !== null) unstageProjectFolders(draftId, project);
 }
 
 function withDraftEntry<Value>(

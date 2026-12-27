@@ -31,7 +31,7 @@ import {
   reevaluateProjectDefaults,
   settleAwaitedFolders,
   settleProjectDefaults,
-  unstageProjectDefaultFolders,
+  unstageProjectFolders,
   useLandingProjectStore,
 } from "@/stores/projects/landing-project-store";
 import {
@@ -97,7 +97,7 @@ export function useProjectTaskDefaults(input: {
     }
     if (draftId === null) {
       // The settings and folder choices are a draft's, so there has to be one.
-      unstageProjectDefaultFolders(ensureDraftId(), project);
+      unstageProjectFolders(ensureDraftId(), project);
       return;
     }
     applyProjectDefaults({

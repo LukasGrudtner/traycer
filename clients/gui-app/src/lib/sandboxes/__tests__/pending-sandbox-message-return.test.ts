@@ -450,6 +450,7 @@ const BINDING = {
     reasoningEffort: false,
     permissionMode: false,
     folders: [],
+    folderList: false,
   },
 };
 

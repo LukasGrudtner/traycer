@@ -20,6 +20,7 @@ import {
 } from "@/components/notifications/notification-indicator-icon";
 import { StatusGlyph } from "@/components/notifications/status-glyph";
 import { ProjectChip } from "@/components/projects/project-chip";
+import { TaskWorkspaceSummary } from "@/components/session-summary/task-workspace-summary";
 import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { UnknownActivityGlyph } from "@/components/notifications/unknown-activity-glyph";
 
@@ -63,6 +64,8 @@ export function SideTabHoverCardBody(props: {
   readonly epicId: string | null;
   /** The task whose project the card names; `null` for none. */
   readonly projectTaskId: string | null;
+  /** The computer the task is on; `null` for the selected one. */
+  readonly hostId: string | null;
   readonly badge: RailBadgeKind | null;
   readonly agents: SideTabLiveAgents;
 }): ReactNode {
@@ -83,7 +86,10 @@ export function SideTabHoverCardBody(props: {
         />
       )}
       {props.epicId === null ? null : (
-        <TaskCardRequests taskId={props.epicId} />
+        <>
+          <TaskCardRequests taskId={props.epicId} />
+          <TaskWorkspaceSummary epicId={props.epicId} hostId={props.hostId} />
+        </>
       )}
       <div
         data-testid="side-tab-hover-card-state"

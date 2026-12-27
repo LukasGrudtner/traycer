@@ -71,7 +71,7 @@ vi.mock("@/hooks/worktree/use-worktree-list-by-workspace-paths-query", () => ({
           worktrees: [
             {
               worktreePath: "/work/app",
-              branch: "development",
+              branch: "feature/checked-out",
               head: "abc123",
               isMain: true,
               isLocked: false,
@@ -256,7 +256,7 @@ afterEach(() => {
 });
 
 describe("a project's new task defaults", () => {
-  it("store the agent and model as they are chosen, until 'Use what I used last' clears them", async () => {
+  it("store the agent and model as they are chosen, until 'Reset all' clears them", async () => {
     const user = renderSettings();
 
     await user.click(
@@ -280,14 +280,16 @@ describe("a project's new task defaults", () => {
     ).toBe("");
 
     await user.keyboard("{Escape}{Escape}");
-    await user.click(
-      screen.getByRole("button", { name: "Use what I used last" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
 
     expect(storedDefaults()).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Use what I used last" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset all" })).toBeNull();
+  });
+
+  it("say a repository folder starts from the main branch until chosen", () => {
+    renderSettings();
+
+    expect(row("app").getByText("New worktree from development")).toBeDefined();
   });
 
   it("store a folder's worktree choice under the folder, naming the branch it starts from", async () => {
