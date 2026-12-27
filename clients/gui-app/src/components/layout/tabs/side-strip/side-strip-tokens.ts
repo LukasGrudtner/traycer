@@ -427,9 +427,9 @@ export const SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS =
 export const SIDE_STRIP_NESTED_ROW_CLASS = "ps-9.5";
 /** A split pair's row under a header: its icon starts there too. */
 export const SIDE_STRIP_NESTED_SPLIT_CLASS = "ps-8.5";
-/** A group's "N idle" line, its chevron where the rows' titles start. */
-export const SIDE_STRIP_IDLE_FOLD_CLASS = cn(
-  "flex h-7 w-full shrink-0 items-center gap-1 rounded-lg pe-2 text-start text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [-webkit-app-region:no-drag]",
+/** The By project view's label over a group's tasks in one state. */
+export const SIDE_STRIP_STATE_LABEL_CLASS = cn(
+  "shrink-0 truncate pt-1.5 pb-0.5 pe-2 font-medium select-none",
   SIDE_TAB_META_CLASS,
 );
 /** The states of a header's tasks, each a mark and a count. */

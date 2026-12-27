@@ -48,10 +48,10 @@ import {
   twoLineStatusOf,
 } from "@/components/layout/tabs/side-strip/strip-section-row";
 import {
-  sectionRank,
   STRIP_SECTION_LABEL,
   type StripSection,
 } from "@/components/layout/tabs/side-strip/strip-sections";
+import { StripStateLabel } from "@/components/layout/tabs/side-strip/strip-state-label";
 import { StripStateTallyMarks } from "@/components/layout/tabs/side-strip/strip-state-tally";
 import type { StripStateTally } from "@/components/layout/tabs/side-strip/strip-project-states";
 import { MonogramChip } from "@/components/layout/tabs/monogram-chip";
@@ -59,7 +59,6 @@ import { tabAutoTint } from "@/components/layout/tabs/tab-identity";
 import {
   SIDE_STRIP_ACCOUNT_ROW_CLASS,
   SIDE_STRIP_FOOT_CLASS,
-  SIDE_STRIP_IDLE_FOLD_CLASS,
   SIDE_STRIP_INSET_CLASS,
   SIDE_STRIP_LIST_CLASS,
   SIDE_STRIP_NAV_TILE_CLASS,
@@ -457,19 +456,16 @@ export function AppFrameStripTaskRows(props: {
 
 /**
  * The By project view as the strip draws it: every task but the last under one
- * project's header, the one that needs the person first, and the last, an idle
- * one, folded under "No project".
+ * project's header, and the last, an idle one, under "No project", each under
+ * its state's label.
  */
 function AppFrameProjectRows(props: {
   readonly tasks: ReadonlyArray<AppFrameTask>;
   readonly joined: SheetJoin | null;
 }): ReactNode {
-  const filed = props.tasks
-    .slice(0, -1)
-    .map((task) => ({ task, section: appFrameSectionOf(task) }))
-    .toSorted((a, b) => sectionRank(a.section) - sectionRank(b.section));
+  const filed = props.tasks.slice(0, -1);
   const countOf = (section: StripSection): number =>
-    filed.filter((entry) => entry.section === section).length;
+    filed.filter((task) => appFrameSectionOf(task) === section).length;
   return (
     <>
       <AppFrameProjectHeader
@@ -482,23 +478,37 @@ function AppFrameProjectRows(props: {
           working: countOf("working"),
         }}
       />
-      {filed.map(({ task, section }) => (
-        <AppFrameTaskRow
-          key={task.id}
-          task={task}
-          joined={props.joined}
-          section={section}
-          nested
-        />
-      ))}
+      <AppFrameStateRows tasks={filed} joined={props.joined} />
       <AppFrameProjectHeader name="No project" color={null} tally={null} />
-      <span
-        className={cn(SIDE_STRIP_IDLE_FOLD_CLASS, SIDE_STRIP_NESTED_ROW_CLASS)}
-      >
-        <ChevronRight aria-hidden className="size-3 shrink-0" />1 idle
-      </span>
+      <AppFrameStateRows tasks={props.tasks.slice(-1)} joined={props.joined} />
     </>
   );
+}
+
+function AppFrameStateRows(props: {
+  readonly tasks: ReadonlyArray<AppFrameTask>;
+  readonly joined: SheetJoin | null;
+}): ReactNode {
+  return APP_FRAME_SECTIONS.map((section) => {
+    const inSection = props.tasks.filter(
+      (task) => appFrameSectionOf(task) === section,
+    );
+    if (inSection.length === 0) return null;
+    return (
+      <Fragment key={section}>
+        <StripStateLabel section={section} indented />
+        {inSection.map((task) => (
+          <AppFrameTaskRow
+            key={task.id}
+            task={task}
+            joined={props.joined}
+            section={section}
+            nested
+          />
+        ))}
+      </Fragment>
+    );
+  });
 }
 
 /**

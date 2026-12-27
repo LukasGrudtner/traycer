@@ -21,8 +21,8 @@ export const STRIP_SECTION_LABEL: Readonly<Record<StripSection, string>> = {
   idle: "Idle",
 };
 
-/** The Activity view's sections in the order it draws them. */
-const STRIP_SECTIONS: ReadonlyArray<StripSection> = [
+/** The sections in the order both views draw them. */
+export const STRIP_SECTIONS: ReadonlyArray<StripSection> = [
   "needs-you",
   "to-review",
   "working",
@@ -136,7 +136,7 @@ export function stripTaskRowOf(input: {
 }
 
 /** A section's place in the order the strip draws them, the most urgent first. */
-export function sectionRank(section: StripSection): number {
+function sectionRank(section: StripSection): number {
   return STRIP_SECTIONS.indexOf(section);
 }
 

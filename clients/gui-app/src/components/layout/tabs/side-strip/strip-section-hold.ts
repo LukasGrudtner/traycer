@@ -128,3 +128,29 @@ export function holdInPlace(
   if (placed.every((entry, index) => entry === entries[index])) return sections;
   return regroupEntries(placed);
 }
+
+const NONE_HELD: ReadonlyMap<string, number> = new Map();
+
+/**
+ * `recency` with each held row's as it was when the person came to it, so a
+ * task that starts, stops or finishes under the pointer keeps its place among
+ * its section's rows too, and moves when the pointer leaves.
+ */
+export function useHeldRecency(
+  recency: ReadonlyMap<string, number>,
+  holds: ReadonlyArray<StripSectionHold>,
+): ReadonlyMap<string, number> {
+  const [held, setHeld] = useState(NONE_HELD);
+  const ids = new Set(holds.map((hold) => hold.itemId));
+  if (ids.size !== held.size || [...ids].some((id) => !held.has(id))) {
+    setHeld(
+      new Map(
+        [...ids].map((id) => [id, held.get(id) ?? recency.get(id) ?? Infinity]),
+      ),
+    );
+  }
+  return useMemo(
+    () => (held.size === 0 ? recency : new Map([...recency, ...held])),
+    [recency, held],
+  );
+}
