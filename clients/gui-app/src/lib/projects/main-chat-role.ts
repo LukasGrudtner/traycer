@@ -12,7 +12,7 @@ export function isMainChatRoleBlock(text: string): boolean {
     text.startsWith(OPENING) &&
     text.endsWith(`\n${CLOSE_TAG}`) &&
     text.indexOf(OPEN_TAG, 1) === -1 &&
-    text.indexOf(CLOSE_TAG) === text.length - CLOSE_TAG.length
+    !text.slice(0, -CLOSE_TAG.length).includes(CLOSE_TAG)
   );
 }
 
