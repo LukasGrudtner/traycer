@@ -4703,6 +4703,201 @@ describe("<SideTabStrip />", () => {
       });
     });
 
+    describe("its main chat among the tasks' states", () => {
+      /** The main chat's task is last in the strip, so only its rule leads. */
+      const TITLES = ["Alpha", "Beta", "Gamma", "Main"];
+
+      const DONE = { ...NO_FLAGS, unreadDone: true };
+      const WAITING = { ...NO_FLAGS, pendingApproval: true };
+
+      beforeEach(() => {
+        useSideTabStripStore.setState({ openIdleGroupKeys: [] });
+      });
+
+      /** Web with `taskIds`, its main chat in `e-main`. */
+      function webWithItsMainChat(taskIds: ReadonlyArray<string>): Project {
+        return {
+          ...project("web", "Web", false, ["e-main", ...taskIds]),
+          mainChat: {
+            taskId: "e-main",
+            chatId: "chat-main",
+            hostId: "host-a",
+            startedAt: 1,
+          },
+        };
+      }
+
+      /** Alpha is active, Beta needs the person and Gamma is to review. */
+      function openWeb(titles: ReadonlyArray<string>): void {
+        openEpicTabs(titles);
+        useProjectsStore.setState({
+          projects: [webWithItsMainChat(["e-alpha", "e-beta", "e-gamma"])],
+        });
+        indicatorState.value = {
+          epics: { "e-beta": WAITING, "e-gamma": DONE },
+          chats: {},
+        };
+      }
+
+      it.each(["idle", "working"] as const)(
+        "keeps an open main chat that is %s first, ahead of a task that needs the person and one to review",
+        async (state) => {
+          openWeb(TITLES);
+          if (state === "working") {
+            __setAgentActivityStateForTests(
+              { "e-main": { working: ["c-main"], turn: ["c-main"] } },
+              "local",
+              "connected",
+            );
+          }
+          await renderStrip("/elsewhere", LEFT_STRIP);
+
+          expect(inList('[role="tab"]').slice(0, 3)).toEqual([
+            "tab-epic-e-main",
+            "tab-epic-e-beta",
+            "tab-epic-e-gamma",
+          ]);
+          // The order the shortcuts follow is the drawn one.
+          expect(useTabVisualOrderStore.getState().keys?.slice(0, 3)).toEqual([
+            "epic:e-main",
+            "epic:e-beta",
+            "epic:e-gamma",
+          ]);
+        },
+      );
+
+      it("never folds the idle main chat into the idle line, which the other idle tasks still go into", async () => {
+        openEpicTabs(TITLES);
+        useProjectsStore.setState({
+          projects: [webWithItsMainChat(["e-alpha", "e-beta", "e-gamma"])],
+        });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        // Alpha is the active one, so a closed fold leaves it out too.
+        expect(inList('[role="tab"]')).toEqual([
+          "tab-epic-e-main",
+          "tab-epic-e-alpha",
+        ]);
+        expect(screen.getByTestId("side-strip-idle-fold").textContent).toBe(
+          "2 idle",
+        );
+      });
+
+      it("counts a closed main chat neither in the header's tally nor in the idle line", async () => {
+        openWeb(["Alpha", "Beta", "Gamma", "Delta", "Echo"]);
+        useProjectsStore.setState({
+          projects: [
+            webWithItsMainChat([
+              "e-alpha",
+              "e-beta",
+              "e-gamma",
+              "e-delta",
+              "e-echo",
+            ]),
+          ],
+        });
+        // The closed main chat's task waits on the person itself.
+        indicatorState.value = {
+          epics: { "e-main": WAITING, "e-beta": WAITING, "e-gamma": DONE },
+          chats: {},
+        };
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(screen.getByTestId("side-strip-main-chat-web")).toBeDefined();
+        expect(
+          within(screen.getByTestId("side-strip-project-header-web")).getByRole(
+            "img",
+            { name: "1 needs you, 1 done" },
+          ),
+        ).toBeDefined();
+        expect(screen.getByTestId("side-strip-idle-fold").textContent).toBe(
+          "2 idle",
+        );
+      });
+
+      it.each([
+        {
+          holding: "idle tabs too",
+          taskIds: ["e-alpha", "e-beta"],
+          count: "2",
+        },
+        { holding: "that row alone", taskIds: [], count: null },
+      ])(
+        "does not count a closed main chat's row in a folded project holding $holding",
+        async ({ taskIds, count }) => {
+          // Active and in no project, so Web stays folded.
+          openEpicTabs(["Other", "Alpha", "Beta"]);
+          useProjectsStore.setState({
+            projects: [webWithItsMainChat(taskIds)],
+          });
+          useSideTabStripStore.setState({ foldedProjectIds: ["web"] });
+          await renderStrip("/elsewhere", LEFT_STRIP);
+
+          const header = screen.getByTestId("side-strip-project-header-web");
+          expect(
+            within(header).getByRole("button", { name: "Expand Web" }),
+          ).toBeDefined();
+          expect(
+            within(header).queryByTestId("side-strip-project-count")
+              ?.textContent ?? null,
+          ).toBe(count);
+        },
+      );
+
+      it("puts the main chat's tile first in its project on the collapsed rail", async () => {
+        openWeb(TITLES);
+        useSideTabStripStore.setState({ collapsed: true });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(inList('[role="tab"]')).toEqual([
+          "tab-epic-e-main",
+          "tab-epic-e-beta",
+          "tab-epic-e-gamma",
+          "tab-epic-e-alpha",
+        ]);
+      });
+
+      it("numbers the Alt-digit badges with the main chat ahead of a more urgent task, and the digit opens it", async () => {
+        openWeb(TITLES);
+        const router = buildRouter("/elsewhere", LEFT_STRIP, undefined);
+        render(
+          <KeybindingProvider router={router}>
+            <RouterProvider router={router} />
+          </KeybindingProvider>,
+        );
+        await screen.findByTestId("tab-epic-e-main");
+
+        vi.useFakeTimers();
+        try {
+          fireEvent.keyDown(window, {
+            code: "MetaLeft",
+            key: "Meta",
+            metaKey: true,
+          });
+          act(() => {
+            vi.advanceTimersByTime(300);
+          });
+          for (const [tab, digit] of [
+            ["tab-epic-e-main", "tab-digit-1"],
+            ["tab-epic-e-beta", "tab-digit-2"],
+            ["tab-epic-e-gamma", "tab-digit-3"],
+          ]) {
+            expect(
+              within(screen.getByTestId(tab)).getByTestId(digit),
+            ).toBeDefined();
+          }
+        } finally {
+          vi.useRealTimers();
+        }
+        fireEvent.keyUp(window, { code: "MetaLeft", key: "Meta" });
+
+        fireEvent.keyDown(window, { code: "Digit1", key: "1", altKey: true });
+        await flushNav();
+
+        expect(router.state.location.pathname).toContain("e-main");
+      });
+    });
+
     it("walks from one project's last tab to the next project's first with the down arrow", async () => {
       openFiledTasks();
       await renderStrip("/elsewhere", LEFT_STRIP);
