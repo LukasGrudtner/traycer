@@ -25,7 +25,8 @@ import {
 import { useComposerHarnessMemoryStore } from "@/stores/composer/composer-harness-memory-store";
 
 type TaskStartSettings =
-  { readonly kind: "ready"; readonly settings: ChatRunSettings } | Failed;
+  | { readonly kind: "ready"; readonly settings: ChatRunSettings }
+  | Failed;
 
 interface Failed {
   readonly kind: "failed";

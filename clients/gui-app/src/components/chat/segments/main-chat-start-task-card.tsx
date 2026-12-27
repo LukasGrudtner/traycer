@@ -126,11 +126,7 @@ function CardOfSession(
   const final =
     reply !== null &&
     request !== undefined &&
-    isStartTaskReplyFinal(
-      reply,
-      seen.turns.get(reply.turnKey) ?? null,
-      chat,
-    );
+    isStartTaskReplyFinal(reply, seen.turns.get(reply.turnKey) ?? null, chat);
   const details = useMemo(
     () =>
       !final || settings === null

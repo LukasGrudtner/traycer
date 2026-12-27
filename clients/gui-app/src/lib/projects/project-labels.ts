@@ -116,7 +116,9 @@ export async function labelStartedTask(input: {
     }
     return { labels, unknownLabels, failedLabels };
   };
-  return inTurn(`traycer:project-label:${projectId}`, () => withWait(attachLabels));
+  return inTurn(`traycer:project-label:${projectId}`, () =>
+    withWait(attachLabels),
+  );
 }
 
 /** Gives the project's label its new name and colour. */

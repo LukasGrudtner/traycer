@@ -28,7 +28,10 @@ import {
 } from "@/lib/projects/started-task-block";
 
 type AddedBlockKind =
-  "project-context" | "started-task" | "task-instructions" | "main-chat-role";
+  | "project-context"
+  | "started-task"
+  | "task-instructions"
+  | "main-chat-role";
 
 export interface AddedBlock {
   readonly kind: AddedBlockKind;

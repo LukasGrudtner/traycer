@@ -162,26 +162,31 @@ export function useTaskDone(taskId: string): TaskDone {
         await removeDoneLabels(organization, view, taskId);
         return null;
       }
-      const commandId = await attachDoneLabel(organization, view, taskId, async () => {
-        // A command resolves once the host accepts it, and the cached catalog
-        // changes only with a later frame. Read it now, so that the next mark
-        // finds this label. A failed read leaves this mark to go on.
-        if (!canRead) return;
-        const latest = await readOrganization({ taskIds: [] }).catch(
-          () => null,
-        );
-        if (
-          latest === null ||
-          client.getActiveHostId() !== hostId ||
-          client.getRequestContextUserId() !== userId
-        )
-          return;
-        queryClient.setQueryData<OrganizationView>(viewKey, (current) =>
-          current === undefined
-            ? current
-            : { ...current, catalog: latest.catalog },
-        );
-      });
+      const commandId = await attachDoneLabel(
+        organization,
+        view,
+        taskId,
+        async () => {
+          // A command resolves once the host accepts it, and the cached catalog
+          // changes only with a later frame. Read it now, so that the next mark
+          // finds this label. A failed read leaves this mark to go on.
+          if (!canRead) return;
+          const latest = await readOrganization({ taskIds: [] }).catch(
+            () => null,
+          );
+          if (
+            latest === null ||
+            client.getActiveHostId() !== hostId ||
+            client.getRequestContextUserId() !== userId
+          )
+            return;
+          queryClient.setQueryData<OrganizationView>(viewKey, (current) =>
+            current === undefined
+              ? current
+              : { ...current, catalog: latest.catalog },
+          );
+        },
+      );
       return { ...saving, commandId };
     },
   });

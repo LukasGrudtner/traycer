@@ -172,7 +172,10 @@ export function startProjectTask(
   services: StartProjectTaskServices,
 ): Promise<ProjectTaskStart | null> {
   // Without the lock, so that showing a request never holds off its start.
-  if (request.asked === "look" && readTaskStart(requestIdOf(request)) === null) {
+  if (
+    request.asked === "look" &&
+    readTaskStart(requestIdOf(request)) === null
+  ) {
     return Promise.resolve(null);
   }
   return holdingRequest(request, request.asked, services, (attempt) =>

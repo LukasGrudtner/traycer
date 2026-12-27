@@ -103,14 +103,7 @@ function FirstMessageTask(props: {
       projectTaskMessageId(requestId),
     );
     settleTaskStartFirstMessage(requestId, "taskGone");
-  }, [
-    absentAt,
-    hostId,
-    isFetchedAfterMount,
-    requestId,
-    taskId,
-    userId,
-  ]);
+  }, [absentAt, hostId, isFetchedAfterMount, requestId, taskId, userId]);
   const [chatGone, setChatGone] = useState(false);
   const parked = useEpicParked(taskId);
   // Parking disposes the task's chat sessions under their holders, so each

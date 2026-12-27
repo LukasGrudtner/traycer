@@ -46,7 +46,10 @@ export type StartTaskOutcome =
   | { readonly kind: "failed"; readonly reason: string };
 
 /** A request of one turn's reply, inside this window. */
-export function startTaskOutcomeKey(turnId: string, blockIndex: number): string {
+export function startTaskOutcomeKey(
+  turnId: string,
+  blockIndex: number,
+): string {
   return `${turnId}:${blockIndex}`;
 }
 
@@ -176,9 +179,7 @@ export function startTaskHold(input: {
   const starter = senderOf(input.userMessageId);
   const steerers = input.reply.records.flatMap((record) =>
     record.blocks.flatMap((block) =>
-      block.type === "steer"
-        ? [block.sender ?? senderOf(block.messageId)]
-        : [],
+      block.type === "steer" ? [block.sender ?? senderOf(block.messageId)] : [],
     ),
   );
   if (starter?.type === "agent") return "from_agent";

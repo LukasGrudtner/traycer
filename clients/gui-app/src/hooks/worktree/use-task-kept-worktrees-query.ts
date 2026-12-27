@@ -1,6 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { queryOptions, useQueries } from "@tanstack/react-query";
-import { WORKTREE_HOST_LISTING_PARAMS, WORKTREE_HOST_LISTING_UNWATCHED_STALE_MS } from "@/hooks/worktree/use-worktree-host-listing";
+import {
+  WORKTREE_HOST_LISTING_PARAMS,
+  WORKTREE_HOST_LISTING_UNWATCHED_STALE_MS,
+} from "@/hooks/worktree/use-worktree-host-listing";
 import { useConnectableHostIds } from "@/hooks/host/use-connectable-host-ids";
 import { useHostDirectoryList } from "@/hooks/host/use-host-directory-list-query";
 import { useHostBinding, type HostRpcRegistry } from "@/lib/host";
@@ -40,10 +43,11 @@ function hostListingQueryOptions(
       );
     });
   return queryOptions({
-    queryKey: hostQueryKeys.method<
-      HostRpcRegistry,
-      "worktree.listAllForHost"
-    >(hostId, "worktree.listAllForHost", WORKTREE_HOST_LISTING_PARAMS),
+    queryKey: hostQueryKeys.method<HostRpcRegistry, "worktree.listAllForHost">(
+      hostId,
+      "worktree.listAllForHost",
+      WORKTREE_HOST_LISTING_PARAMS,
+    ),
     queryFn,
     staleTime: WORKTREE_HOST_LISTING_UNWATCHED_STALE_MS,
     retry: false,

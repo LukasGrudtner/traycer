@@ -78,8 +78,7 @@ function negotiatedAtLeast(
   const version = getNegotiatedHostMethodVersion(hostId, method);
   if (version === null) return false;
   return (
-    version.major > major ||
-    (version.major === major && version.minor >= minor)
+    version.major > major || (version.major === major && version.minor >= minor)
   );
 }
 

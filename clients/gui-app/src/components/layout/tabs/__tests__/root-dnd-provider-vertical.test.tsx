@@ -890,9 +890,7 @@ describe("RootDndProvider on a vertical strip", () => {
 
     it("takes a task the organization keeps out of its group with the menu's command, keeping the local move when the command fails", async () => {
       seedOrganizationGroup([B, X, Y], [A, B, X, Y]);
-      const command = vi.fn(() =>
-        Promise.reject<string>(new Error("offline")),
-      );
+      const command = vi.fn(() => Promise.reject<string>(new Error("offline")));
       const view = await mountStrip(
         "left",
         ROWS,

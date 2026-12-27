@@ -7,7 +7,10 @@ import {
 import type { ChatSessionState } from "@/stores/chats/chat-session-store";
 
 export type ChatMessage = ChatSessionState["messages"][number];
-type AssistantChatMessage = Extract<ChatMessage, { readonly role: "assistant" }>;
+type AssistantChatMessage = Extract<
+  ChatMessage,
+  { readonly role: "assistant" }
+>;
 
 /** One turn's reply, as far as its start blocks go. */
 export interface StartTaskReply {

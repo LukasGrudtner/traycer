@@ -105,8 +105,7 @@ function DoneWorktreeDialog(props: {
 
   const { items, changes } = question;
   const copy = dialogCopy(question);
-  const severalComputers =
-    new Set(items.map((item) => item.computer)).size > 1;
+  const severalComputers = new Set(items.map((item) => item.computer)).size > 1;
   return (
     <Dialog
       open
@@ -189,12 +188,7 @@ function WorktreeLosses(props: {
   readonly computerNamed: boolean;
 }): ReactNode {
   const { item, named, computerNamed } = props;
-  const lines = [
-    ...item.stops,
-    ...item.lost,
-    ...item.mayBeLost,
-    ...item.kept,
-  ];
+  const lines = [...item.stops, ...item.lost, ...item.mayBeLost, ...item.kept];
   const name = [
     item.repoLabel,
     item.branch ?? "no branch",

@@ -332,9 +332,7 @@ function mountWithTranscript(chat: Chat, segments: ReactNode) {
   return render(
     <>
       <MainChatStartHost />
-      <ChatTranscriptProvider
-        value={{ chatId: chat.chatId, hostId: HOST_ID }}
-      >
+      <ChatTranscriptProvider value={{ chatId: chat.chatId, hostId: HOST_ID }}>
         {segments}
       </ChatTranscriptProvider>
     </>,
@@ -377,9 +375,8 @@ function buttonsOf(title: string): Array<[string, boolean]> {
 const WAITING_FOR_REPLY = "Waiting for the reply to finish.";
 
 function statusOf(title: string): string | null {
-  return within(card(title)).getByText(
-    /^(Not started:|Starting:|Waiting for)/,
-  ).textContent;
+  return within(card(title)).getByText(/^(Not started:|Starting:|Waiting for)/)
+    .textContent;
 }
 
 beforeEach(() => {
@@ -784,9 +781,7 @@ describe("what a finished reply's card says", () => {
     ];
     mountWithTranscript(
       ALPHA,
-      <AssistantSegment
-        {...assistantSegmentProps("text-sub", "subagent-1")}
-      />,
+      <AssistantSegment {...assistantSegmentProps("text-sub", "subagent-1")} />,
     );
 
     finish(turnOf(ALPHA, "turn-1", AGENT), { ...REPLY, blocks });
@@ -866,10 +861,7 @@ describe("how a start block is painted", () => {
   });
 
   it("is ordinary text in a chat that is no project's main chat", () => {
-    const view = mountWithTranscript(
-      BETA,
-      segment("text-1", ONE_BLOCK, false),
-    );
+    const view = mountWithTranscript(BETA, segment("text-1", ONE_BLOCK, false));
 
     expect(screen.queryByRole("group")).toBeNull();
     expect(view.container.textContent).toContain("title: Fix dates");
@@ -1182,7 +1174,9 @@ describe("what a card's buttons do", () => {
     await mountWaiting();
     await press("Fix dates", "Start now");
     expect(
-      within(card("Fix dates")).getByText("Could not start. The task could not be created."),
+      within(card("Fix dates")).getByText(
+        "Could not start. The task could not be created.",
+      ),
     ).toBeDefined();
     expect(buttonsOf("Fix dates")).toEqual([["Try again", false]]);
 

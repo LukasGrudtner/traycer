@@ -39,12 +39,7 @@ const startSchema = z.discriminatedUnion("status", [
      * in the task's composer unsent, with nothing left to send it
      * (`withdrawn`). `taskGone`: the task no longer exists.
      */
-    firstMessage: z.enum([
-      "unconfirmed",
-      "confirmed",
-      "withdrawn",
-      "taskGone",
-    ]),
+    firstMessage: z.enum(["unconfirmed", "confirmed", "withdrawn", "taskGone"]),
   }),
   z.object({ status: z.literal("failed"), reason: z.string() }),
   z.object({ status: z.literal("dismissed") }),
@@ -233,8 +228,7 @@ function prune(): void {
       const record = readKey(key);
       if (record?.start.status === "starting") return [];
       // A dismissed or unsettled one outlives the started ones.
-      const keep =
-        record === null || record.start.status === "started" ? 0 : 1;
+      const keep = record === null || record.start.status === "started" ? 0 : 1;
       return [{ key, keep, updatedAt: record?.updatedAt ?? 0 }];
     })
     .sort(

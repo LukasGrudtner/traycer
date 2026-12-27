@@ -250,7 +250,10 @@ export function splitLines(text: string): ReadonlyArray<LineInfo> {
   return lines;
 }
 
-export function nextFenceState(fence: string | null, line: string): string | null {
+export function nextFenceState(
+  fence: string | null,
+  line: string,
+): string | null {
   const match = line.match(FENCE_PATTERN);
   if (match === null) return fence;
   const marker = match[2];

@@ -68,9 +68,7 @@ export function DoneTaskWorktree(props: {
 }
 
 /** Names the other tasks that hold a worktree back. */
-function SharedWith(props: {
-  readonly taskIds: readonly string[];
-}): ReactNode {
+function SharedWith(props: { readonly taskIds: readonly string[] }): ReactNode {
   const userId = useAuthStore((state) => state.contextMetadata?.userId ?? null);
   const cloudAuthorized = useAuthStore((state) =>
     authorizesCloudCapability(state.status),

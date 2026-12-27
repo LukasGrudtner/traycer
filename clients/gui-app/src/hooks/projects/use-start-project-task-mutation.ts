@@ -26,10 +26,7 @@ export type ProjectTaskAsk = Omit<
 type ProjectTaskDetails = Omit<ProjectTaskRequest, "projectId" | "mainChat">;
 
 /** A project and the chat whose replies ask for its tasks. */
-type ProjectMainChat = Pick<
-  StartProjectTaskRequest,
-  "projectId" | "mainChat"
->;
+type ProjectMainChat = Pick<StartProjectTaskRequest, "projectId" | "mainChat">;
 
 /**
  * Starts tasks a project's main chat asks for, resolving with where each

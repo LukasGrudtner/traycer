@@ -114,7 +114,12 @@ const CASES: readonly VerdictCase[] = [
     facts: {},
     verdict: "at-risk",
   },
-  { state: "detached HEAD", entry: { branch: null }, facts: {}, verdict: "at-risk" },
+  {
+    state: "detached HEAD",
+    entry: { branch: null },
+    facts: {},
+    verdict: "at-risk",
+  },
   {
     state: "a submodule branch not proven merged",
     entry: {
@@ -255,8 +260,7 @@ describe("describeDoneWorktreeLosses", () => {
   const losses = (
     entry: Partial<WorktreeHostEntryV16>,
     facts: Partial<Omit<DoneWorktreeFacts, "entry">>,
-  ) =>
-    describeDoneWorktreeLosses(factsFixture(entry, facts), "this computer");
+  ) => describeDoneWorktreeLosses(factsFixture(entry, facts), "this computer");
 
   it("lists uncommitted files as lost and unpushed commits as staying on their branch", () => {
     expect(

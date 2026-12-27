@@ -934,9 +934,7 @@ describe("the question about a done task's worktree", () => {
 
     const asked = screen.getByRole("dialog");
     expect(asked.textContent).toContain("Keep this task's worktree?");
-    expect(asked.textContent).toContain(
-      "1 uncommitted change: src/login.ts",
-    );
+    expect(asked.textContent).toContain("1 uncommitted change: src/login.ts");
     expect(document.activeElement?.textContent).toBe("Keep worktree");
   });
 
@@ -1806,9 +1804,7 @@ describe("a done task's row", () => {
     const fold = await openFold();
     expect(within(fold).getByText("Worktree kept")).toBeTruthy();
 
-    await click(
-      within(fold).getByRole("button", { name: "Delete worktree…" }),
-    );
+    await click(within(fold).getByRole("button", { name: "Delete worktree…" }));
 
     expect(deletedPaths()).toEqual([PATH]);
     expect(within(fold).queryByText("Worktree kept")).toBeNull();
@@ -1856,9 +1852,7 @@ describe("a done task's row", () => {
   });
 
   /** "Delete worktree…", with `change` arriving while the facts are read. */
-  async function deleteWhile(
-    change: () => OrganizationView,
-  ): Promise<void> {
+  async function deleteWhile(change: () => OrganizationView): Promise<void> {
     const proof = Promise.withResolvers<void>();
     host.proofAnswer = proof.promise;
     renderDoneRow();
@@ -1921,8 +1915,7 @@ describe("a done task's row", () => {
       await click(button);
     }
 
-    const confirm = () =>
-      screen.getByRole("button", { name: "Delete anyway" });
+    const confirm = () => screen.getByRole("button", { name: "Delete anyway" });
     fireEvent.click(confirm(), { detail: 1 });
     await pass(0);
     fireEvent.click(confirm(), { detail: 2 });

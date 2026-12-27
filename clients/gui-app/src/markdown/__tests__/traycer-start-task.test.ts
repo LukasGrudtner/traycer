@@ -80,11 +80,7 @@ describe("start blocks", () => {
 
   it("keeps the text around a block, and its ids while the reply streams", () => {
     const markdown = `Before.\n\n${DATES}\n\nAfter.`;
-    const early = parseTraycerReplyMarkdown(
-      markdown.slice(0, -3),
-      true,
-      true,
-    );
+    const early = parseTraycerReplyMarkdown(markdown.slice(0, -3), true, true);
     const whole = parseTraycerReplyMarkdown(markdown, false, true);
 
     expect(whole.map((part) => part.kind)).toEqual([

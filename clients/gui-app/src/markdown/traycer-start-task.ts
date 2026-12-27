@@ -99,9 +99,7 @@ export function parseTraycerReplyMarkdown(
     parts.push(...textParts(markdown.slice(cursor), cursor, isStreaming));
     return parts;
   }
-  parts.push(
-    ...textParts(markdown.slice(cursor, open.start), cursor, false),
-  );
+  parts.push(...textParts(markdown.slice(cursor, open.start), cursor, false));
   if (open.title !== null) {
     parts.push({
       kind: "start_task_writing",
@@ -160,7 +158,8 @@ function extractStartTaskBlocks(
   if (!isStreaming && !markdown.includes(OPEN_TAG)) return NO_START_TASK_BLOCKS;
   const blocks: StartTaskBlock[] = [];
   let fence: string | null = null;
-  let open: { readonly start: number; readonly content: string[] } | null = null;
+  let open: { readonly start: number; readonly content: string[] } | null =
+    null;
 
   for (const line of splitLines(markdown)) {
     if (fence === null && open === null && OPEN_LINE_PATTERN.test(line.text)) {
@@ -239,9 +238,7 @@ function headerField(
 }
 
 /** `key: value` lines, an empty line, then the brief. */
-function readStartTask(
-  lines: ReadonlyArray<string>,
-): TraycerStartTask | null {
+function readStartTask(lines: ReadonlyArray<string>): TraycerStartTask | null {
   const body = stripBoundaryBlankLines(lines.join("\n")).split("\n");
   const blank = body.findIndex((line) => line.trim().length === 0);
   if (blank < 0) return null;

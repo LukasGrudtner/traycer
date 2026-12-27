@@ -168,7 +168,12 @@ function CardActions(props: StartTaskCardViewProps): ReactNode {
           {state.filed && state.failedLabels.length === 0
             ? null
             : start("Try again")}
-          <Button type="button" size="sm" variant="outline" onClick={onOpenTask}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onOpenTask}
+          >
             Open task
           </Button>
         </>

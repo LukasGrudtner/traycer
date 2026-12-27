@@ -1,7 +1,5 @@
 import { useCallback, useMemo, useState, type ComponentType } from "react";
-import {
-  parseTraycerReplyMarkdown,
-} from "@/markdown/traycer-start-task";
+import { parseTraycerReplyMarkdown } from "@/markdown/traycer-start-task";
 import type { TraycerNextStepsPart } from "@/markdown/traycer-next-steps";
 import { useMainChatProject } from "@/hooks/projects/use-main-chat-project";
 import { withMemberAdded } from "@/lib/immutable-set";

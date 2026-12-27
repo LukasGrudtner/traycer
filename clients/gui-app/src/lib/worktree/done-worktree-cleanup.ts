@@ -325,10 +325,7 @@ function writersIn(facts: DoneWorktreeFacts): readonly string[] {
   ];
 }
 
-function hasNew(
-  before: readonly string[],
-  after: readonly string[],
-): boolean {
+function hasNew(before: readonly string[], after: readonly string[]): boolean {
   return after.some((item) => !before.includes(item));
 }
 
@@ -349,9 +346,7 @@ function changesSince(
   const before = shown.facts;
   const after = now.facts;
   const stillWritten = writersIn(after);
-  const writing = writersIn(before).some((item) =>
-    stillWritten.includes(item),
-  );
+  const writing = writersIn(before).some((item) => stillWritten.includes(item));
   const running =
     hasNew(runningIn(before), runningIn(after)) ||
     hasNew(workingAgentsIn(before), workingAgentsIn(after));
@@ -387,8 +382,7 @@ function changesSince(
     ...(commits ? ["The commits on the branch changed."] : []),
   ];
   if (named.length > 0) return named;
-  return !writing &&
-    before.entry.lastActivityAt !== after.entry.lastActivityAt
+  return !writing && before.entry.lastActivityAt !== after.entry.lastActivityAt
     ? ["There was new activity there."]
     : [];
 }
@@ -481,10 +475,7 @@ async function sweepHost(run: Run, hostId: string): Promise<HostRead> {
   return { ...unread, rows: proof.rows, missing: proof.missing };
 }
 
-function questionItem(
-  run: Run,
-  row: FoundWorktree,
-): DoneWorktreeQuestionItem {
+function questionItem(run: Run, row: FoundWorktree): DoneWorktreeQuestionItem {
   const { facts, hostId } = row;
   return {
     key: keyOfRow(row),
@@ -509,11 +500,7 @@ function reportDeletions(run: Run, partial: boolean): void {
   tally.uncertain.length = 0;
 }
 
-function reportOutcome(
-  taskName: string,
-  tally: Tally,
-  partial: boolean,
-): void {
+function reportOutcome(taskName: string, tally: Tally, partial: boolean): void {
   const removed = tally.removed.length;
   const failed = tally.failed.length;
   const uncertain = tally.uncertain.length;
@@ -650,8 +637,7 @@ async function removeAnswered(
             {
               found: row,
               // Only what the person was told about is stopped.
-              stopOwners:
-                row.verdict === "running" && row.facts.entry.inUse,
+              stopOwners: row.verdict === "running" && row.facts.entry.inUse,
             },
           ]
         : [],

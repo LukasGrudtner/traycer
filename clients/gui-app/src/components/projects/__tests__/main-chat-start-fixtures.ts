@@ -214,7 +214,9 @@ export function sendStatus(chatId: string, status: "open" | "reconnecting") {
 }
 
 export type TerminalType =
-  "turn.completed" | "turn.stopped" | "turn.interrupted";
+  | "turn.completed"
+  | "turn.stopped"
+  | "turn.interrupted";
 
 const STATUS_OF = {
   "turn.completed": "completed",
@@ -416,10 +418,7 @@ export function sendFinishedSnapshot(turn: Turn, reply: FinishedReply): void {
       reply: { expectsReply: false },
       inReplyTo: null,
     },
-    blocks: [
-      ...reply.blocks.map(textBlock),
-      ...reply.steers.map(steerBlock),
-    ],
+    blocks: [...reply.blocks.map(textBlock), ...reply.steers.map(steerBlock)],
     startedAt: 2,
     timestamp: 4,
     turnId: turn.turnId,
@@ -431,10 +430,7 @@ export function sendFinishedSnapshot(turn: Turn, reply: FinishedReply): void {
   };
   sendSnapshotFrame(turn, {
     fromOrdinal: 0,
-    rowIds: [
-      ...users.map((row) => row.messageId),
-      `assistant:${turn.turnId}`,
-    ],
+    rowIds: [...users.map((row) => row.messageId), `assistant:${turn.turnId}`],
     messages: [...users, assistant],
     events: [turnEvent(turn, reply.ending)],
   });
