@@ -616,7 +616,7 @@ describe("SideStripRowList projects under RootDndProvider", () => {
 
   it("keeps a labelled row's label after a drop in the strip, telling the account nothing", async () => {
     labelled();
-    const command = vi.fn(() => Promise.resolve());
+    const command = vi.fn(() => Promise.resolve("command-1"));
     await mountSideStripWithin(organizationWithLabel(command));
     const before = layoutNow();
 

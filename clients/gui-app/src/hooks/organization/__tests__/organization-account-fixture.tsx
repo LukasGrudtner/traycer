@@ -78,6 +78,11 @@ export interface OrganizationAccount {
     answer: Promise<void>;
     /** Whether the host fails a read of its view. */
     readFails: boolean;
+    /**
+     * What the host's reads say of the commands it accepted. A read still
+     * shows their changes, as a real view overlays unconfirmed work.
+     */
+    saving: "saved" | "pending" | "failed";
   };
   /** The view the client holds. */
   readonly view: () => OrganizationView;
@@ -87,6 +92,10 @@ export interface OrganizationAccount {
   readonly frame: () => void;
   /** Takes `view` as the host's and delivers it: a change made elsewhere. */
   readonly receive: (view: OrganizationView) => void;
+  /** Signs the client's requests in as another account. */
+  readonly signIn: (userId: string) => void;
+  /** Takes the computer the client talks to out of the directory. */
+  readonly loseHost: () => void;
   readonly Provider: (props: { readonly children: ReactNode }) => ReactNode;
 }
 
@@ -117,39 +126,62 @@ export function createOrganizationAccount(
     refuses: () => false,
     answer: Promise.resolve(),
     readFails: false,
+    saving: "saved",
   };
 
+  let hostGone = false;
   const spine = new HostClient<HostRpcRegistry>({
     registry: hostRpcRegistry,
     invalidator: { invalidateHostScope: () => undefined },
     findHostById: (hostId) =>
-      hostId === mockLocalHostEntry.hostId ? mockLocalHostEntry : null,
+      !hostGone && hostId === mockLocalHostEntry.hostId
+        ? mockLocalHostEntry
+        : null,
     messenger: new MockHostMessenger<HostRpcRegistry>({
       registry: hostRpcRegistry,
       requestId: () => "fixture-request",
       handlers: {
         "organization.read": () => {
           if (state.readFails) throw new Error("The host did not answer.");
-          return hostView;
+          const commandIds = state.sent.map(
+            (_action, index) => `command-${index + 1}`,
+          );
+          return {
+            ...hostView,
+            pending:
+              state.saving === "pending"
+                ? [{ commandIds, scope: "labels", status: "queued" }]
+                : hostView.pending,
+            failures:
+              state.saving === "failed"
+                ? [
+                    {
+                      commandIds,
+                      scope: "labels",
+                      reason: "conflict",
+                      message: "The label changed elsewhere.",
+                    },
+                  ]
+                : hostView.failures,
+          };
         },
       },
     }),
   });
-  spine.setRequestContext(
-    createRequestContextFixture({
-      identity: {
-        userId: ACCOUNT_ID,
-        username: ACCOUNT_ID,
-        providerHandle: null,
-      },
-      origin: "renderer",
-    }),
-  );
+  function signIn(userId: string): void {
+    spine.setRequestContext(
+      createRequestContextFixture({
+        identity: { userId, username: userId, providerHandle: null },
+        origin: "renderer",
+      }),
+    );
+  }
+  signIn(ACCOUNT_ID);
   recordNegotiatedHostMethods(mockLocalHostEntry.hostId, [
     "organization.command",
     "organization.read",
   ]);
-  const client = spine.createRequester(mockLocalHostEntry);
+  const client = spine.createRequesterForHostId(mockLocalHostEntry.hostId);
   const queryClient = new QueryClient();
   const viewKey = organizationKeys.view(client.getActiveHostId(), ACCOUNT_ID);
   queryClient.setQueryData<OrganizationView>(viewKey, hostView);
@@ -206,11 +238,13 @@ export function createOrganizationAccount(
     };
   }
 
-  async function command(action: OrganizationAction): Promise<void> {
+  async function command(action: OrganizationAction): Promise<string> {
     state.sent.push(action);
+    const commandId = `command-${state.sent.length}`;
     await state.answer;
     if (state.refuses(action)) throw new Error("The host refused that change.");
     apply(action);
+    return commandId;
   }
 
   function Account(props: { readonly children: ReactNode }) {
@@ -244,6 +278,10 @@ export function createOrganizationAccount(
     view,
     held: () => hostView,
     frame,
+    signIn,
+    loseHost: () => {
+      hostGone = true;
+    },
     receive: (next) => {
       hostView = next;
       frame();

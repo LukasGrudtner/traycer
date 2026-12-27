@@ -783,7 +783,7 @@ describe("RootDndProvider on a vertical strip", () => {
 
     /** A supported organization for a test that does not look at the command. */
     const quietOrganization = (): OrganizationContextValue =>
-      organizationOf(vi.fn(() => Promise.resolve()));
+      organizationOf(vi.fn(() => Promise.resolve("command-1")));
 
     it("never joins a group with a tab that is not a task, and goes past it whole", async () => {
       seedOrganizationGroup([B, X, Y], [A, B, X, Y]);
@@ -845,7 +845,7 @@ describe("RootDndProvider on a vertical strip", () => {
 
     it("joins an organization's group with a task the organization keeps, and saves it with the menu's command at its place among all members", async () => {
       seedOrganizationGroup([B, X, Y], [A, B, X, Y]);
-      const command = vi.fn(() => Promise.resolve());
+      const command = vi.fn(() => Promise.resolve("command-1"));
       const view = await mountStrip(
         "left",
         ROWS,
@@ -890,7 +890,9 @@ describe("RootDndProvider on a vertical strip", () => {
 
     it("takes a task the organization keeps out of its group with the menu's command, keeping the local move when the command fails", async () => {
       seedOrganizationGroup([B, X, Y], [A, B, X, Y]);
-      const command = vi.fn(() => Promise.reject(new Error("offline")));
+      const command = vi.fn(() =>
+        Promise.reject<string>(new Error("offline")),
+      );
       const view = await mountStrip(
         "left",
         ROWS,
@@ -915,7 +917,7 @@ describe("RootDndProvider on a vertical strip", () => {
 
     it("takes the last open task of an organization's group out with the menu's command, though the move removes the emptied group", async () => {
       seedOrganizationGroup([B], [B]);
-      const command = vi.fn(() => Promise.resolve());
+      const command = vi.fn(() => Promise.resolve("command-1"));
       const view = await mountStrip(
         "left",
         ROWS,
@@ -1088,7 +1090,7 @@ describe("RootDndProvider on a vertical strip", () => {
 
       it("refuses a drop that would join an account group, leaving membership and order as they were", async () => {
         seedOrganizationGroup([B, X, Y], [A, B, X, Y]);
-        const command = vi.fn(() => Promise.resolve());
+        const command = vi.fn(() => Promise.resolve("command-1"));
         const view = await mountStrip(
           "left",
           ROWS,
@@ -1113,7 +1115,7 @@ describe("RootDndProvider on a vertical strip", () => {
 
       it("refuses a drop that would take a task out of an account group, leaving membership and order as they were", async () => {
         seedOrganizationGroup([B, X, Y], [A, B, X, Y]);
-        const command = vi.fn(() => Promise.resolve());
+        const command = vi.fn(() => Promise.resolve("command-1"));
         const view = await mountStrip(
           "left",
           ROWS,
@@ -1137,7 +1139,7 @@ describe("RootDndProvider on a vertical strip", () => {
       });
 
       it("still reorders ungrouped tabs, as that changes no group", async () => {
-        const command = vi.fn(() => Promise.resolve());
+        const command = vi.fn(() => Promise.resolve("command-1"));
         const view = await mountStrip(
           "left",
           ROWS,
@@ -1181,7 +1183,7 @@ describe("RootDndProvider on a vertical strip", () => {
 
       it("refuses a drop that would join an account group, leaving membership and order as they were", async () => {
         seedOrganizationGroup([B, X, Y], [A, B, X, Y]);
-        const command = vi.fn(() => Promise.resolve());
+        const command = vi.fn(() => Promise.resolve("command-1"));
         const view = await mountStrip(
           "left",
           ROWS,
@@ -1205,7 +1207,7 @@ describe("RootDndProvider on a vertical strip", () => {
 
       it("refuses a drop that would take a task out of an account group, leaving membership and order as they were", async () => {
         seedOrganizationGroup([B, X, Y], [A, B, X, Y]);
-        const command = vi.fn(() => Promise.resolve());
+        const command = vi.fn(() => Promise.resolve("command-1"));
         const view = await mountStrip(
           "left",
           ROWS,
@@ -1228,7 +1230,7 @@ describe("RootDndProvider on a vertical strip", () => {
       });
 
       it("still reorders ungrouped tabs, as that changes no group", async () => {
-        const command = vi.fn(() => Promise.resolve());
+        const command = vi.fn(() => Promise.resolve("command-1"));
         const view = await mountStrip(
           "left",
           ROWS,

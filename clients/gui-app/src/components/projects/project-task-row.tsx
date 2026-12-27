@@ -10,6 +10,8 @@ export function ProjectTaskRow(props: {
   /** Reported gone by the computers asked, so it cannot be opened. */
   readonly absent: boolean;
   readonly done: boolean;
+  /** What the row says about the task's worktree, `null` for nothing. */
+  readonly worktree: ReactNode | null;
   readonly onOpen: () => void;
   /** `null` where the project takes no changes. */
   readonly onRemove: (() => void) | null;
@@ -39,6 +41,7 @@ export function ProjectTaskRow(props: {
           ) : null}
         </Button>
       )}
+      {props.worktree}
       {props.onRemove === null ? null : (
         <Button
           type="button"

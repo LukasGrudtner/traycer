@@ -444,13 +444,15 @@ function removeTasksFromGroups(
       new Error("Organization edits are unavailable on this device."),
     );
   }
-  return organization.command({
-    kind: "groups",
-    operations: taskIds.map((taskId) => ({
-      operation: "removeTask",
-      taskId,
-    })),
-  });
+  return organization
+    .command({
+      kind: "groups",
+      operations: taskIds.map((taskId) => ({
+        operation: "removeTask",
+        taskId,
+      })),
+    })
+    .then(() => undefined);
 }
 
 function isOnlyBlankStartPage(tab: HeaderTab): boolean {

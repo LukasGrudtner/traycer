@@ -1430,7 +1430,7 @@ describe("chat-tile sends a project's main chat its role", () => {
         failures: [],
       },
       register: () => () => undefined,
-      command: () => Promise.resolve(undefined),
+      command: () => Promise.resolve("command-1"),
       refresh: () => Promise.resolve(undefined),
       openDialog: () => undefined,
     };

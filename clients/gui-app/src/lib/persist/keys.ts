@@ -505,6 +505,8 @@ export const PERSIST_STORES = [
     kind: "static",
   },
 
+  { camelName: "doneWorktrees", leaf: "done-worktrees", kind: "static" },
+
   // ── Non-zustand keys ─────────────────────────────────────────────────────
   // `last-route:<windowId>` — per-window router history (persistent-history.ts).
   { camelName: "lastRoute", leaf: "last-route", kind: "static" },

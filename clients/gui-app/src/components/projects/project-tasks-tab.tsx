@@ -27,6 +27,7 @@ import {
   decodeStringMapSnapshot,
   encodeStringMapSnapshot,
 } from "@/lib/string-map-snapshot";
+import { DoneTaskWorktree } from "@/components/projects/done-task-worktree";
 import { ProjectDoneTasks } from "@/components/projects/project-done-tasks";
 import { ProjectTaskRow } from "@/components/projects/project-task-row";
 import { useOrganizationTasks } from "@/hooks/organization/organization-context";
@@ -235,6 +236,11 @@ export function ProjectTasksTab(props: {
       icon={row.mainChat === null ? null : <MainChatGlyph />}
       absent={row.absent}
       done={row.done}
+      worktree={
+        row.done && row.mainChat === null ? (
+          <DoneTaskWorktree taskId={row.task.taskId} />
+        ) : null
+      }
       onOpen={() => {
         if (row.mainChat === null) openTask(row.task);
         else openMainChat(row.mainChat);

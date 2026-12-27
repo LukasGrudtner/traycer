@@ -14,8 +14,10 @@ import { useHostMutation } from "@/hooks/host/use-host-query";
 import { useHostSupportsMethod } from "@/hooks/host/use-host-supports-method";
 import { useIsMutatingOf } from "@/hooks/use-mutation-state-of";
 import { useRegisteredEpicLocalHome } from "@/lib/epic-selectors";
+import { requestCleanupOfMarkedTask } from "@/lib/worktree/done-worktree-cleanup";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
 import { TAB_COLORS } from "@/stores/tabs/tab-groups";
+import { cancelDoneWorktreeCleanup } from "@/stores/worktree/done-worktree-store";
 
 type LabelOperation = Extract<
   OrganizationAction,
@@ -61,7 +63,7 @@ async function attachDoneLabel(
   view: OrganizationView,
   taskId: string,
   afterCreate: () => Promise<void>,
-): Promise<void> {
+): Promise<string> {
   const existing = view.catalog.find((label) =>
     isDoneLabel(label, organization.userId),
   );
@@ -78,7 +80,7 @@ async function attachDoneLabel(
     });
     await afterCreate();
   }
-  await organization.command({
+  return organization.command({
     kind: "labels",
     taskId,
     operations: [{ operation: "attach", labelId }],
@@ -112,7 +114,9 @@ export interface TaskDone {
   readonly canChange: boolean;
   /**
    * Resolves `true` once the host has accepted the change, `false` when it was
-   * refused or not attempted. Marking done also closes the task's tabs.
+   * refused or not attempted. Marking done also closes the task's tabs and,
+   * for a task the main chat started, deletes its worktrees once the change is
+   * saved.
    */
   readonly setDone: (done: boolean) => Promise<boolean>;
 }
@@ -144,15 +148,21 @@ export function useTaskDone(taskId: string): TaskDone {
       }
       const { client, userId } = organization;
       const hostId = client.getActiveHostId();
+      const saving = {
+        taskId,
+        organizationClient: client,
+        organizationHostId: hostId,
+        userId,
+      };
       const viewKey = organizationKeys.view(hostId, userId);
       // The view as of now: the render that offered this may be long gone.
       const view = queryClient.getQueryData<OrganizationView>(viewKey);
       if (view === undefined) throw new Error("Task labels are not loaded.");
       if (!done) {
         await removeDoneLabels(organization, view, taskId);
-        return;
+        return null;
       }
-      await attachDoneLabel(organization, view, taskId, async () => {
+      const commandId = await attachDoneLabel(organization, view, taskId, async () => {
         // A command resolves once the host accepts it, and the cached catalog
         // changes only with a later frame. Read it now, so that the next mark
         // finds this label. A failed read leaves this mark to go on.
@@ -172,6 +182,7 @@ export function useTaskDone(taskId: string): TaskDone {
             : { ...current, catalog: latest.catalog },
         );
       });
+      return { ...saving, commandId };
     },
   });
 
@@ -192,8 +203,12 @@ export function useTaskDone(taskId: string): TaskDone {
         }) > 0
       )
         return false;
+      // Before the host answers: nothing may be deleted from here on. Should
+      // it refuse the change, the task stays done and keeps its worktrees.
+      if (!done) cancelDoneWorktreeCleanup(taskId);
       try {
-        await mutateAsync(done);
+        const marked = await mutateAsync(done);
+        if (marked !== null) requestCleanupOfMarkedTask(marked);
       } catch {
         // `organization.command` has already said what went wrong.
         return false;

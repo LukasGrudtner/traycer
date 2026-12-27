@@ -23,6 +23,7 @@ import { NotificationFocusBridge } from "@/components/layout/bridges/notificatio
 import { SystemTabModalHost } from "@/components/layout/dialogs/system-tab-modal-host";
 import { ProfileSyncModalHost } from "@/components/settings/panels/profile-sync/profile-sync-modal-host";
 import { UNRELEASED_FEATURES_ENABLED } from "@/unreleased-features";
+import { DoneWorktreeHost } from "@/components/worktree/done-worktree-host";
 import { SweepReviewDialogHost } from "@/components/epics/sweep-review-dialog-host";
 import { ChatSearchDialogHost } from "@/components/chat-search/chat-search-dialog-host";
 import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
@@ -179,6 +180,7 @@ export function RootComponent() {
               <SystemTabModalHost />
               <ChatSearchDialogHost />
               <SweepReviewDialogHost />
+              <DoneWorktreeHost />
               <ProjectDialogHost />
               <ProjectNewTaskHost />
               {/* The Sync profiles dialog of a build without environments

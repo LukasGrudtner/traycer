@@ -967,7 +967,7 @@ describe("OrganizationProvider draft group intent", () => {
       /** Hands the test the provider's own command, the one every menu and drag goes through. */
       function CommandProbe(props: {
         readonly capture: (
-          command: (action: OrganizationAction) => Promise<void>,
+          command: (action: OrganizationAction) => Promise<string>,
         ) => void;
       }) {
         const organization = useOrganization();
@@ -1000,11 +1000,11 @@ describe("OrganizationProvider draft group intent", () => {
 
       /** Renders the provider, lets the draft's automatic move be refused, and returns the user's own command. */
       async function refuseTheAutomaticMove(): Promise<{
-        readonly choose: (action: OrganizationAction) => Promise<void>;
+        readonly choose: (action: OrganizationAction) => Promise<string>;
         readonly rendered: RenderResult;
         readonly queryClient: QueryClient;
       }> {
-        let choose: (action: OrganizationAction) => Promise<void> = () =>
+        let choose: (action: OrganizationAction) => Promise<string> = () =>
           Promise.reject(new Error("the provider has not rendered"));
         const queryClient = new QueryClient();
         const rendered = renderProvider(
