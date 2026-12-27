@@ -11,6 +11,7 @@ import type {
 import { v5 as uuidv5 } from "uuid";
 
 import type { HostRpcRegistry } from "@/lib/host";
+import { newWorktreeSource } from "@/lib/projects/project-folder-choice";
 import {
   projectFolderKey,
   type Project,
@@ -191,15 +192,14 @@ function sourceBranch(
   project: Project,
   { folder, summary }: ResolvedFolder,
 ): { readonly kind: "source"; readonly source: string } | Failed {
-  const current = mainCheckoutBranch(summary);
-  const source =
-    projectSource(project, folder.hostId, folder.workspacePath) ?? current;
+  const saved = projectSource(project, folder.hostId, folder.workspacePath);
+  const source = saved ?? newWorktreeSource(summary);
   if (source === null) {
-    return failed(
-      `The folder ${folder.name} has no branch checked out to start from.`,
-    );
+    return failed(`The folder ${folder.name} has no branch to start from.`);
   }
-  if (source === current && !mainCheckoutHasCommit(summary)) {
+  // A saved branch other than the checked-out one has its own commits.
+  const needsCommit = saved === null || saved === mainCheckoutBranch(summary);
+  if (needsCommit && !mainCheckoutHasCommit(summary)) {
     return failed(`The folder ${folder.name} has no commit to start from.`);
   }
   return { kind: "source", source };

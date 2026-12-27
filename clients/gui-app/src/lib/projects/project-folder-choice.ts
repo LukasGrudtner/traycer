@@ -9,6 +9,20 @@ import {
 } from "@/lib/worktree/worktree-intent-seeding";
 
 /**
+ * The branch a new worktree starts from where none is chosen: the repository's
+ * main branch, or the checked-out one where it has none.
+ */
+export function newWorktreeSource(
+  summary: Pick<WorktreeWorkspaceSummary, "mainBranch" | "worktrees">,
+): string | null {
+  return (
+    summary.mainBranch ??
+    summary.worktrees.find((worktree) => worktree.isMain)?.branch ??
+    null
+  );
+}
+
+/**
  * How a task in `project` starts in one of its folders: as the project's
  * settings say, or else in a new worktree from the repository's main branch.
  * `null` where the project says nothing of the folder: it is not the project's,
@@ -40,10 +54,7 @@ export function projectFolderChoice(input: {
       folder.hostId === hostId && folder.workspacePath === workspacePath,
   );
   if (!projectsOwn) return null;
-  const source =
-    summary.mainBranch ??
-    summary.worktrees.find((worktree) => worktree.isMain)?.branch ??
-    null;
+  const source = newWorktreeSource(summary);
   const hasCommit = mainCheckoutHasCommit(summary);
   if (!isGitRepo || !hasCommit || source === null) return null;
   return defaultFolderIntent({

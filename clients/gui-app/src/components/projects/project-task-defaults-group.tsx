@@ -25,6 +25,7 @@ import {
   type ProjectFolder,
   type ProjectTaskDefaults,
 } from "@/lib/projects/project-model";
+import { newWorktreeSource } from "@/lib/projects/project-folder-choice";
 import { buildDefaultBranchByPath } from "@/lib/worktree/default-branch-name";
 import {
   defaultFolderIntent,
@@ -342,7 +343,10 @@ function FolderChoice(props: {
 }): ReactNode {
   const { item, chosen, readOnly } = props;
   if (!chosen) {
-    const source = item.isGitRepo ? newWorktreeSource(item.summary) : null;
+    const source =
+      item.isGitRepo && item.summary !== null
+        ? newWorktreeSource(item.summary)
+        : null;
     return (
       <Unchosen
         label={source === null ? "Last used" : `New worktree from ${source}`}
@@ -363,18 +367,6 @@ function FolderChoice(props: {
       />
       <FolderBranchControl item={item} boundaryEl={null} readOnly={readOnly} />
     </>
-  );
-}
-
-/** The branch a new worktree in the folder starts from unless one is chosen. */
-function newWorktreeSource(
-  summary: WorkspaceRunItem["summary"],
-): string | null {
-  if (summary === null) return null;
-  return (
-    summary.mainBranch ??
-    summary.worktrees.find((entry) => entry.isMain)?.branch ??
-    null
   );
 }
 

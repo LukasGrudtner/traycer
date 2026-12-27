@@ -190,6 +190,75 @@ describe("the worktrees", () => {
     },
   );
 
+  const checkedOut = {
+    worktreePath: "/work/app",
+    branch: "wip",
+    head: "abc123",
+    isMain: true,
+    isLocked: false,
+  };
+
+  it.each([
+    { name: "another branch checked out", worktree: checkedOut },
+    { name: "a detached checkout", worktree: { ...checkedOut, branch: null } },
+  ])(
+    "starts from the repository's main branch with $name",
+    async ({ worktree }) => {
+      seedProject({ folders: [APP] });
+      computer.summaries = [
+        gitSummary("/work/app", { mainBranch: "main", worktrees: [worktree] }),
+      ];
+
+      await start(computer, request({}));
+
+      expect(newBranches(onlyCreate(computer).request)).toEqual([
+        expect.objectContaining({ source: "main" }),
+      ]);
+    },
+  );
+
+  it("starts from the checked-out branch where there is no main branch", async () => {
+    seedProject({ folders: [APP] });
+    computer.summaries = [
+      gitSummary("/work/app", { mainBranch: null, worktrees: [checkedOut] }),
+    ];
+
+    await start(computer, request({}));
+
+    expect(newBranches(onlyCreate(computer).request)).toEqual([
+      expect.objectContaining({ source: "wip" }),
+    ]);
+  });
+
+  it("makes a new worktree even where the project says the local folder", async () => {
+    seedProject({
+      folders: [APP],
+      defaults: {
+        harnessId: null,
+        model: null,
+        reasoningEffort: null,
+        permissionMode: null,
+        worktreeByFolderKey: {
+          [projectFolderKey(HOST_ID, "/work/app")]: {
+            kind: "local",
+            workspacePath: "/work/app",
+            repoIdentifier: null,
+            isPrimary: true,
+          },
+        },
+      },
+    });
+    computer.summaries = [
+      gitSummary("/work/app", { mainBranch: "main", worktrees: [checkedOut] }),
+    ];
+
+    await start(computer, request({}));
+
+    expect(newBranches(onlyCreate(computer).request)).toEqual([
+      expect.objectContaining({ source: "main" }),
+    ]);
+  });
+
   it("uses a folder that is not a Git repository as it is", async () => {
     seedProject({ folders: [APP, DOCS] });
 
@@ -257,11 +326,16 @@ describe("never the person's folder", () => {
     {
       name: "a detached checkout",
       api: { mainBranch: null, worktrees: [detached] },
-      reason: "The folder api has no branch checked out to start from.",
+      reason: "The folder api has no branch to start from.",
     },
     {
       name: "a branch with no commit",
       api: { mainBranch: "main", worktrees: [unborn] },
+      reason: "The folder api has no commit to start from.",
+    },
+    {
+      name: "a checkout with no commit beside a main branch",
+      api: { mainBranch: "main", worktrees: [{ ...unborn, branch: "dev" }] },
       reason: "The folder api has no commit to start from.",
     },
   ])("creates nothing for $name", async ({ api, reason }) => {

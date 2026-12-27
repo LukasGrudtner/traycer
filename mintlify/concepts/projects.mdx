@@ -149,7 +149,7 @@ Otherwise the card says why and offers **Start now** or **Dismiss**. Started Tas
 
 The Task runs on the main chat's computer and is filed in the project.
 
-- Each Git folder it works in gets its own worktree and a new branch. Uncommitted changes in your folders aren't carried over.
+- Each Git folder it works in gets its own worktree and a new branch, from the branch set in the project's [new Task defaults](#new-task-defaults), or else the repository's main branch. It gets a worktree even where the default is the local folder. Uncommitted changes in your folders aren't carried over.
 - It gets a label with the project's name, and any of your labels that the main chat asks for.
 - It uses the project's [new Task defaults](#new-task-defaults) for agent, model and permission mode, and the main chat's where a default isn't set.
 - It sends the main chat a short message when it starts, when it is blocked and when it finishes.
