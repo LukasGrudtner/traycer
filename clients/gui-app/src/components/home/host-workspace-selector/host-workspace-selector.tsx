@@ -69,6 +69,7 @@ import {
 } from "@/hooks/workspace/use-workspace-folder-actions";
 import { useWorkspaceRecordRecentWorkspace } from "@/hooks/workspace/use-workspace-record-recent-workspace-mutation";
 import { type LandingDraftWorkspaceSnapshot } from "@/stores/home/landing-draft-store";
+import { projectFolderChoice } from "@/lib/projects/project-folder-choice";
 import { resolvePrimaryPath } from "@/lib/worktree/resolve-primary-path";
 import { locateReplaceBoundFolder } from "./locate-replace-bound-folder";
 import {
@@ -83,11 +84,11 @@ import {
   worktreeStagingKeyString,
   type WorktreeStagingKey,
 } from "@/stores/worktree/worktree-intent-staging-store";
-import { projectFolderKey } from "@/lib/projects/project-model";
 import {
   moveLandingDraftFolders,
   noteProjectFolderPick,
-  useLandingDraftWorktreeDefaults,
+  useLandingDraftPickedFolders,
+  useLandingDraftProject,
 } from "@/stores/projects/landing-project-store";
 import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
 import {
@@ -1094,17 +1095,20 @@ function HomeWorkspaceRows(props: {
     [epicIntent],
   );
 
-  // The choices of the project a Start page draft is for, by folder.
-  const projectChoices = useLandingDraftWorktreeDefaults(
-    props.stagingKey.surface === "landing" ? props.stagingKey.draftId : null,
-  );
+  // The project a Start page draft is for says how its folders start.
+  const folderDraftId =
+    props.stagingKey.surface === "landing" ? props.stagingKey.draftId : null;
+  const folderProject = useLandingDraftProject(folderDraftId);
+  const pickedFolders = useLandingDraftPickedFolders(folderDraftId);
   const projectChoiceFor = useCallback(
-    (workspacePath: string): WorktreeFolderIntent | null => {
-      if (rowsHostId === null) return null;
-      const key = projectFolderKey(rowsHostId, workspacePath);
-      return Object.hasOwn(projectChoices, key) ? projectChoices[key] : null;
-    },
-    [projectChoices, rowsHostId],
+    (summary: WorktreeWorkspaceSummaryV15): WorktreeFolderIntent | null =>
+      projectFolderChoice({
+        project: folderProject,
+        pickedFolders,
+        hostId: rowsHostId,
+        summary,
+      }),
+    [folderProject, pickedFolders, rowsHostId],
   );
 
   // A remembered existing-branch checkout (or a fork from a non-working-tree
@@ -1124,11 +1128,15 @@ function HomeWorkspaceRows(props: {
         // A project choice that needs no list can still leave the remembered
         // one that does as the fallback, so either asks for it.
         return [
-          projectChoiceFor(summary.workspacePath),
+          projectChoiceFor(summary),
           epicEntryFor(summary.workspacePath) ??
             rememberedFor(summary.workspacePath),
         ].some((choice) =>
-          rememberedNeedsBranchValidation(choice, currentBranch),
+          rememberedNeedsBranchValidation(
+            choice,
+            currentBranch,
+            summary.mainBranch,
+          ),
         )
           ? [summary.workspacePath]
           : [];
@@ -1204,11 +1212,15 @@ function HomeWorkspaceRows(props: {
       // A seed (the source conversation's live binding) is authoritative and
       // staged verbatim, so it short-circuits the memory/default tiers AND their
       // branch-validation wait below.
-      const projectChoice = projectChoiceFor(summary.workspacePath);
+      const projectChoice = projectChoiceFor(summary);
       const needsBranches =
         seedEntry === null &&
         [projectChoice, epicEntry ?? remembered].some((choice) =>
-          rememberedNeedsBranchValidation(choice, currentBranch),
+          rememberedNeedsBranchValidation(
+            choice,
+            currentBranch,
+            summary.mainBranch,
+          ),
         );
       const branches = needsBranches
         ? (branchesByValidationPath.get(summary.workspacePath) ?? null)

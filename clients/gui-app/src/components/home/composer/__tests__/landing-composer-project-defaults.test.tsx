@@ -5,6 +5,7 @@
  */
 import {
   computer,
+  createTerminalAgent,
   creates,
   doc,
   draftSettings,
@@ -15,6 +16,7 @@ import {
   pickProject,
   renderStartPage,
   send,
+  startTerminalAgent,
   setUpComposerWorld,
   tearDownComposerWorld,
   toolbar,
@@ -498,6 +500,53 @@ describe("the project's folders over the computer's remembered ones", () => {
       useLandingDraftStore.getState().drafts.find((d) => d.id === draftId)
         ?.projectBinding?.picked.folderList,
     ).toBe(true);
+  });
+});
+
+describe("a project folder sent before the picker chose for it", () => {
+  it("still starts in a new worktree from the repository's main branch", async () => {
+    seedProjectWithFolders();
+    const draftId = newDraft();
+    setLandingDraftProject(draftId, "project-a");
+    renderStartPage(draftId, null);
+    const paths = ["/work/0", "/work/1"];
+    computer.holdSummaries(
+      paths,
+      paths.map((path) => ({
+        workspacePath: path,
+        isGitRepo: true,
+        repoIdentifier: null,
+        mainBranch: "development",
+        worktrees: [
+          {
+            worktreePath: path,
+            branch: "feature/checked-out",
+            head: null,
+            isMain: true,
+            isLocked: false,
+          },
+        ],
+        scripts: null,
+        repoBranchPrefix: { status: "absent" },
+        resolvedAt: 1,
+        presence: "present",
+      })),
+    );
+
+    write(doc(["Start"]));
+    startTerminalAgent();
+
+    await waitFor(() => {
+      expect(createTerminalAgent).toHaveBeenCalled();
+    });
+    const sources = valueAt(createTerminalAgent.mock.calls[0][0], [
+      "worktreeIntent",
+      "entries",
+    ]);
+    expect(sources).toMatchObject([
+      { kind: "worktree", branch: { source: "development" } },
+      { kind: "worktree", branch: { source: "development" } },
+    ]);
   });
 });
 

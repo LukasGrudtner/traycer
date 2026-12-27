@@ -255,25 +255,35 @@ describe("applySeedIntentOverride", () => {
 
 describe("rememberedNeedsBranchValidation", () => {
   it("is false for null / local / import / new-off-working-tree", () => {
-    expect(rememberedNeedsBranchValidation(null, "main")).toBe(false);
-    expect(rememberedNeedsBranchValidation(rememberedLocal, "main")).toBe(
+    expect(rememberedNeedsBranchValidation(null, "main", null)).toBe(false);
+    expect(rememberedNeedsBranchValidation(rememberedLocal, "main", null)).toBe(
       false,
     );
     expect(
-      rememberedNeedsBranchValidation(rememberedImport("/wt"), "main"),
+      rememberedNeedsBranchValidation(rememberedImport("/wt"), "main", null),
     ).toBe(false);
-    expect(rememberedNeedsBranchValidation(rememberedNew("main"), "main")).toBe(
+    expect(rememberedNeedsBranchValidation(rememberedNew("main"), "main", null)).toBe(
       false,
     );
   });
 
   it("is true for an existing-branch checkout or a non-working-tree fork source", () => {
     expect(
-      rememberedNeedsBranchValidation(rememberedExisting("feat/y"), "main"),
+      rememberedNeedsBranchValidation(rememberedExisting("feat/y"), "main", null),
     ).toBe(true);
     expect(
-      rememberedNeedsBranchValidation(rememberedNew("develop"), "main"),
+      rememberedNeedsBranchValidation(rememberedNew("develop"), "main", null),
     ).toBe(true);
+  });
+
+  it("needs no list for a fork from the repository's main branch", () => {
+    expect(
+      rememberedNeedsBranchValidation(
+        rememberedNew("develop"),
+        "main",
+        "develop",
+      ),
+    ).toBe(false);
   });
 });
 

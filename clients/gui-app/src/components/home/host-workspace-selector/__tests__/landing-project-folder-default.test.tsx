@@ -98,7 +98,7 @@ const OTHER_SUMMARY: WorktreeWorkspaceSummaryV15 = {
   worktrees: [
     {
       worktreePath: OTHER_PATH,
-      branch: "development",
+      branch: "feature/checked-out",
       head: null,
       isMain: true,
       isLocked: false,
@@ -427,6 +427,52 @@ describe("a project's folder default on a new task", () => {
       expect(stagedFor(draftId, OTHER_PATH)).toMatchObject({ kind: "local" });
     });
     expect(stagedFor(draftId, WORKSPACE_PATH)).toBeUndefined();
+  });
+
+  it("is a new worktree from the main branch where the project's settings say nothing", async () => {
+    host.folders = [
+      {
+        kind: "resolved",
+        path: OTHER_PATH,
+        name: "other",
+        repoIdentifier: OTHER_REPO,
+      },
+    ];
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          folders: [
+            {
+              hostId: HOST_ID,
+              workspacePath: OTHER_PATH,
+              name: "other",
+              repo: OTHER_REPO,
+            },
+          ],
+        }),
+      ],
+    });
+    useWorktreeIntentMemoryStore.getState().setFolderIntent(
+      HOST_ID,
+      {
+        kind: "local",
+        workspacePath: OTHER_PATH,
+        repoIdentifier: OTHER_REPO,
+        isPrimary: false,
+      },
+      1,
+    );
+    const draftId = useLandingDraftStore.getState().createDraft(null);
+    setLandingDraftProject(draftId, "project-a");
+
+    renderPicker(draftId);
+
+    await waitFor(() => {
+      expect(stagedFor(draftId, OTHER_PATH)).toMatchObject({
+        kind: "worktree",
+        branch: { type: "new", source: "development" },
+      });
+    });
   });
 
   it.each([

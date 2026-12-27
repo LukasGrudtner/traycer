@@ -18,6 +18,9 @@ import {
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi } from "vitest";
+import type { WorktreeWorkspaceSummaryV15 } from "@traycer/protocol/host/worktree-schemas";
+import { hostQueryKeys } from "@/lib/query-keys";
+import type { HostRpcRegistry } from "@/lib/host";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
 import type { ComposerBodyProps } from "@/components/home/composer/composer-body";
@@ -70,6 +73,7 @@ const world = vi.hoisted(() => ({
   /** What the editor holds, as a send reads it. */
   content: null as JsonContent | null,
   body: null as ComposerBodyProps | null,
+  queryClient: null as QueryClient | null,
 }));
 
 export const createTerminalAgent = world.createTerminalAgent;
@@ -83,6 +87,24 @@ export const computer = {
   setCodexAvailable(available: boolean): void {
     world.codexAvailable = available;
     for (const listener of world.catalogListeners) listener();
+  },
+  /** The computer has answered what `workspacePaths` are. */
+  holdSummaries(
+    workspacePaths: ReadonlyArray<string>,
+    workspaces: ReadonlyArray<WorktreeWorkspaceSummaryV15>,
+  ): void {
+    world.queryClient?.setQueryData(
+      hostQueryKeys.method<HostRpcRegistry, "worktree.listByWorkspacePaths">(
+        world.hostId,
+        "worktree.listByWorkspacePaths",
+        {
+          workspacePaths: [...workspacePaths],
+          scriptRefs: [],
+          forceRefresh: false,
+        },
+      ),
+      { workspaces },
+    );
   },
   answerPoll(verdict: "exists" | "absent" | "unknown"): void {
     world.pollVerdict = verdict;
@@ -480,6 +502,7 @@ export function renderStartPage(pageDraftId: string, extra: ReactNode): void {
       mutations: { retry: false },
     },
   });
+  world.queryClient = queryClient;
   render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

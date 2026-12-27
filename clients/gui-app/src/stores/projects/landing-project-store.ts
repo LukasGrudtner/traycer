@@ -15,7 +15,6 @@ import { projectContextNameIn } from "@/lib/composer/added-blocks";
 import {
   projectFolderKey,
   type Project,
-  type ProjectTaskDefaults,
 } from "@/lib/projects/project-model";
 import {
   agentMemoryWrites,
@@ -413,20 +412,24 @@ export function landingDraftAgentMemoryWrites(
   });
 }
 
-const NO_WORKTREE_DEFAULTS: ProjectTaskDefaults["worktreeByFolderKey"] = {};
-
-/** The folder choices of the project `draftId` is for, by folder key. */
-export function useLandingDraftWorktreeDefaults(
-  draftId: string | null,
-): ProjectTaskDefaults["worktreeByFolderKey"] {
+/** The project `draftId` is for. */
+export function useLandingDraftProject(draftId: string | null): Project | null {
   const projectId = useLandingDraftStore(
     (state) => landingDraftProjectBinding(state, draftId)?.projectId ?? null,
   );
   return useProjectsStore((state) =>
-    projectId === null
-      ? NO_WORKTREE_DEFAULTS
-      : (selectProject(state, projectId)?.defaults?.worktreeByFolderKey ??
-        NO_WORKTREE_DEFAULTS),
+    projectId === null ? null : selectProject(state, projectId),
+  );
+}
+
+/** `projectFolderKey`s of the folders whose mode was picked in `draftId`. */
+export function useLandingDraftPickedFolders(
+  draftId: string | null,
+): ReadonlyArray<string> {
+  return useLandingDraftStore(
+    (state) =>
+      landingDraftProjectBinding(state, draftId)?.picked.folders ??
+      NOTHING_PICKED.folders,
   );
 }
 
