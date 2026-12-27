@@ -304,6 +304,11 @@ export interface SettingsState {
    * done once the work is finished. Opt-out.
    */
   suggestMarkingTasksDone: boolean;
+  /**
+   * Has Claude write each task's goal and last request in a few words. Off, no
+   * conversation is sent and the person's own messages show.
+   */
+  sessionSummariesEnabled: boolean;
   /** Where app-rendered http(s) links open: default plus per-kind overrides. */
   linkOpen: LinkOpenSettings;
   browserSearchEngine: BrowserSearchEngine;
@@ -397,6 +402,7 @@ export interface SettingsState {
   setWorktreeBranchPrefix: (value: string) => void;
   setQuoteReplyEnabled: (value: boolean) => void;
   setSuggestMarkingTasksDone: (value: boolean) => void;
+  setSessionSummariesEnabled: (value: boolean) => void;
   setLinkOpen: (patch: Partial<LinkOpenSettings>) => void;
   setBrowserSearchEngine: (engine: BrowserSearchEngine) => void;
   addBrowserDevOrigin: (origin: string) => void;
@@ -447,6 +453,7 @@ type PersistedSettingsState = Pick<
   | "worktreeBranchPrefix"
   | "quoteReplyEnabled"
   | "suggestMarkingTasksDone"
+  | "sessionSummariesEnabled"
   | "linkOpen"
   | "browserSearchEngine"
   | "browserDevOrigins"
@@ -526,6 +533,7 @@ function partializeSettingsState(state: SettingsState): PersistedSettingsState {
     worktreeBranchPrefix: state.worktreeBranchPrefix,
     quoteReplyEnabled: state.quoteReplyEnabled,
     suggestMarkingTasksDone: state.suggestMarkingTasksDone,
+    sessionSummariesEnabled: state.sessionSummariesEnabled,
     linkOpen: state.linkOpen,
     browserSearchEngine: state.browserSearchEngine,
     browserDevOrigins: state.browserDevOrigins,
@@ -577,6 +585,7 @@ export const useSettingsStore = create<SettingsState>()(
       worktreeBranchPrefix: DEFAULT_WORKTREE_BRANCH_PREFIX,
       quoteReplyEnabled: true,
       suggestMarkingTasksDone: true,
+      sessionSummariesEnabled: true,
       linkOpen: DEFAULT_LINK_OPEN_SETTINGS,
       browserSearchEngine: "google",
       browserDevOrigins: [],
@@ -661,6 +670,7 @@ export const useSettingsStore = create<SettingsState>()(
       setWorktreeBranchPrefix: makeSetter(set, "worktreeBranchPrefix"),
       setQuoteReplyEnabled: makeSetter(set, "quoteReplyEnabled"),
       setSuggestMarkingTasksDone: makeSetter(set, "suggestMarkingTasksDone"),
+      setSessionSummariesEnabled: makeSetter(set, "sessionSummariesEnabled"),
       setBrowserSearchEngine: (browserSearchEngine) =>
         set({ browserSearchEngine }),
       setLinkOpen: (patch) => {

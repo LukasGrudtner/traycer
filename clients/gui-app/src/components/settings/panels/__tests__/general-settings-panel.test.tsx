@@ -271,6 +271,7 @@ describe("GeneralSettingsPanel", () => {
     useSettingsStore.setState({
       quoteReplyEnabled: true,
       suggestMarkingTasksDone: true,
+      sessionSummariesEnabled: true,
       linkOpen: {
         default: "in-app",
         markdown: "in-app",
@@ -420,6 +421,16 @@ describe("GeneralSettingsPanel", () => {
 
     expect(useSettingsStore.getState().suggestMarkingTasksDone).toBe(false);
     expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("turns session summaries off", () => {
+    renderPanel();
+
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Write session summaries" }),
+    );
+
+    expect(useSettingsStore.getState().sessionSummariesEnabled).toBe(false);
   });
 
   it("labels the steering chord with the platform modifier", () => {

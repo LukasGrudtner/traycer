@@ -54,6 +54,7 @@ import { PoolSessionMount } from "@/providers/pool-session-mount";
 import { ChatServingWitnessProvider } from "@/providers/chat-serving-witness-provider";
 import { EnvironmentArmScopeMount } from "@/providers/environment-arm-scope-mount";
 import { EpicSessionControllerBridge } from "@/providers/epic-session-controller-bridge";
+import { SessionSummaryWriterBridge } from "@/providers/session-summary-writer-bridge";
 import { HarnessCatalogPrefetcher } from "@/providers/harness-catalog-prefetcher";
 import { HistoryPruneProvider } from "@/providers/history-prune-provider";
 import { KeybindingProvider } from "@/providers/keybinding-provider";
@@ -292,6 +293,7 @@ function TraycerAuthenticatedRuntime(props: TraycerAuthenticatedRuntimeProps) {
                           <LandingTerminalPersistLifecycleBridge>
                             <LandingTerminalTombstoneRecoveryBridge />
                             <EpicSessionControllerBridge />
+                            <SessionSummaryWriterBridge />
                             <EpicTabExistenceReconciler />
                             <PoolSessionMount />
                             {UNRELEASED_FEATURES_ENABLED ? (
