@@ -289,6 +289,7 @@ const DYNAMIC_ACTION_ROUTER: KeybindingRouter = {
 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   lastPopoverProps = null;
 });
 
@@ -319,6 +320,26 @@ describe("<AppStatusBar />", () => {
     // The left slot is reserved now so the right cluster does not shift when
     // the provider segments land.
     expect(screen.getByTestId("status-bar-rate-limit-slot")).not.toBeNull();
+  });
+
+  it("leads the strip with the dev tag in a development desktop build", () => {
+    vi.stubGlobal("runnerHost", { isDevBuild: true });
+    render(<AppStatusBar />);
+
+    const tag = screen.getByText("DEV");
+    const usage = screen.getByTestId("status-bar-rate-limit-slot");
+    expect(tag.nextElementSibling).toBe(usage);
+  });
+
+  it.each([
+    { shell: "an installed desktop build", host: { isDevBuild: false } },
+    { shell: "a shell with no desktop bridge", host: undefined },
+  ])("draws no dev tag in $shell", ({ host }) => {
+    vi.stubGlobal("runnerHost", host);
+    render(<AppStatusBar />);
+
+    expect(screen.getByTestId("app-status-bar")).not.toBeNull();
+    expect(screen.queryByText("DEV")).toBeNull();
   });
 
   it("opens the resource panel upward, out of the strip", () => {
