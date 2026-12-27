@@ -255,7 +255,10 @@ export function nextFenceState(fence: string | null, line: string): string | nul
   if (match === null) return fence;
   const marker = match[2];
   if (fence === null) {
-    return marker.charAt(0).repeat(marker.length);
+    // A backtick in a backtick opener's info string makes it inline code.
+    const inline =
+      marker.startsWith("`") && line.slice(match[0].length).includes("`");
+    return inline ? null : marker;
   }
   // A closing fence carries no info string.
   const closes =

@@ -57,6 +57,10 @@ describe("start blocks", () => {
       case: "inside a fence that holds another fence's opening line",
       markdown: `\`\`\`\n\`\`\`text\n${DATES}\n\`\`\``,
     },
+    {
+      case: "inside a fence after a line that starts with inline backticks",
+      markdown: `\`\`\`x\`\`\` is inline.\n\n\`\`\`\n${DATES}\n\`\`\``,
+    },
     { case: "quoted", markdown: DATES.replace(/^/gm, "> ") },
     { case: "indented as code", markdown: DATES.replace(/^/gm, "    ") },
     { case: "named inside a sentence", markdown: `Write ${DATES}` },
