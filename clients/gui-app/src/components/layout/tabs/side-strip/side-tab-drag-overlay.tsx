@@ -219,7 +219,7 @@ function OverlayMember(props: {
       hoverCardBody={label}
       hoverCardOnOverflow={false}
       leaderBadge={null}
-      review={null}
+      mark={null}
       close={null}
       dropIndicator={null}
       pairPreview={null}
@@ -321,7 +321,7 @@ function OverlayTabRow(props: {
       hoverCardBody={displayName}
       hoverCardOnOverflow={false}
       leaderBadge={null}
-      review={null}
+      mark={null}
       close={null}
       dropIndicator={null}
       pairPreview={null}

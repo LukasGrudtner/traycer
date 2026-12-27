@@ -48,18 +48,16 @@ import {
   twoLineStatusOf,
 } from "@/components/layout/tabs/side-strip/strip-section-row";
 import {
-  sectionRank,
   STRIP_SECTION_LABEL,
   type StripSection,
 } from "@/components/layout/tabs/side-strip/strip-sections";
-import { StripStateTallyMarks } from "@/components/layout/tabs/side-strip/strip-state-tally";
-import type { StripStateTally } from "@/components/layout/tabs/side-strip/strip-project-states";
+import type { TaskMark } from "@/components/layout/tabs/side-strip/strip-project-states";
+import { StripTaskMark } from "@/components/layout/tabs/side-strip/strip-task-mark";
 import { MonogramChip } from "@/components/layout/tabs/monogram-chip";
 import { tabAutoTint } from "@/components/layout/tabs/tab-identity";
 import {
   SIDE_STRIP_ACCOUNT_ROW_CLASS,
   SIDE_STRIP_FOOT_CLASS,
-  SIDE_STRIP_IDLE_FOLD_CLASS,
   SIDE_STRIP_INSET_CLASS,
   SIDE_STRIP_LIST_CLASS,
   SIDE_STRIP_NAV_TILE_CLASS,
@@ -68,6 +66,9 @@ import {
   SIDE_STRIP_NESTED_ROW_CLASS,
   SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS,
   SIDE_STRIP_PROJECT_HEADER_CLASS,
+  SIDE_STRIP_PROJECT_HEADER_ROW_CLASS,
+  SIDE_STRIP_PROJECT_LINE_CLASS,
+  SIDE_STRIP_PROJECT_ROWS_END_CLASS,
   SIDE_STRIP_SECTION_HEADER_CLASS,
   SIDE_STRIP_SECTION_LABEL_CLASS,
   SIDE_TAB_ACTIVE_CLASS,
@@ -450,68 +451,121 @@ export function AppFrameStripTaskRows(props: {
       task={task}
       joined={props.joined}
       section={null}
-      nested={false}
     />
   ));
 }
 
 /**
  * The By project view as the strip draws it: every task but the last under one
- * project's header, the one that needs the person first, and the last, an idle
- * one, folded under "No project".
+ * project's header, and the last, an idle one, under "No project", each with
+ * its state's mark.
  */
 function AppFrameProjectRows(props: {
   readonly tasks: ReadonlyArray<AppFrameTask>;
   readonly joined: SheetJoin | null;
 }): ReactNode {
-  const filed = props.tasks
-    .slice(0, -1)
-    .map((task) => ({ task, section: appFrameSectionOf(task) }))
-    .toSorted((a, b) => sectionRank(a.section) - sectionRank(b.section));
-  const countOf = (section: StripSection): number =>
-    filed.filter((entry) => entry.section === section).length;
   return (
     <>
-      <AppFrameProjectHeader
-        name="Website"
-        color={TAB_COLORS[0].value}
-        tally={{
-          needsYou: countOf("needs-you"),
-          failed: 0,
-          done: 0,
-          working: countOf("working"),
-        }}
-      />
-      {filed.map(({ task, section }) => (
-        <AppFrameTaskRow
-          key={task.id}
-          task={task}
-          joined={props.joined}
-          section={section}
-          nested
-        />
-      ))}
-      <AppFrameProjectHeader name="No project" color={null} tally={null} />
+      <AppFrameProjectHeader name="Website" color={TAB_COLORS[0].value} />
       <span
-        className={cn(SIDE_STRIP_IDLE_FOLD_CLASS, SIDE_STRIP_NESTED_ROW_CLASS)}
+        className={cn(
+          "flex flex-col gap-0.5",
+          SIDE_STRIP_PROJECT_ROWS_END_CLASS,
+        )}
       >
-        <ChevronRight aria-hidden className="size-3 shrink-0" />1 idle
+        <AppFrameStateRows
+          tasks={props.tasks.slice(0, -1)}
+          joined={props.joined}
+        />
       </span>
+      <AppFrameProjectHeader name="No project" color={null} />
+      <AppFrameStateRows tasks={props.tasks.slice(-1)} joined={props.joined} />
     </>
   );
 }
 
+function AppFrameStateRows(props: {
+  readonly tasks: ReadonlyArray<AppFrameTask>;
+  readonly joined: SheetJoin | null;
+}): ReactNode {
+  return APP_FRAME_MARKS.flatMap((mark) =>
+    props.tasks
+      .filter((task) => appFrameMarkOf(task) === mark)
+      .map((task) => (
+        <span
+          key={task.id}
+          {...joinedAttribute(task.active ? props.joined : null)}
+          className={cn(
+            "flex items-center",
+            SIDE_TAB_ROW_CLASS,
+            SIDE_STRIP_NESTED_ROW_CLASS,
+            mark === "seen" ? "text-muted-foreground" : "text-foreground",
+            task.active && cn("text-foreground", SIDE_TAB_ACTIVE_CLASS),
+          )}
+        >
+          <StripTaskMark mark={mark} />
+          <span
+            className={cn(
+              SIDE_TAB_TITLE_CLASS,
+              "min-w-0 flex-1 truncate",
+              mark === "needs-input" && "font-semibold",
+            )}
+          >
+            {task.label}
+          </span>
+        </span>
+      )),
+  );
+}
+
+/** The picture's marks in the By project view, in its order. */
+const APP_FRAME_MARKS: ReadonlyArray<TaskMark> = [
+  "needs-input",
+  "seen",
+  "running",
+];
+
+function appFrameMarkOf(task: AppFrameTask): TaskMark {
+  switch (appFrameSectionOf(task)) {
+    case "needs-you":
+      return "needs-input";
+    case "working":
+      return "running";
+    default:
+      return "seen";
+  }
+}
+
 /**
- * A project's header, or with no colour the "No project" one, open: its
- * chevron, its dot or the dot's width, its name, and its tasks' states.
+ * A project's header, or with no colour the "No project" one, open: the line
+ * that its name, its dot or the dot's width, and its chevron end.
  */
 function AppFrameProjectHeader(props: {
   readonly name: string;
   readonly color: string | null;
-  readonly tally: StripStateTally | null;
 }): ReactNode {
   return (
-    <span className={cn(SIDE_STRIP_PROJECT_HEADER_CLASS, "flex items-end")}>
+    <span
+      className={cn(
+        SIDE_STRIP_PROJECT_HEADER_CLASS,
+        SIDE_STRIP_PROJECT_HEADER_ROW_CLASS,
+      )}
+    >
+      <span className={SIDE_STRIP_PROJECT_LINE_CLASS} />
+      <span
+        className={cn(
+          SIDE_TAB_TITLE_CLASS,
+          "flex min-w-0 items-center gap-2 px-1.5",
+          props.color === null && "font-medium text-muted-foreground",
+        )}
+      >
+        <span className="min-w-0 truncate">{props.name}</span>
+        {props.color === null ? (
+          <span className="size-2.5 shrink-0" />
+        ) : (
+          <OrganizationDot color={props.color} />
+        )}
+      </span>
       <span
         className={cn(
           SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS,
@@ -519,23 +573,6 @@ function AppFrameProjectHeader(props: {
         )}
       >
         <ChevronRight aria-hidden className="size-3 rotate-90" />
-      </span>
-      <span
-        className={cn(
-          SIDE_TAB_TITLE_CLASS,
-          "flex h-8 min-w-0 flex-1 items-center gap-2 ps-1 pe-2",
-          props.color === null && "font-medium text-muted-foreground",
-        )}
-      >
-        {props.color === null ? (
-          <span className="size-2.5 shrink-0" />
-        ) : (
-          <OrganizationDot color={props.color} />
-        )}
-        <span className="min-w-0 flex-1 truncate">{props.name}</span>
-        {props.tally === null ? null : (
-          <StripStateTallyMarks tally={props.tally} />
-        )}
       </span>
     </span>
   );
@@ -585,7 +622,6 @@ function AppFrameSectionedRows(props: {
               task={task}
               joined={props.joined}
               section={section}
-              nested={false}
             />
             {task.active ? <AppFrameLiveAgents /> : null}
           </Fragment>
@@ -597,16 +633,14 @@ function AppFrameSectionedRows(props: {
 
 /**
  * An expanded task row: the title, flush to the row's padding, and the meter
- * while more than one agent is live. In the Activity and By project views
- * (`section` set) it has its state's height and weight, and the Needs you row is the two-line
- * one the strip draws for a task waiting on a reply.
+ * while more than one agent is live. In the Activity view (`section` set) it has
+ * its state's height and weight, and the Needs you row is the two-line one the
+ * strip draws for a task waiting on a reply.
  */
 function AppFrameTaskRow(props: {
   readonly task: AppFrameTask;
   readonly joined: SheetJoin | null;
   readonly section: StripSection | null;
-  /** Under a project's header, so it starts where the header's name does. */
-  readonly nested: boolean;
 }): ReactNode {
   const { task, section } = props;
   const twoLine = section === "needs-you";
@@ -620,7 +654,6 @@ function AppFrameTaskRow(props: {
       className={cn(
         "flex items-center",
         SIDE_TAB_ROW_CLASS,
-        props.nested && SIDE_STRIP_NESTED_ROW_CLASS,
         twoLine && SIDE_TAB_TWO_LINE_ROW_CLASS,
         section === null || section === "idle"
           ? "text-muted-foreground"

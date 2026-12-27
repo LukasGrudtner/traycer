@@ -20,23 +20,26 @@ import { StripSectionsContext } from "./strip-sections-context";
 import {
   finishedTasksOf,
   settledReviews,
-  withKeptReviews,
+  projectSectionsOf,
 } from "./strip-task-reviews";
 import type { ToReviewRow } from "./strip-sections";
+import { useRecordTaskActivity } from "./use-record-task-activity";
 
 /**
- * The By project view's sections: a finished task stays in To review after it
- * is opened, until the person marks it reviewed or it runs again. Records the
- * finishes and gives the rows their "Mark reviewed". Mount it under the strip's
- * `StripSectionsScope`, whose own sections the counts outside the list keep.
+ * The By project view's sections: a failed task stays so after it is opened,
+ * until the person marks it reviewed or it runs again. Records the finishes and
+ * when each task was last active, and gives the rows' menus their "Mark
+ * reviewed". Mount it under the strip's `StripSectionsScope`, whose own sections
+ * the counts outside the list keep.
  */
 export function StripReviewScope(props: {
   readonly children: ReactNode;
 }): ReactNode {
   const unread = use(StripSectionsContext);
   const reviews = useTaskReviewsStore((state) => state.reviews);
+  useRecordTaskActivity(unread);
   const sections = useMemo(
-    () => withKeptReviews(unread, reviews),
+    () => projectSectionsOf(unread, reviews),
     [unread, reviews],
   );
   useEffect(() => {

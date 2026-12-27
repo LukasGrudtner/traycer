@@ -7,5 +7,5 @@ export interface StripReview {
   readonly markAllReviewed: (() => void) | null;
 }
 
-/** `null` outside the By project view, whose finished tasks wait for a review. */
+/** `null` outside the By project view, whose menus have the review. */
 export const StripReviewContext = createContext<StripReview | null>(null);

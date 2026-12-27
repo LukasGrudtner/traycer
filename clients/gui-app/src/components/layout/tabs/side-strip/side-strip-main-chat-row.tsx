@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
-import { MainChatLabel } from "@/components/projects/main-chat-label";
+import { MainChatGlyph } from "@/components/projects/main-chat-label";
 import { Button } from "@/components/ui/button";
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
 import { useOpenProjectMainChat } from "@/hooks/projects/use-open-project-main-chat";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import {
   SIDE_STRIP_NESTED_ROW_CLASS,
+  SIDE_STRIP_TASK_MARK_CLASS,
   SIDE_TAB_HOVER_CLASS,
   SIDE_TAB_ROW_CLASS,
   SIDE_TAB_TITLE_CLASS,
@@ -33,6 +34,15 @@ export function SideStripMainChatRow(props: {
     SIDE_STRIP_NESTED_ROW_CLASS,
     SIDE_TAB_TITLE_CLASS,
   );
+  // The glyph takes the marks' slot, so the name starts where the tasks' do.
+  const label = (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className={SIDE_STRIP_TASK_MARK_CLASS}>
+        <MainChatGlyph />
+      </span>
+      <span className="truncate">Main chat</span>
+    </span>
+  );
   if (!props.gone) {
     return (
       <button
@@ -46,7 +56,7 @@ export function SideStripMainChatRow(props: {
         )}
         onClick={() => openMainChat(mainChat)}
       >
-        <MainChatLabel />
+        {label}
       </button>
     );
   }
@@ -55,7 +65,7 @@ export function SideStripMainChatRow(props: {
       data-testid={`side-strip-main-chat-${project.id}`}
       className={rowClass}
     >
-      <MainChatLabel />
+      {label}
       <span className="min-w-0 flex-1 truncate text-ui-xs">
         No longer available
       </span>
