@@ -15,7 +15,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useOrganization } from "@/hooks/organization/organization-context";
 import type {
   TaskCloseIntent,
   TaskLifecycle,
@@ -48,19 +47,9 @@ export function EpicLifecycleAction(props: {
 }): ReactNode {
   return (
     <StatusRowChromeBoundary label="task state">
-      <EpicLifecycleActionBody epicId={props.epicId} tabId={props.tabId} />
+      <EpicLifecycleMenu epicId={props.epicId} tabId={props.tabId} />
     </StatusRowChromeBoundary>
   );
-}
-
-function EpicLifecycleActionBody(props: {
-  readonly epicId: string;
-  readonly tabId: string;
-}): ReactNode {
-  const view = useOrganization()?.view;
-  // A closed task would read "Open" until its labels arrive.
-  if (view === undefined) return null;
-  return <EpicLifecycleMenu epicId={props.epicId} tabId={props.tabId} />;
 }
 
 function EpicLifecycleMenu(props: {
@@ -72,9 +61,10 @@ function EpicLifecycleMenu(props: {
     const tab = s.tabsById[tabId];
     return tab?.epicId === epicId ? tab.name : "";
   });
-  const canEdit = isEditableRole(useEpicPermissionRole());
+  const role = useEpicPermissionRole();
   const task = useTaskClose(epicId, tabName);
-  if (!task.markable) return null;
+  // A closed task would read "Open" until its labels arrive.
+  if (!task.markable || !task.loaded) return null;
   const { label, icon: StateIcon } = STATES[task.state];
   return (
     <DropdownMenu>
@@ -103,7 +93,8 @@ function EpicLifecycleMenu(props: {
       <DropdownMenuContent align="end" className="w-[min(90vw,18rem)]">
         <TaskLifecycleEntries
           task={task}
-          canEdit={canEdit}
+          canEdit={isEditableRole(role)}
+          roleKnown={role !== null}
           dropdown
           descriptions={CLOSE_DESCRIPTIONS}
           onReopen={null}

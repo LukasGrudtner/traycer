@@ -305,6 +305,25 @@ describe("useTaskClose", () => {
       expect(result.current.pending).toBe(false);
     });
 
+    it("moves from a task's only tab to its neighbour, and records a single close", async () => {
+      const host = account([]);
+      const tabId = await openTaskTab();
+      await goTo(epicPathname({ epicId: "task", tabId }));
+      const { result } = renderClose(host, "Alpha");
+
+      act(() => {
+        result.current.requestClose("done");
+      });
+
+      await waitFor(() => {
+        expect(openTasks()).toEqual(["other"]);
+        expect(router.state.location.pathname).toMatch(/^\/epics\/other\//);
+      });
+      expect(useTabRecoveryHistory.getState().entries).toMatchObject([
+        { bulk: false },
+      ]);
+    });
+
     it.each([
       { where: "one of them on screen", onScreen: true },
       { where: "neither on screen", onScreen: false },

@@ -45,6 +45,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import type { TaskClose } from "@/hooks/tasks/use-task-close";
 import type { ReactNode } from "react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -158,6 +159,8 @@ const testState = vi.hoisted(() => ({
    * rendered at all - so only a case that stages a supported one sees it.
    */
   organization: null as StagedOrganization | null,
+  /** What every task's state is and whether it can be changed. */
+  taskClose: null as Pick<TaskClose, "state" | "canChange" | "loaded"> | null,
   /** What a row's Reopen and the window it is in did, in order. */
   reopenSteps: [] as string[],
   /** What a row's organization chip opens, so a case reads the `canEdit` it asked for. */
@@ -174,13 +177,14 @@ vi.mock(
   }),
 );
 
-// Reopening goes to the host, which this suite does not mount. Every task here
-// is closed, so its menu offers Reopen.
+// Reopening goes to the host, which this suite does not mount. A task can't be
+// closed at all unless a case stages its state.
 vi.mock("@/hooks/tasks/use-task-close", () => ({
   useTaskClose: (taskId: string) => ({
-    state: "done",
-    markable: true,
-    canChange: true,
+    state: testState.taskClose?.state ?? "open",
+    markable: testState.taskClose !== null,
+    canChange: testState.taskClose?.canChange ?? false,
+    loaded: testState.taskClose?.loaded ?? false,
     pending: false,
     requestClose: () => undefined,
     reopen: () => {
@@ -609,6 +613,7 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
     testState.backfillTasks = new Map<string, ListTaskLight>();
     testState.backfillIdCalls = [];
     testState.organization = null;
+    testState.taskClose = null;
     testState.reopenSteps = [];
     testState.openOrganizationDialog.mockReset();
     tabNavigationMocks.activateTabIntent.mockReset();
@@ -630,6 +635,7 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
     async ({ layout, width }) => {
       setViewportWidth(width);
       testState.organization = supportedOrganization([]);
+      testState.taskClose = { state: "done", canChange: true, loaded: true };
       renderPanelWithCallbacks("page", "/", {
         onOpenItem: null,
         onSelectEpic: (epicId) => {
@@ -2092,13 +2098,14 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
     });
   });
 
-  it("offers only Reopen and Project from the row's menu before the host has answered", async () => {
+  it("offers only Project, and closing the task later, from the row's menu before the host has answered", async () => {
     testState.organization = {
       ...supportedOrganization([]),
       supported: false,
       hostSupport: null,
       view: undefined,
     };
+    testState.taskClose = { state: "open", canChange: false, loaded: false };
     renderPanel("page", "/");
 
     await userEvent.setup().click(
@@ -2108,7 +2115,13 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
     );
 
     expect(
-      screen.getAllByRole("menuitem").map((item) => item.textContent),
-    ).toEqual(["Reopen", "Project"]);
+      screen
+        .getAllByRole("menuitem")
+        .map((item) => [item.textContent, item.getAttribute("aria-disabled")]),
+    ).toEqual([
+      ["Mark done", "true"],
+      ["Dismiss task", "true"],
+      ["Project", null],
+    ]);
   });
 });

@@ -244,6 +244,7 @@ describe("organization Revision 2", () => {
     render(
       <TaskOrganizationDropdown
         taskId="task-1"
+        roleKnown
         canEdit
         title="Task"
         onReopen={null}
@@ -305,6 +306,7 @@ describe("organization Revision 2", () => {
     render(
       <TaskOrganizationDropdown
         taskId="closed-task"
+        roleKnown
         canEdit
         title="Closed task"
         onReopen={null}
@@ -350,6 +352,7 @@ describe("organization Revision 2", () => {
     render(
       <TaskOrganizationDropdown
         taskId="closed-again"
+        roleKnown
         canEdit
         title="Closed again"
         onReopen={null}
@@ -378,6 +381,7 @@ describe("organization Revision 2", () => {
     render(
       <TaskOrganizationDropdown
         taskId="task-1"
+        roleKnown
         canEdit
         title="Task"
         onReopen={null}
@@ -427,6 +431,7 @@ describe("organization Revision 2", () => {
             canEdit
             title="Task"
             localHomed={false}
+            roleKnown
             onEditGroup={null}
             onReopen={null}
           />
@@ -965,6 +970,7 @@ describe("TaskOrganizationMenu while the host connection is not ready", () => {
             canEdit
             title="Task"
             localHomed={false}
+            roleKnown
             onEditGroup={null}
             onReopen={null}
           />

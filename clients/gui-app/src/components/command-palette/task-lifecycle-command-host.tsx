@@ -24,16 +24,16 @@ function TaskLifecycleCommandPublisher(props: {
   const { taskId } = props;
   const title = useRegisteredEpicTitle(taskId) ?? "";
   const role = useRegisteredEpicPermissionRole(taskId);
-  const { state, markable, canChange, requestClose, reopen } = useTaskClose(
-    taskId,
-    title,
-  );
+  const { state, markable, loaded, canChange, requestClose, reopen } =
+    useTaskClose(taskId, title);
+  // A closed task would offer to be closed again until its labels arrive.
+  const listed = markable && loaded;
   const canEdit = isEditableRole(role);
   const enabled = canEdit && canChange;
   // With no role yet, what the person may do isn't known.
   const needsEditAccess = !canEdit && role !== null && canChange;
   useLayoutEffect(() => {
-    if (!markable) return;
+    if (!listed) return;
     useTaskLifecycleCommandStore.setState({
       commands: {
         taskId,
@@ -45,6 +45,6 @@ function TaskLifecycleCommandPublisher(props: {
       },
     });
     return () => useTaskLifecycleCommandStore.setState({ commands: null });
-  }, [markable, taskId, state, enabled, needsEditAccess, requestClose, reopen]);
+  }, [listed, taskId, state, enabled, needsEditAccess, requestClose, reopen]);
   return null;
 }

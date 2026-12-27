@@ -38,6 +38,7 @@ function openContextMenu(
             taskId="task"
             title="Alpha"
             canEdit
+            roleKnown
             localHomed={false}
             dropdown={false}
             onReopen={() => onReopen(host.state.sent.length)}

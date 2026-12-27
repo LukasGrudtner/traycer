@@ -10,6 +10,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import {
   createMemoryHistory,
@@ -17,6 +18,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PermissionRole } from "@traycer/protocol/host/epic/unary-schemas";
 import { CommandPalette } from "@/components/command-palette/command-palette";
@@ -132,8 +134,8 @@ function commands(): string[] {
   );
 }
 
-function row(label: string): Element {
-  const option = screen.getByText(label).closest("[cmdk-item]");
+function row(label: string): HTMLElement {
+  const option = screen.getByText(label).closest<HTMLElement>("[cmdk-item]");
   if (option === null) throw new Error(`no row for ${label}`);
   return option;
 }
@@ -225,6 +227,48 @@ describe("the palette's closing commands", () => {
 
     expect(row("Mark done").getAttribute("aria-disabled")).toBe("true");
     expect(screen.queryByText(NO_ACCESS)).toBeNull();
+  });
+
+  it("still pin while off, and do nothing when chosen", async () => {
+    // Tailwind's rule for the class: this suite loads no stylesheet.
+    const style = document.createElement("style");
+    style.textContent = `[class~="data-[disabled=true]:pointer-events-none"][data-disabled="true"] { pointer-events: none }`;
+    document.head.append(style);
+    const host = account();
+    renderApp(host);
+    showTask("open-task", "viewer");
+    openPalette();
+    const pin = () =>
+      within(row("Mark done")).getByRole("button", { name: /command$/ });
+
+    await userEvent.click(pin());
+    expect(useCommandPaletteStore.getState().pinnedIds).toEqual([
+      "task-lifecycle:done",
+    ]);
+    await userEvent.click(pin());
+    expect(useCommandPaletteStore.getState().pinnedIds).toEqual([]);
+
+    await userEvent.click(screen.getByText("Mark done"));
+    expect(useCommandPaletteStore.getState().open).toBe(true);
+    expect(host.state.sent).toEqual([]);
+    style.remove();
+  });
+
+  it("are listed once the task's own labels arrive", async () => {
+    const host = createOrganizationAccount({ catalog: [DONE], taskLabels: {} });
+    host.holdUnseen("done-task", [applied(DONE)]);
+    renderApp(host);
+    showTask("done-task", "editor");
+    openPalette();
+    expect(commands()).toEqual([]);
+
+    act(() => {
+      host.frame();
+    });
+
+    await waitFor(() => {
+      expect(commands()).toEqual(["Reopen"]);
+    });
   });
 
   it("are not listed with no task open", () => {

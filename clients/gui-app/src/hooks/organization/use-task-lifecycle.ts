@@ -339,6 +339,8 @@ export function useTaskLifecycle(taskId: string): {
   readonly canChange: boolean;
   /** Whether a change of this task is on its way, whichever control sent it. */
   readonly pending: boolean;
+  /** Whether this task's labels have arrived. Until then `state` is a guess. */
+  readonly loaded: boolean;
 } {
   const organization = useOrganization();
   const localHome = useRegisteredEpicLocalHome(taskId);
@@ -355,5 +357,6 @@ export function useTaskLifecycle(taskId: string): {
     markable,
     canChange: markable && canChangeLabels(organization) && !pending,
     pending,
+    loaded: labelsOf(organization?.view, taskId) !== undefined,
   };
 }

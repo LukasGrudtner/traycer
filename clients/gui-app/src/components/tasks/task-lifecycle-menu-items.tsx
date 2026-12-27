@@ -25,6 +25,8 @@ export function TaskLifecycleMenuItems(props: {
   readonly taskId: string;
   readonly title: string;
   readonly canEdit: boolean;
+  /** Whether `canEdit` is an answer yet, or false for want of one. */
+  readonly roleKnown: boolean;
   /** What the menu's host knows of a task with no open session. */
   readonly localHomed: boolean;
   readonly dropdown: boolean;
@@ -38,6 +40,7 @@ export function TaskLifecycleMenuItems(props: {
     <TaskLifecycleEntries
       task={task}
       canEdit={props.canEdit}
+      roleKnown={props.roleKnown}
       dropdown={props.dropdown}
       descriptions={null}
       onReopen={props.onReopen}
@@ -52,18 +55,19 @@ export function TaskLifecycleMenuItems(props: {
 export function TaskLifecycleEntries(props: {
   readonly task: TaskClose;
   readonly canEdit: boolean;
+  readonly roleKnown: boolean;
   readonly dropdown: boolean;
   /** A second line for each way of closing, where the menu explains them. */
   readonly descriptions: Readonly<Record<TaskCloseIntent, string>> | null;
   readonly onReopen: (() => void) | null;
 }): ReactNode {
-  const { task, canEdit, dropdown, descriptions, onReopen } = props;
+  const { task, canEdit, roleKnown, dropdown, descriptions, onReopen } = props;
   const needsAccessId = useId();
-  // Whether the person may edit is only known while the account can be reached.
-  const needsAccess = !canEdit && task.canChange;
+  const ready = task.loaded && task.canChange;
+  const needsAccess = !canEdit && roleKnown && ready;
   const shared = {
     dropdown,
-    disabled: !canEdit || !task.canChange,
+    disabled: !canEdit || !ready,
     pending: task.pending,
     disabledReasonId: needsAccess ? needsAccessId : null,
   };

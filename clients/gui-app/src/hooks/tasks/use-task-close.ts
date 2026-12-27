@@ -21,6 +21,8 @@ export interface TaskClose {
   readonly canChange: boolean;
   /** Whether a change of this task is on its way, whichever control sent it. */
   readonly pending: boolean;
+  /** Whether this task's labels have arrived. Until then `state` is a guess. */
+  readonly loaded: boolean;
   /** Closes the task, then its tabs in this window. */
   readonly requestClose: (intent: TaskCloseIntent) => void;
   /** Opens the task again, then shows its tab. */
@@ -38,7 +40,8 @@ export interface TaskClose {
  * It doesn't know whether the person may edit the task: the control checks.
  */
 export function useTaskClose(taskId: string, title: string): TaskClose {
-  const { state, markable, canChange, pending } = useTaskLifecycle(taskId);
+  const { state, markable, canChange, pending, loaded } =
+    useTaskLifecycle(taskId);
   const setTaskLifecycle = useSetTaskLifecycle();
   const closeTaskTabs = useCloseTaskTabs();
   const navigate = useNavigate();
@@ -76,5 +79,13 @@ export function useTaskClose(taskId: string, title: string): TaskClose {
     title,
   ]);
 
-  return { state, markable, canChange, pending, requestClose, reopen };
+  return {
+    state,
+    markable,
+    canChange,
+    pending,
+    loaded,
+    requestClose,
+    reopen,
+  };
 }

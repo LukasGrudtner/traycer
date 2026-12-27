@@ -66,6 +66,8 @@ function useEditGroupAction(
 export function TaskOrganizationMenu(props: {
   readonly taskId: string;
   readonly canEdit: boolean;
+  /** Whether `canEdit` is an answer yet, or false for want of one. */
+  readonly roleKnown: boolean;
   /** What the menu's host knows of a task with no open session. */
   readonly localHomed: boolean;
   readonly title: string | undefined;
@@ -96,6 +98,7 @@ export function TaskOrganizationMenu(props: {
       taskId={props.taskId}
       title={props.title ?? ""}
       canEdit={props.canEdit}
+      roleKnown={props.roleKnown}
       localHomed={props.localHomed}
       dropdown={props.dropdown === true}
       onReopen={props.onReopen}
@@ -271,6 +274,7 @@ export function TaskOrganizationMenu(props: {
 export function TaskOrganizationDropdown(props: {
   readonly taskId: string;
   readonly canEdit: boolean;
+  readonly roleKnown: boolean;
   readonly title: string;
   readonly onReopen: (() => void) | null;
 }) {
@@ -318,6 +322,7 @@ export function HistoryTaskOrganizationMenu({
     <TaskOrganizationMenu
       taskId={item.epicId}
       canEdit={canEdit}
+      roleKnown={item.permissionRole !== null}
       localHomed={false}
       title={item.title}
       onEditGroup={null}
@@ -341,6 +346,7 @@ export function HistoryOrganizationDropdown({
     <TaskOrganizationDropdown
       taskId={item.epicId}
       canEdit={canEdit}
+      roleKnown={item.permissionRole !== null}
       title={item.title}
       onReopen={onReopen}
     />

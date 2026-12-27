@@ -752,6 +752,29 @@ describe("useTaskLifecycle", () => {
       markable: hostSupport,
       canChange: false,
       pending: false,
+      loaded: true,
+    });
+  });
+
+  it("is loaded, and only then known to be done, once the task's labels arrive", async () => {
+    // The account's view arrives before a task's own labels.
+    const host = createOrganizationAccount({ catalog: [DONE], taskLabels: {} });
+    host.holdUnseen("task-1", [applied(DONE)]);
+    const { result } = mount(host);
+    expect(result.current.first).toMatchObject({
+      state: "open",
+      loaded: false,
+    });
+
+    act(() => {
+      host.frame();
+    });
+
+    await waitFor(() => {
+      expect(result.current.first).toMatchObject({
+        state: "done",
+        loaded: true,
+      });
     });
   });
 
@@ -766,6 +789,7 @@ describe("useTaskLifecycle", () => {
       markable: false,
       canChange: false,
       pending: false,
+      loaded: true,
     });
 
     act(() => {
@@ -778,6 +802,7 @@ describe("useTaskLifecycle", () => {
         markable: true,
         canChange: true,
         pending: false,
+        loaded: true,
       });
     });
   });

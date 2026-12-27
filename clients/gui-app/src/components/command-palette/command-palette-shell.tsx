@@ -328,6 +328,9 @@ function GroupBlock(props: GroupBlockProps) {
             keywords={[...item.keywords]}
             disabled={item.disabled === true}
             onSelect={() => onSelect(item)}
+            // cmdk itself ignores a click on a disabled row; the pointer still
+            // has to reach its pin.
+            className="data-[disabled=true]:pointer-events-auto"
           >
             <span className="truncate">{item.label}</span>
             {/* Why the row is off; one that is on needs no more than its label. */}

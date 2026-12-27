@@ -184,6 +184,38 @@ describe("<CommandPalette />", () => {
     });
   });
 
+  it.each([
+    { where: "a page would end", off: 3, lands: 4 },
+    { where: "the list ends", off: -1, lands: -2 },
+  ])(
+    "passes over a disabled row where $where, and comes back",
+    async ({ off, lands }) => {
+      render(wrap(<div>app</div>));
+      act(() => {
+        useCommandPaletteStore.getState().setOpen(true);
+      });
+      const list = await screen.findByTestId("command-palette-list");
+      const rows = getVisibleCommandRows(document.body);
+      expect(rows.length).toBeGreaterThan(5);
+      installPaletteListLayout(list, rows);
+      rows.at(off)?.setAttribute("aria-disabled", "true");
+      const input = getCommandSearchInput();
+      const pages = off === -1 ? rows.length : 1;
+
+      for (let page = 0; page < pages; page++)
+        fireEvent.keyDown(input, { key: "PageDown" });
+      await waitFor(() => {
+        expect(rows.at(lands)?.getAttribute("data-selected")).toBe("true");
+      });
+
+      for (let page = 0; page < pages; page++)
+        fireEvent.keyDown(input, { key: "PageUp" });
+      await waitFor(() => {
+        expect(rows[0].getAttribute("data-selected")).toBe("true");
+      });
+    },
+  );
+
   it("closes when the store flips to closed", async () => {
     render(wrap(<div>app</div>));
     act(() => {

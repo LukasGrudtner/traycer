@@ -57,7 +57,11 @@ const ENTRY = /^(Mark done|Dismiss task|Reopen)$/;
 
 function openMenu(
   host: OrganizationAccount,
-  props: { readonly canEdit: boolean; readonly localHomed: boolean },
+  props: {
+    readonly canEdit: boolean;
+    readonly roleKnown: boolean;
+    readonly localHomed: boolean;
+  },
 ): void {
   render(
     <host.Provider>
@@ -67,6 +71,7 @@ function openMenu(
             taskId="epic-a"
             title="Alpha"
             canEdit={props.canEdit}
+            roleKnown={props.roleKnown}
             localHomed={props.localHomed}
             dropdown
             onEditGroup={null}
@@ -107,7 +112,11 @@ describe("a task menu's closing entries", () => {
     { state: "done", labels: [DONE] },
     { state: "dismissed", labels: [DISMISSED] },
   ])("lead the menu as Reopen alone for a $state task", ({ labels }) => {
-    openMenu(account(labels), { canEdit: true, localHomed: false });
+    openMenu(account(labels), {
+      canEdit: true,
+      roleKnown: true,
+      localHomed: false,
+    });
 
     expect(names(entries())).toEqual(["Reopen"]);
     expect(screen.getAllByRole("menuitem")[0]).toBe(entries()[0]);
@@ -119,7 +128,7 @@ describe("a task menu's closing entries", () => {
     { pick: "Reopen", labels: [DISMISSED], becomes: "open" },
   ])("$pick makes the task $becomes", async ({ pick, labels, becomes }) => {
     const host = account(labels);
-    openMenu(host, { canEdit: true, localHomed: false });
+    openMenu(host, { canEdit: true, roleKnown: true, localHomed: false });
 
     await userEvent.click(screen.getByRole("menuitem", { name: pick }));
 
@@ -129,7 +138,11 @@ describe("a task menu's closing entries", () => {
   });
 
   it("lead the menu as Mark done and Dismiss task for an open task", () => {
-    openMenu(account([]), { canEdit: true, localHomed: false });
+    openMenu(account([]), {
+      canEdit: true,
+      roleKnown: true,
+      localHomed: false,
+    });
 
     expect(names(screen.getAllByRole("menuitem").slice(0, 3))).toEqual([
       "Mark done",
@@ -141,7 +154,11 @@ describe("a task menu's closing entries", () => {
   });
 
   it("are disabled without edit access, and say so", () => {
-    openMenu(account([]), { canEdit: false, localHomed: false });
+    openMenu(account([]), {
+      canEdit: false,
+      roleKnown: true,
+      localHomed: false,
+    });
 
     expect(names(entries())).toEqual(["Mark done", "Dismiss task"]);
     expect(disabled(entries())).toEqual([true, true]);
@@ -159,17 +176,44 @@ describe("a task menu's closing entries", () => {
     const host = account([]);
     host.state.supported = supported;
 
-    openMenu(host, { canEdit, localHomed: false });
+    openMenu(host, { canEdit, roleKnown: true, localHomed: false });
 
     expect(disabled(entries())).toEqual([true, true]);
     expect(screen.queryByText(NO_ACCESS)).toBeNull();
   });
 
-  it("are disabled while the task's labels are loading", () => {
+  it("are disabled without a word while the person's role is not known", () => {
+    openMenu(account([]), {
+      canEdit: false,
+      roleKnown: false,
+      localHomed: false,
+    });
+
+    expect(disabled(entries())).toEqual([true, true]);
+    expect(screen.queryByText(NO_ACCESS)).toBeNull();
+  });
+
+  // A viewer, so that a missing right isn't blamed for the wait.
+  it.each([true, false])(
+    "are disabled without a word before the task's own labels arrive, with edit access %s",
+    (canEdit) => {
+      const host = createOrganizationAccount({
+        catalog: [DONE],
+        taskLabels: {},
+      });
+
+      openMenu(host, { canEdit, roleKnown: true, localHomed: false });
+
+      expect(disabled(entries())).toEqual([true, true]);
+      expect(screen.queryByText(NO_ACCESS)).toBeNull();
+    },
+  );
+
+  it("are disabled while the account's view is loading", () => {
     const host = account([]);
     host.state.loaded = false;
 
-    openMenu(host, { canEdit: true, localHomed: false });
+    openMenu(host, { canEdit: true, roleKnown: true, localHomed: false });
 
     expect(disabled(entries())).toEqual([true, true]);
     expect(screen.queryByText(NO_ACCESS)).toBeNull();
@@ -179,7 +223,7 @@ describe("a task menu's closing entries", () => {
     const host = account([DONE]);
     const answer = Promise.withResolvers<void>();
     host.state.answer = answer.promise;
-    openMenu(host, { canEdit: true, localHomed: false });
+    openMenu(host, { canEdit: true, roleKnown: true, localHomed: false });
     expect(entries()[0].querySelector("svg")).not.toBeNull();
 
     await userEvent.click(entries()[0]);
@@ -204,7 +248,7 @@ describe("a task menu's closing entries", () => {
     host.state.hostSupport = false;
     host.state.loaded = false;
 
-    openMenu(host, { canEdit: true, localHomed: false });
+    openMenu(host, { canEdit: true, roleKnown: true, localHomed: false });
 
     expect(entries()).toEqual([]);
     expect(
@@ -215,7 +259,7 @@ describe("a task menu's closing entries", () => {
   });
 
   it("are not drawn for a task its host knows to be local, with no open session", () => {
-    openMenu(account([]), { canEdit: true, localHomed: true });
+    openMenu(account([]), { canEdit: true, roleKnown: true, localHomed: true });
 
     expect(entries()).toEqual([]);
   });
@@ -225,7 +269,7 @@ describe("a task menu's closing entries", () => {
       durabilityStatus: "local" as "local" | null,
     }));
     sessions.handles.set("epic-a", { store: session });
-    openMenu(account([]), { canEdit: true, localHomed: true });
+    openMenu(account([]), { canEdit: true, roleKnown: true, localHomed: true });
     expect(entries()).toEqual([]);
 
     act(() => {

@@ -39,7 +39,7 @@ function account(labels: LabelDefinition[]): OrganizationAccount {
 /** The status row's control over an open session of "task". */
 function renderAction(
   host: OrganizationAccount,
-  session: { readonly role: PermissionRole; readonly local: boolean },
+  session: { readonly role: PermissionRole | null; readonly local: boolean },
 ): void {
   const handle = __getOpenEpicRegistryForTests().acquireMounted("task", () =>
     openStoreForTest({
@@ -171,6 +171,34 @@ describe("EpicLifecycleAction", () => {
     expect(
       screen.getByText("You need edit access to change this task."),
     ).toBeTruthy();
+  });
+
+  it("doesn't blame a missing right before the role is known", async () => {
+    renderAction(account([]), { role: null, local: false });
+
+    await userEvent.click(trigger());
+
+    expect(
+      screen
+        .getByRole("menuitem", { name: "Mark done" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(screen.queryByText(/edit access/)).toBeNull();
+  });
+
+  it("appears with the task's own labels, which follow the account's", async () => {
+    const host = createOrganizationAccount({ catalog: [DONE], taskLabels: {} });
+    host.holdUnseen("task", [applied(DONE)]);
+    renderAction(host, EDITOR);
+    expect(screen.queryByRole("button")).toBeNull();
+
+    act(() => {
+      host.frame();
+    });
+
+    await waitFor(() => {
+      expect(trigger().textContent).toBe("Done");
+    });
   });
 
   it.each([
