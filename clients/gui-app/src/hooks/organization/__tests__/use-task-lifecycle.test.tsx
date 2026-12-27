@@ -1,0 +1,523 @@
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createStore } from "zustand/vanilla";
+import { recordNegotiatedHostMethods } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
+import { mockLocalHostEntry } from "@traycer-clients/shared/host-client/mock/mock-host-directory";
+import type { OrganizationView } from "@traycer/protocol/host/organization/contracts";
+import type { LabelDefinition } from "@traycer/protocol/host/organization/schemas";
+import {
+  taskLifecycleOf,
+  useSetTaskLifecycle,
+  useTaskLifecycle,
+  type TaskLifecycle,
+} from "@/hooks/organization/use-task-lifecycle";
+import {
+  ACCOUNT_ID,
+  applied,
+  createOrganizationAccount,
+  customLabel,
+  type OrganizationAccount,
+} from "./organization-account-fixture";
+
+/** The open task sessions, by task. */
+const sessions = vi.hoisted(() => ({ handles: new Map<string, object>() }));
+vi.mock("@/lib/registries/epic-session-registry", () => ({
+  getOpenEpicRegistry: () => ({
+    subscribe: () => () => undefined,
+    peek: (epicId: string) => sessions.handles.get(epicId) ?? null,
+  }),
+  getEpicSessionHandleHostId: () => null,
+  getEpicSessionHostId: () => null,
+}));
+
+const DONE = customLabel("l-done", "done", ACCOUNT_ID);
+const GONE = customLabel("l-gone", "Dismissed", ACCOUNT_ID);
+
+function viewWith(taskId: string, labels: LabelDefinition[]): OrganizationView {
+  return {
+    catalog: [],
+    groups: { version: "0", groups: [], memberships: [] },
+    appearances: [],
+    taskLabels: { [taskId]: { labels: labels.map(applied), removed: [] } },
+    ready: true,
+    authenticationRequired: false,
+    pending: [],
+    failures: [],
+  };
+}
+
+describe("taskLifecycleOf", () => {
+  it.each([
+    { name: " dOnE ", ownerId: ACCOUNT_ID, kind: "custom", state: "done" },
+    {
+      name: " disMISSED ",
+      ownerId: ACCOUNT_ID,
+      kind: "custom",
+      state: "dismissed",
+    },
+    { name: "Done", ownerId: "someone-else", kind: "custom", state: "open" },
+    {
+      name: "Dismissed",
+      ownerId: "someone-else",
+      kind: "custom",
+      state: "open",
+    },
+    { name: "Done", ownerId: ACCOUNT_ID, kind: "system", state: "open" },
+    { name: "Done soon", ownerId: ACCOUNT_ID, kind: "custom", state: "open" },
+    { name: "archived", ownerId: ACCOUNT_ID, kind: "custom", state: "open" },
+  ] as const)(
+    "reads a $kind label '$name' of $ownerId as $state",
+    ({ name, ownerId, kind, state }) => {
+      const label = { ...customLabel("l", name, ownerId), kind };
+
+      expect(
+        taskLifecycleOf(viewWith("task-1", [label]), ACCOUNT_ID, "task-1"),
+      ).toBe(state);
+    },
+  );
+
+  it("reads Dismissed when both labels are present", () => {
+    expect(
+      taskLifecycleOf(viewWith("task-1", [DONE, GONE]), ACCOUNT_ID, "task-1"),
+    ).toBe("dismissed");
+  });
+
+  it("reads labels not loaded yet as open", () => {
+    expect(taskLifecycleOf(undefined, ACCOUNT_ID, "task-1")).toBe("open");
+    expect(
+      taskLifecycleOf(viewWith("task-2", [DONE]), ACCOUNT_ID, "task-1"),
+    ).toBe("open");
+  });
+});
+
+function account(
+  catalog: LabelDefinition[],
+  labelsOfTask1: LabelDefinition[],
+): OrganizationAccount {
+  return createOrganizationAccount({
+    catalog,
+    taskLabels: { "task-1": labelsOfTask1.map(applied), "task-2": [] },
+  });
+}
+
+/** The setter as a list would hold it, beside the state of two tasks. */
+function mount(host: OrganizationAccount) {
+  const { result } = renderHook(
+    () => ({
+      set: useSetTaskLifecycle(),
+      first: useTaskLifecycle("task-1"),
+      second: useTaskLifecycle("task-2"),
+    }),
+    { wrapper: host.Provider },
+  );
+  return {
+    result,
+    setLifecycle: async (taskId: string, next: TaskLifecycle) => {
+      let accepted = false;
+      await act(async () => {
+        accepted = await result.current.set(taskId, next);
+      });
+      return accepted;
+    },
+  };
+}
+
+/** The host's next frame, which is what shows an accepted change. */
+function frame(host: OrganizationAccount): void {
+  act(() => {
+    host.frame();
+  });
+}
+
+function labelIdsHeld(host: OrganizationAccount, taskId: string): string[] {
+  return host.held().taskLabels[taskId].labels.map((label) => label.labelId);
+}
+
+beforeEach(() => {
+  sessions.handles.clear();
+});
+
+afterEach(cleanup);
+
+describe("useSetTaskLifecycle", () => {
+  it.each([
+    { from: DONE, next: "dismissed", attach: "l-gone", remove: "l-done" },
+    { from: GONE, next: "done", attach: "l-done", remove: "l-gone" },
+  ] as const)(
+    "moves a task to $next in one request",
+    async ({ from, next, attach, remove }) => {
+      const host = account([DONE, GONE], [from]);
+      const { result, setLifecycle } = mount(host);
+
+      expect(await setLifecycle("task-1", next)).toBe(true);
+
+      expect(host.state.sent).toEqual([
+        {
+          kind: "labels",
+          taskId: "task-1",
+          operations: [
+            { operation: "attach", labelId: attach },
+            { operation: "remove", ownerId: ACCOUNT_ID, labelId: remove },
+          ],
+        },
+      ]);
+      frame(host);
+      await waitFor(() => {
+        expect(result.current.first.state).toBe(next);
+      });
+    },
+  );
+
+  it("opens a task that has both labels in one request", async () => {
+    const host = account([DONE, GONE], [DONE, GONE]);
+
+    expect(await mount(host).setLifecycle("task-1", "open")).toBe(true);
+
+    expect(host.state.sent).toEqual([
+      {
+        kind: "labels",
+        taskId: "task-1",
+        operations: [
+          { operation: "remove", ownerId: ACCOUNT_ID, labelId: "l-done" },
+          { operation: "remove", ownerId: ACCOUNT_ID, labelId: "l-gone" },
+        ],
+      },
+    ]);
+  });
+
+  it("only removes the opposite label from a task that has both", async () => {
+    const host = account([DONE, GONE], [DONE, GONE]);
+
+    expect(await mount(host).setLifecycle("task-1", "done")).toBe(true);
+
+    expect(host.state.sent).toEqual([
+      {
+        kind: "labels",
+        taskId: "task-1",
+        operations: [
+          { operation: "remove", ownerId: ACCOUNT_ID, labelId: "l-gone" },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    { state: "open", labels: [] },
+    { state: "done", labels: [DONE] },
+    { state: "dismissed", labels: [GONE] },
+  ] as const)(
+    "sends nothing for a task already $state",
+    async ({ state, labels }) => {
+      const host = account([DONE, GONE], [...labels]);
+
+      expect(await mount(host).setLifecycle("task-1", state)).toBe(true);
+
+      expect(host.state.sent).toEqual([]);
+    },
+  );
+
+  it("removes every label that closes the task, and leaves others' and other labels", async () => {
+    const again = customLabel("again", "DONE", ACCOUNT_ID);
+    const theirs = customLabel("theirs", "Done", "someone-else");
+    const archived = customLabel("archived", "archived", ACCOUNT_ID);
+    const host = account([DONE, again], [DONE, again, theirs, archived]);
+    const { result, setLifecycle } = mount(host);
+    expect(result.current.first.state).toBe("done");
+
+    expect(await setLifecycle("task-1", "open")).toBe(true);
+    frame(host);
+
+    await waitFor(() => {
+      expect(result.current.first.state).toBe("open");
+    });
+    expect(labelIdsHeld(host, "task-1")).toEqual(["theirs", "archived"]);
+  });
+
+  it.each([
+    { next: "done", name: "Done", color: "#81c995" },
+    { next: "dismissed", name: "Dismissed", color: "#c4c7c5" },
+  ] as const)(
+    "creates the $name label on first use and reuses it after",
+    async ({ next, name, color }) => {
+      const host = account([], []);
+      const { result, setLifecycle } = mount(host);
+
+      expect(await setLifecycle("task-1", next)).toBe(true);
+      expect(await setLifecycle("task-2", next)).toBe(true);
+
+      expect(
+        host.state.sent.flatMap((action) =>
+          action.kind === "catalog" ? [action.command] : [],
+        ),
+      ).toEqual([
+        {
+          operation: "create",
+          labelId: host.held().catalog[0].labelId,
+          name,
+          color,
+        },
+      ]);
+      frame(host);
+      await waitFor(() => {
+        expect(result.current.first.state).toBe(next);
+      });
+      expect(result.current.second.state).toBe(next);
+    },
+  );
+
+  it("creates one label for two tasks closed at once from different places", async () => {
+    const host = account([], []);
+    const { result } = mount(host);
+    const elsewhere = mount(host).result;
+
+    let accepted: readonly boolean[] = [];
+    await act(async () => {
+      accepted = await Promise.all([
+        result.current.set("task-1", "done"),
+        elsewhere.current.set("task-2", "done"),
+      ]);
+    });
+
+    expect(accepted).toEqual([true, true]);
+    expect(host.held().catalog).toHaveLength(1);
+    frame(host);
+    await waitFor(() => {
+      expect(result.current.second.state).toBe("done");
+    });
+    expect(result.current.first.state).toBe("done");
+  });
+
+  it("attaches the account's own label matched without case, not another owner's", async () => {
+    const theirs = customLabel("theirs", "Done", "someone-else");
+    const mine = customLabel("mine", "done", ACCOUNT_ID);
+    const host = account([theirs, mine], []);
+
+    await mount(host).setLifecycle("task-1", "done");
+
+    expect(host.state.sent).toEqual([
+      {
+        kind: "labels",
+        taskId: "task-1",
+        operations: [{ operation: "attach", labelId: "mine" }],
+      },
+    ]);
+  });
+
+  it("closes the task on a host that cannot be read from", async () => {
+    const host = account([], []);
+    recordNegotiatedHostMethods(mockLocalHostEntry.hostId, [
+      "organization.command",
+    ]);
+
+    expect(await mount(host).setLifecycle("task-1", "done")).toBe(true);
+
+    expect(host.state.sent.map((action) => action.kind)).toEqual([
+      "catalog",
+      "labels",
+    ]);
+    expect(host.state.reads).toEqual([]);
+  });
+
+  it("still closes the task when the catalog read fails", async () => {
+    const host = account([], []);
+    host.state.readFails = true;
+
+    expect(await mount(host).setLifecycle("task-1", "done")).toBe(true);
+
+    expect(host.held().taskLabels["task-1"].labels).toHaveLength(1);
+  });
+
+  it("reuses the label it created when attaching it was refused", async () => {
+    const host = account([], []);
+    host.state.refuses = (action) => action.kind === "labels";
+    const { result, setLifecycle } = mount(host);
+
+    expect(await setLifecycle("task-1", "done")).toBe(false);
+    await waitFor(() => {
+      expect(result.current.first.canChange).toBe(true);
+    });
+
+    host.state.refuses = () => false;
+    expect(await setLifecycle("task-1", "done")).toBe(true);
+    expect(host.held().catalog).toHaveLength(1);
+  });
+
+  it("answers false when the host refuses to reopen the task", async () => {
+    const host = account([DONE], [DONE]);
+    host.state.refuses = () => true;
+
+    expect(await mount(host).setLifecycle("task-1", "open")).toBe(false);
+
+    expect(labelIdsHeld(host, "task-1")).toEqual(["l-done"]);
+  });
+
+  it("does nothing for a task whose change is still out, and takes another's", async () => {
+    const host = account([DONE], []);
+    let answer: () => void = () => undefined;
+    host.state.answer = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const { result, setLifecycle } = mount(host);
+    let first: Promise<boolean> = Promise.resolve(false);
+    let second: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      first = result.current.set("task-1", "done");
+    });
+    await waitFor(() => {
+      expect(result.current.first.canChange).toBe(false);
+    });
+    expect(result.current.second.canChange).toBe(true);
+
+    expect(await setLifecycle("task-1", "dismissed")).toBe(false);
+    act(() => {
+      second = result.current.set("task-2", "done");
+    });
+    await act(async () => {
+      answer();
+      await Promise.all([first, second]);
+    });
+
+    expect(await first).toBe(true);
+    expect(await second).toBe(true);
+    expect(
+      host.state.sent.map(
+        (action) => action.kind === "labels" && action.taskId,
+      ),
+    ).toEqual(["task-1", "task-2"]);
+    await waitFor(() => {
+      expect(result.current.first.canChange).toBe(true);
+    });
+  });
+
+  it("sends nothing while an edit cannot be sent", async () => {
+    const host = account([DONE], []);
+    host.state.supported = false;
+
+    expect(await mount(host).setLifecycle("task-1", "done")).toBe(false);
+
+    expect(host.state.sent).toEqual([]);
+  });
+
+  it("sends nothing before the labels are ready", async () => {
+    const host = account([DONE], []);
+    host.receive({ ...host.held(), ready: false });
+
+    expect(await mount(host).setLifecycle("task-1", "done")).toBe(false);
+
+    expect(host.state.sent).toEqual([]);
+  });
+
+  it("does nothing without an organization", async () => {
+    const queryClient = new QueryClient();
+    const { result } = renderHook(() => useSetTaskLifecycle(), {
+      wrapper: ({ children }: { readonly children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    expect(await result.current("task-1", "done")).toBe(false);
+  });
+});
+
+describe("a task whose labels aren't in the view", () => {
+  it.each([
+    {
+      next: "dismissed",
+      operations: [
+        { operation: "attach", labelId: "l-gone" },
+        { operation: "remove", ownerId: ACCOUNT_ID, labelId: "l-done" },
+      ],
+    },
+    {
+      next: "open",
+      operations: [
+        { operation: "remove", ownerId: ACCOUNT_ID, labelId: "l-done" },
+      ],
+    },
+  ] as const)(
+    "is read first, so its label is removed on the way to $next",
+    async ({ next, operations }) => {
+      const host = account([DONE, GONE], []);
+      host.holdUnseen("unseen", [applied(DONE)]);
+
+      expect(await mount(host).setLifecycle("unseen", next)).toBe(true);
+
+      expect(host.state.reads).toEqual([["unseen"]]);
+      expect(host.state.sent).toEqual([
+        { kind: "labels", taskId: "unseen", operations },
+      ]);
+    },
+  );
+
+  it("is still closed when they cannot be read", async () => {
+    const host = account([DONE, GONE], []);
+    host.holdUnseen("unseen", [applied(DONE)]);
+    host.state.readFails = true;
+
+    expect(await mount(host).setLifecycle("unseen", "dismissed")).toBe(true);
+
+    expect(host.state.sent).toEqual([
+      {
+        kind: "labels",
+        taskId: "unseen",
+        operations: [{ operation: "attach", labelId: "l-gone" }],
+      },
+    ]);
+  });
+
+  it("is not reported open when they cannot be read", async () => {
+    const host = account([DONE, GONE], []);
+    host.holdUnseen("unseen", [applied(DONE)]);
+    host.state.readFails = true;
+
+    expect(await mount(host).setLifecycle("unseen", "open")).toBe(false);
+
+    expect(host.state.sent).toEqual([]);
+  });
+});
+
+describe("useTaskLifecycle", () => {
+  it.each([
+    { where: "the host cannot organize tasks", hostSupport: false },
+    { where: "an edit cannot be sent right now", hostSupport: true },
+  ])("cannot change a task where $where", ({ hostSupport }) => {
+    const host = account([DONE], [DONE]);
+    host.state.supported = false;
+    host.state.hostSupport = hostSupport;
+
+    expect(mount(host).result.current.first).toEqual({
+      state: "done",
+      markable: hostSupport,
+      canChange: false,
+    });
+  });
+
+  it("can change a task once it is no longer local to this computer", async () => {
+    const session = createStore(() => ({
+      durabilityStatus: "local" as "local" | null,
+    }));
+    sessions.handles.set("task-1", { store: session });
+    const { result } = mount(account([DONE], []));
+    expect(result.current.first).toEqual({
+      state: "open",
+      markable: false,
+      canChange: false,
+    });
+
+    act(() => {
+      session.setState({ durabilityStatus: null });
+    });
+
+    await waitFor(() => {
+      expect(result.current.first).toEqual({
+        state: "open",
+        markable: true,
+        canChange: true,
+      });
+    });
+  });
+});

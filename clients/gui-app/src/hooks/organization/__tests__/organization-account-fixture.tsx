@@ -1,5 +1,5 @@
 /**
- * One account's organization for suites that mark tasks done: the context a
+ * One account's organization for suites that close and reopen tasks: the context a
  * provider would hand out, over a view held in a real query cache, and a host
  * with state of its own. A command changes the host's state only; the cache
  * changes when a frame, a read or a refresh brings that state over.
@@ -78,6 +78,8 @@ export interface OrganizationAccount {
     answer: Promise<void>;
     /** Whether the host fails a read of its view. */
     readFails: boolean;
+    /** The task ids of each read the host was asked for. */
+    reads: (readonly string[])[];
   };
   /** The view the client holds. */
   readonly view: () => OrganizationView;
@@ -87,6 +89,8 @@ export interface OrganizationAccount {
   readonly frame: () => void;
   /** Takes `view` as the host's and delivers it: a change made elsewhere. */
   readonly receive: (view: OrganizationView) => void;
+  /** Gives the host a task's labels without the client having asked for them. */
+  readonly holdUnseen: (taskId: string, labels: TaskLabel[]) => void;
   readonly Provider: (props: { readonly children: ReactNode }) => ReactNode;
 }
 
@@ -117,6 +121,7 @@ export function createOrganizationAccount(
     refuses: () => false,
     answer: Promise.resolve(),
     readFails: false,
+    reads: [],
   };
 
   const spine = new HostClient<HostRpcRegistry>({
@@ -128,9 +133,18 @@ export function createOrganizationAccount(
       registry: hostRpcRegistry,
       requestId: () => "fixture-request",
       handlers: {
-        "organization.read": () => {
+        "organization.read": ({ taskIds }) => {
+          state.reads.push(taskIds);
           if (state.readFails) throw new Error("The host did not answer.");
-          return hostView;
+          // Only the labels of the tasks asked for, as the host answers.
+          return {
+            ...hostView,
+            taskLabels: Object.fromEntries(
+              Object.entries(hostView.taskLabels).filter(([taskId]) =>
+                taskIds.includes(taskId),
+              ),
+            ),
+          };
         },
       },
     }),
@@ -247,6 +261,15 @@ export function createOrganizationAccount(
     receive: (next) => {
       hostView = next;
       frame();
+    },
+    holdUnseen: (taskId, labels) => {
+      hostView = {
+        ...hostView,
+        taskLabels: {
+          ...hostView.taskLabels,
+          [taskId]: { labels, removed: [] },
+        },
+      };
     },
     Provider: (props: { readonly children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>

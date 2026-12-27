@@ -1,101 +1,18 @@
 import { useCallback } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type {
-  OrganizationAction,
-  OrganizationView,
-} from "@traycer/protocol/host/organization/contracts";
-import type { LabelDefinition } from "@traycer/protocol/host/organization/schemas";
+import type { OrganizationView } from "@traycer/protocol/host/organization/contracts";
 import { useCloseTaskTabs } from "@/components/layout/dialogs/use-close-tab-flow";
 import {
-  useOrganization,
-  type OrganizationContextValue,
-} from "@/hooks/organization/organization-context";
-import { useHostMutation } from "@/hooks/host/use-host-query";
-import { useHostSupportsMethod } from "@/hooks/host/use-host-supports-method";
-import { useIsMutatingOf } from "@/hooks/use-mutation-state-of";
-import { useRegisteredEpicLocalHome } from "@/lib/epic-selectors";
-import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
-import { TAB_COLORS } from "@/stores/tabs/tab-groups";
-
-type LabelOperation = Extract<
-  OrganizationAction,
-  { readonly kind: "labels" }
->["operations"][number];
-
-const DONE_LABEL_NAME = "Done";
-const DONE_LABEL_COLOR = TAB_COLORS[4].value;
-
-/** The account's own "Done" label. Someone else's on a shared task is theirs. */
-function isDoneLabel(label: LabelDefinition, userId: string | null): boolean {
-  return (
-    label.kind === "custom" &&
-    label.ownerId === userId &&
-    label.name.trim().toLocaleLowerCase() ===
-      DONE_LABEL_NAME.toLocaleLowerCase()
-  );
-}
-
-/** The labels that make the task done, none while its labels are not loaded. */
-function doneLabelsOf(
-  view: OrganizationView | undefined,
-  userId: string | null,
-  taskId: string,
-) {
-  const labels = view?.taskLabels[taskId]?.labels ?? [];
-  return labels.filter((label) => isDoneLabel(label, userId));
-}
+  taskLifecycleOf,
+  useSetTaskLifecycle,
+  useTaskLifecycle,
+} from "@/hooks/organization/use-task-lifecycle";
 
 export function isTaskDone(
   view: OrganizationView | undefined,
   userId: string | null,
   taskId: string,
 ): boolean {
-  return doneLabelsOf(view, userId, taskId).length > 0;
-}
-
-async function attachDoneLabel(
-  organization: OrganizationContextValue,
-  view: OrganizationView,
-  taskId: string,
-  afterCreate: () => Promise<void>,
-): Promise<void> {
-  const existing = view.catalog.find((label) =>
-    isDoneLabel(label, organization.userId),
-  );
-  const labelId = existing?.labelId ?? crypto.randomUUID();
-  if (existing === undefined) {
-    await organization.command({
-      kind: "catalog",
-      command: {
-        operation: "create",
-        labelId,
-        name: DONE_LABEL_NAME,
-        color: DONE_LABEL_COLOR,
-      },
-    });
-    await afterCreate();
-  }
-  await organization.command({
-    kind: "labels",
-    taskId,
-    operations: [{ operation: "attach", labelId }],
-  });
-}
-
-async function removeDoneLabels(
-  organization: OrganizationContextValue,
-  view: OrganizationView,
-  taskId: string,
-): Promise<void> {
-  const operations = doneLabelsOf(view, organization.userId, taskId).map(
-    (label): LabelOperation => ({
-      operation: "remove",
-      ownerId: label.ownerId,
-      labelId: label.labelId,
-    }),
-  );
-  if (operations.length === 0) return;
-  await organization.command({ kind: "labels", taskId, operations });
+  return taskLifecycleOf(view, userId, taskId) === "done";
 }
 
 export interface TaskDone {
@@ -115,96 +32,17 @@ export interface TaskDone {
 }
 
 export function useTaskDone(taskId: string): TaskDone {
-  const organization = useOrganization();
-  const localHome = useRegisteredEpicLocalHome(taskId);
+  const { state, markable, canChange } = useTaskLifecycle(taskId);
+  const setTaskLifecycle = useSetTaskLifecycle();
   const closeTaskTabs = useCloseTaskTabs();
-  const queryClient = useQueryClient();
-  const mutationKey = organizationKeys.taskDone(taskId);
-  const pending = useIsMutatingOf({ mutationKey }) > 0;
-  const canRead = useHostSupportsMethod(
-    organization?.client.getActiveHostId() ?? null,
-    "organization.read",
-  );
-  const { mutateAsync: readOrganization } = useHostMutation({
-    client: organization?.client ?? null,
-    method: "organization.read",
-    mapVariables: (request: { taskIds: string[] }) => request,
-    options: { mutationKey: organizationKeys.catalogRead() },
-  });
-  const { mutateAsync } = useMutation({
-    mutationKey,
-    // One at a time, so a second mark finds the label the first one created.
-    scope: { id: "organization-task-done" },
-    mutationFn: async (done: boolean) => {
-      if (organization === null) {
-        throw new Error("Task labels are not loaded.");
-      }
-      const { client, userId } = organization;
-      const hostId = client.getActiveHostId();
-      const viewKey = organizationKeys.view(hostId, userId);
-      // The view as of now: the render that offered this may be long gone.
-      const view = queryClient.getQueryData<OrganizationView>(viewKey);
-      if (view === undefined) throw new Error("Task labels are not loaded.");
-      if (!done) {
-        await removeDoneLabels(organization, view, taskId);
-        return;
-      }
-      await attachDoneLabel(organization, view, taskId, async () => {
-        // A command resolves once the host accepts it, and the cached catalog
-        // changes only with a later frame. Read it now, so that the next mark
-        // finds this label. A failed read leaves this mark to go on.
-        if (!canRead) return;
-        const latest = await readOrganization({ taskIds: [] }).catch(
-          () => null,
-        );
-        if (
-          latest === null ||
-          client.getActiveHostId() !== hostId ||
-          client.getRequestContextUserId() !== userId
-        )
-          return;
-        queryClient.setQueryData<OrganizationView>(viewKey, (current) =>
-          current === undefined
-            ? current
-            : { ...current, catalog: latest.catalog },
-        );
-      });
-    },
-  });
-
-  const markable =
-    organization !== null && organization.hostSupport !== false && !localHome;
-  const canChange =
-    markable &&
-    organization.supported &&
-    organization.view?.ready === true &&
-    !pending;
-
   const setDone = useCallback(
     async (done: boolean) => {
       if (!canChange) return false;
-      if (
-        queryClient.isMutating({
-          mutationKey: organizationKeys.taskDone(taskId),
-        }) > 0
-      )
-        return false;
-      try {
-        await mutateAsync(done);
-      } catch {
-        // `organization.command` has already said what went wrong.
-        return false;
-      }
-      if (done) closeTaskTabs(taskId);
-      return true;
+      const accepted = await setTaskLifecycle(taskId, done ? "done" : "open");
+      if (accepted && done) closeTaskTabs(taskId);
+      return accepted;
     },
-    [canChange, closeTaskTabs, mutateAsync, queryClient, taskId],
+    [canChange, closeTaskTabs, setTaskLifecycle, taskId],
   );
-
-  return {
-    done: isTaskDone(organization?.view, organization?.userId ?? null, taskId),
-    markable,
-    canChange,
-    setDone,
-  };
+  return { done: state === "done", markable, canChange, setDone };
 }

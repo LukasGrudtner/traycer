@@ -1,10 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { recordNegotiatedHostMethods } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
-import { mockLocalHostEntry } from "@traycer-clients/shared/host-client/mock/mock-host-directory";
 import { createStore } from "zustand/vanilla";
-import type { OrganizationView } from "@traycer/protocol/host/organization/contracts";
 import {
   isTaskDone,
   useTaskDone,
@@ -63,44 +60,20 @@ vi.mock("@/lib/registries/epic-session-registry", () => ({
 }));
 
 const DONE = customLabel("done-label", "Done", ACCOUNT_ID);
-
-function view(labels: OrganizationView["taskLabels"]): OrganizationView {
-  return {
-    catalog: [],
-    groups: { version: "0", groups: [], memberships: [] },
-    appearances: [],
-    taskLabels: labels,
-    ready: true,
-    authenticationRequired: false,
-    pending: [],
-    failures: [],
-  };
-}
+const DISMISSED = customLabel("dismissed-label", "Dismissed", ACCOUNT_ID);
 
 describe("isTaskDone", () => {
   it.each([
-    { name: " dOnE ", ownerId: ACCOUNT_ID, kind: "custom", done: true },
-    { name: "Done", ownerId: "someone-else", kind: "custom", done: false },
-    { name: "Done", ownerId: ACCOUNT_ID, kind: "system", done: false },
-    { name: "Done soon", ownerId: ACCOUNT_ID, kind: "custom", done: false },
-  ] as const)(
-    "reads a $kind label '$name' of $ownerId as done: $done",
-    ({ name, ownerId, kind, done }) => {
-      const label = { ...applied(customLabel("l", name, ownerId)), kind };
+    { state: "done", labels: [DONE], done: true },
+    { state: "dismissed", labels: [DONE, DISMISSED], done: false },
+    { state: "open", labels: [], done: false },
+  ])("reads a task that is $state as done: $done", ({ labels, done }) => {
+    const host = createOrganizationAccount({
+      catalog: [],
+      taskLabels: { task: labels.map(applied) },
+    });
 
-      expect(
-        isTaskDone(
-          view({ task: { labels: [label], removed: [] } }),
-          ACCOUNT_ID,
-          "task",
-        ),
-      ).toBe(done);
-    },
-  );
-
-  it("reads labels not loaded yet as not done", () => {
-    expect(isTaskDone(undefined, ACCOUNT_ID, "task")).toBe(false);
-    expect(isTaskDone(view({}), ACCOUNT_ID, "task")).toBe(false);
+    expect(isTaskDone(host.view(), ACCOUNT_ID, "task")).toBe(done);
   });
 });
 
@@ -208,120 +181,34 @@ afterEach(() => {
 });
 
 describe("useTaskDone", () => {
-  it("creates the Done label on first use and reuses it after", async () => {
-    const host = account();
-    const first = mark(host, "epic-a");
-    const second = mark(host, "epic-b");
-
-    expect(await setDone(first, true)).toBe(true);
-    expect(await setDone(second, true)).toBe(true);
-
-    expect(host.held().catalog.map((label) => label.name)).toEqual(["Done"]);
-    frame(host);
-    await waitFor(() => {
-      expect(first.result.current.done).toBe(true);
-    });
-    await waitFor(() => {
-      expect(second.result.current.done).toBe(true);
-    });
-  });
-
-  it("marks the task on a host that cannot be read from", async () => {
-    const host = account();
-    recordNegotiatedHostMethods(mockLocalHostEntry.hostId, [
-      "organization.command",
-    ]);
-    const hook = mark(host, "epic-a");
-
-    expect(await setDone(hook, true)).toBe(true);
-
-    expect(host.state.sent.map((action) => action.kind)).toEqual([
-      "catalog",
-      "labels",
-    ]);
-    expect(host.view().catalog).toEqual([]);
-  });
-
-  it("creates one label for two tasks marked at once", async () => {
-    const host = account();
-    const first = mark(host, "epic-a");
-    const second = mark(host, "epic-b");
-
-    await act(async () => {
-      await Promise.all([
-        first.result.current.setDone(true),
-        second.result.current.setDone(true),
-      ]);
-    });
-
-    expect(host.held().catalog).toHaveLength(1);
-    frame(host);
-    await waitFor(() => {
-      expect(second.result.current.done).toBe(true);
-    });
-  });
-
-  it("attaches the account's own label matched without case, not another owner's", async () => {
-    const theirs = customLabel("theirs", "Done", "someone-else");
-    const mine = customLabel("mine", "done", ACCOUNT_ID);
-    const host = createOrganizationAccount({
-      catalog: [theirs, mine],
-      taskLabels: {},
-    });
-
-    await setDone(mark(host, "epic-a"), true);
-
-    expect(host.state.sent).toEqual([
-      {
-        kind: "labels",
-        taskId: "epic-a",
-        operations: [{ operation: "attach", labelId: "mine" }],
-      },
-    ]);
-  });
-
-  it("reuses the label it created when attaching it was refused", async () => {
+  it("leaves the task's tab open when marking it was refused", async () => {
     const host = account();
     openTabs();
     host.state.refuses = (action) => action.kind === "labels";
-    const hook = mark(host, "epic-a");
 
-    expect(await setDone(hook, true)).toBe(false);
-    await waitFor(() => {
-      expect(hook.result.current.canChange).toBe(true);
-    });
+    expect(await setDone(mark(host, "epic-a"), true)).toBe(false);
+
     expect(openTaskIds()).toEqual(["epic-a", "epic-b"]);
-
-    host.state.refuses = () => false;
-    expect(await setDone(hook, true)).toBe(true);
-    expect(host.held().catalog).toHaveLength(1);
   });
 
-  it("still marks the task and closes its tab when the catalog read fails", async () => {
+  it("still closes the task's tab when the catalog read fails", async () => {
     const host = account();
     openTabs();
     host.state.readFails = true;
 
     expect(await setDone(mark(host, "epic-a"), true)).toBe(true);
 
-    expect(host.held().taskLabels["epic-a"].labels).toHaveLength(1);
     expect(openTaskIds()).toEqual(["epic-b"]);
   });
 
-  it("removes every label that makes the task done, and leaves tabs and others' labels", async () => {
-    const again = customLabel("again", "DONE", ACCOUNT_ID);
-    const theirs = customLabel("theirs", "Done", "someone-else");
+  it("leaves the task's tab open when it is marked not done", async () => {
     const host = createOrganizationAccount({
-      catalog: [DONE, again],
-      taskLabels: {
-        "epic-a": [applied(DONE), applied(again), applied(theirs)],
-      },
+      catalog: [DONE],
+      taskLabels: { "epic-a": [applied(DONE)] },
     });
     openTabs();
     const hook = mark(host, "epic-a");
-    await waitFor(() => {
-      expect(hook.result.current.done).toBe(true);
-    });
+    expect(hook.result.current.done).toBe(true);
 
     expect(await setDone(hook, false)).toBe(true);
     frame(host);
@@ -329,9 +216,6 @@ describe("useTaskDone", () => {
     await waitFor(() => {
       expect(hook.result.current.done).toBe(false);
     });
-    expect(
-      host.held().taskLabels["epic-a"].labels.map((label) => label.labelId),
-    ).toEqual(["theirs"]);
     expect(openTaskIds()).toEqual(["epic-a", "epic-b"]);
   });
 
@@ -421,21 +305,6 @@ describe("useTaskDone", () => {
     expect(warning.mock.calls.map(([text]) => text)).toEqual([
       'Kept "Alpha" open with unsynced edits',
     ]);
-  });
-
-  it.each([
-    { where: "the host cannot organize tasks", hostSupport: false },
-    { where: "an edit cannot be sent right now", hostSupport: true },
-  ])("sends nothing where $where", async ({ hostSupport }) => {
-    const host = account();
-    host.state.supported = false;
-    host.state.hostSupport = hostSupport;
-    const hook = mark(host, "epic-a");
-
-    expect(hook.result.current.markable).toBe(hostSupport);
-    expect(hook.result.current.canChange).toBe(false);
-    expect(await setDone(hook, true)).toBe(false);
-    expect(host.state.sent).toEqual([]);
   });
 
   it("marks a task once it is no longer local to this computer", async () => {
