@@ -20,7 +20,7 @@ export type TraycerNextStepsPart =
       readonly complete: boolean;
     };
 
-interface LineInfo {
+export interface LineInfo {
   readonly text: string;
   readonly start: number;
   readonly end: number;
@@ -230,7 +230,7 @@ function openTagLine(line: LineInfo): { readonly contentStart: number } | null {
   };
 }
 
-function splitLines(text: string): ReadonlyArray<LineInfo> {
+export function splitLines(text: string): ReadonlyArray<LineInfo> {
   const lines: LineInfo[] = [];
   let start = 0;
   while (start < text.length) {
@@ -250,18 +250,19 @@ function splitLines(text: string): ReadonlyArray<LineInfo> {
   return lines;
 }
 
-function nextFenceState(fence: string | null, line: string): string | null {
+export function nextFenceState(fence: string | null, line: string): string | null {
   const match = line.match(FENCE_PATTERN);
   if (match === null) return fence;
   const marker = match[2];
   if (fence === null) {
     return marker.charAt(0).repeat(marker.length);
   }
-  const fenceChar = fence.charAt(0);
-  if (marker.charAt(0) !== fenceChar || marker.length < fence.length) {
-    return fence;
-  }
-  return null;
+  // A closing fence carries no info string.
+  const closes =
+    marker.charAt(0) === fence.charAt(0) &&
+    marker.length >= fence.length &&
+    line.slice(match[0].length).trim() === "";
+  return closes ? null : fence;
 }
 
 function parseNextStepsBlock(content: string): {
@@ -314,7 +315,7 @@ function parseNextStepOptionLine(
   };
 }
 
-function stripBoundaryBlankLines(value: string): string {
+export function stripBoundaryBlankLines(value: string): string {
   const lines = value.replace(/\r\n?/g, "\n").split("\n");
   let start = 0;
   let end = lines.length;

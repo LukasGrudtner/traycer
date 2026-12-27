@@ -17,6 +17,9 @@ import {
   type FakeSynth,
 } from "@/components/chat/__tests__/fake-speech-synthesis";
 import { AssistantMessageBody } from "@/components/chat/chat-message-assistant-body";
+import { ChatTranscriptProvider } from "@/components/chat/chat-transcript-context";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { TabBodySelectedContext } from "@/components/epic-canvas/canvas/tab-body-selected-context";
 import { PaneVisibilityContext } from "@/components/epic-tabs/pane-visibility-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -292,6 +295,50 @@ describe("reply read-aloud button", () => {
     expect(synth.cancelCount()).toBe(cancelsBeforeError + 1);
     expect(spokenText(synth)).not.toContain("Three.");
     expect(button.getAttribute("aria-label")).toBe("Read reply aloud");
+  });
+});
+
+describe("reply read-aloud of a main chat's stopped-boundary row", () => {
+  afterEach(() => useProjectsStore.setState({ projects: [] }));
+
+  it("says a start block's title and nothing else of it", () => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          mainChat: {
+            taskId: "read-task",
+            chatId: "read-chat",
+            hostId: "read-host",
+            startedAt: 1,
+          },
+        }),
+      ],
+    });
+    const synth = createSynth([LOCAL_VOICE]);
+    installSpeech(synth);
+    render(
+      <ChatTranscriptProvider
+        value={{ chatId: "read-chat", hostId: "read-host" }}
+      >
+        <StoppedBoundaryReply
+          messageId="assistant:a"
+          markdown={[
+            "On it.",
+            "",
+            "<TRAYCER_START_TASK>",
+            "title: Fix dates",
+            "",
+            "Read them day first.",
+            "</TRAYCER_START_TASK>",
+          ].join("\n")}
+        />
+      </ChatTranscriptProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("assistant-reply-read-aloud"));
+    act(() => synth.finishAll());
+
+    expect(spokenText(synth)).toBe("On it. Fix dates");
   });
 });
 

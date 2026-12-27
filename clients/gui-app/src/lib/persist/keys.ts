@@ -515,6 +515,13 @@ export const PERSIST_STORES = [
     leaf: "project-task-starts",
     kind: "scoped",
   },
+  // `project-automatic-starts:<chatId>` — a main chat's automatic task starts
+  // of the last hour (automatic-start-limit.ts).
+  {
+    camelName: "projectAutomaticStarts",
+    leaf: "project-automatic-starts",
+    kind: "scoped",
+  },
   // `last-route:<windowId>` — per-window router history (persistent-history.ts).
   { camelName: "lastRoute", leaf: "last-route", kind: "static" },
   // This machine's own local host id (host-directory-service.ts).

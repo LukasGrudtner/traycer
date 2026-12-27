@@ -23,6 +23,7 @@ const SKIPPED_SELECTOR = [
   "template",
   "[inert]",
   "[hidden]",
+  "[data-spoken-skip]",
   '[aria-hidden="true"]',
   "[data-quote-code-block]",
   `[${FIND_BLOCK_ATTR}]`,

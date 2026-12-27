@@ -6,13 +6,18 @@ import { routeNotificationForHost } from "@/lib/notifications";
 import type { ProjectMainChat } from "@/lib/projects/project-model";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
 
-/** Focuses the main chat's tile if one is open, else opens its task on it. */
-export function useOpenProjectMainChat(): (mainChat: ProjectMainChat) => void {
+/**
+ * Focuses the chat's tile if one is open, else opens its task on it: a main
+ * chat, or the chat of a task it started.
+ */
+export function useOpenProjectMainChat(): (
+  mainChat: Pick<ProjectMainChat, "taskId" | "chatId" | "hostId">,
+) => void {
   const navigate = useNavigate();
   const effectiveHostId = useEffectiveHostId();
   const isEpicDeleteInFlight = useEpicDeleteInFlightReader();
   return useCallback(
-    (mainChat: ProjectMainChat) => {
+    (mainChat: Pick<ProjectMainChat, "taskId" | "chatId" | "hostId">) => {
       if (isEpicDeleteInFlight(mainChat.taskId)) return;
       useProjectSurfaceStore.getState().closeProjectPage();
       routeNotificationForHost(

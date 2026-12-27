@@ -262,6 +262,22 @@ export function selectProject(
   return state.projects.find((project) => project.id === projectId) ?? null;
 }
 
+/** The active project whose recorded main chat this is, or `null`. */
+export function selectMainChatProject(
+  state: ProjectsState,
+  chatId: string,
+  hostId: string,
+): Project | null {
+  return (
+    state.projects.find(
+      (project) =>
+        !project.archived &&
+        project.mainChat?.chatId === chatId &&
+        project.mainChat.hostId === hostId,
+    ) ?? null
+  );
+}
+
 /** The project a task is filed in, or `null`. */
 export function selectTaskProject(
   state: ProjectsState,
