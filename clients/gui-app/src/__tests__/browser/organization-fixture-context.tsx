@@ -47,7 +47,7 @@ export function FixtureOrganizationContext(props: {
       // The account accepts what the drop sends. The move itself is written
       // to the tabs store by the drop, which is what the drivers read; this
       // is the report the guard insists on being able to make.
-      command: () => Promise.resolve(undefined),
+      command: () => Promise.resolve("command-1"),
       refresh: () => Promise.resolve(undefined),
       openDialog: () => undefined,
     }),

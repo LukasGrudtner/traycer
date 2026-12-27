@@ -23,6 +23,9 @@ import { NotificationFocusBridge } from "@/components/layout/bridges/notificatio
 import { SystemTabModalHost } from "@/components/layout/dialogs/system-tab-modal-host";
 import { ProfileSyncModalHost } from "@/components/settings/panels/profile-sync/profile-sync-modal-host";
 import { UNRELEASED_FEATURES_ENABLED } from "@/unreleased-features";
+import { DoneWorktreeHost } from "@/components/worktree/done-worktree-host";
+import { MainChatStartHost } from "@/components/projects/main-chat-start-host";
+import { ProjectTaskFirstMessages } from "@/components/projects/project-task-first-messages";
 import { SweepReviewDialogHost } from "@/components/epics/sweep-review-dialog-host";
 import { ChatSearchDialogHost } from "@/components/chat-search/chat-search-dialog-host";
 import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
@@ -180,6 +183,9 @@ export function RootComponent() {
               <SystemTabModalHost />
               <ChatSearchDialogHost />
               <SweepReviewDialogHost />
+              <DoneWorktreeHost />
+              <MainChatStartHost />
+              <ProjectTaskFirstMessages />
               <ProjectDialogHost />
               <ProjectNewTaskHost />
               <TaskLifecycleCommandHost />

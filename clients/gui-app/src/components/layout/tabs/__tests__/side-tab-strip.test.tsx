@@ -109,6 +109,8 @@ import { useTitleBarDragStore } from "@/stores/layout/title-bar-drag-store";
 import { useKeybindingStore } from "@/stores/settings/keybinding-store";
 import type { TabRef } from "@/stores/tabs/types";
 import { useAuthStore } from "@/stores/auth/auth-store";
+import { useSelectionAuthorityStore } from "@/stores/host/selection-authority-store";
+import type { TaskContextResult } from "@traycer/protocol/host/epic/unary-schemas";
 import { useAppLocalNotificationsStore } from "@/stores/notifications/app-local-notifications-store";
 
 // The foot's account row shows a signed-in user (never `SignInButton`, which
@@ -188,11 +190,23 @@ const accountTimes = vi.hoisted(
     tasksById: new Map(),
   }),
 );
+// What the hosts answer about a main chat's task, and what they were asked.
+const taskContexts = vi.hoisted(
+  (): {
+    resolutions: ReadonlyMap<string, TaskContextResult>;
+    /** The task ids of each question put. */
+    readonly asked: Array<readonly string[]>;
+  } => ({ resolutions: new Map(), asked: [] }),
+);
 vi.mock("@/hooks/epic/use-epic-get-task-contexts-query", () => ({
-  useEpicGetTaskContexts: () => ({
-    tasksById: accountTimes.tasksById,
-    localHomedTaskIds: new Set(),
-  }),
+  useEpicGetTaskContexts: (taskIds: readonly string[]) => {
+    if (taskIds.length > 0) taskContexts.asked.push(taskIds);
+    return {
+      tasksById: accountTimes.tasksById,
+      localHomedTaskIds: new Set(),
+      resolutionsById: taskContexts.resolutions,
+    };
+  },
 }));
 
 const motion = vi.hoisted((): { enabled: boolean } => ({ enabled: false }));
@@ -4218,7 +4232,12 @@ describe("<SideTabStrip />", () => {
         id,
         name,
         archived,
-        tasks: taskIds.map((taskId) => ({ taskId, title: taskId, addedAt: 1 })),
+        tasks: taskIds.map((taskId) => ({
+          taskId,
+          title: taskId,
+          addedAt: 1,
+          startedByMainChat: false,
+        })),
       });
     }
 
@@ -4395,6 +4414,466 @@ describe("<SideTabStrip />", () => {
       });
 
       expect(useTabVisualOrderStore.getState().keys).toBeNull();
+    });
+
+    describe("a project's main chat", () => {
+      const MAIN_CHAT = {
+        taskId: "e-main",
+        chatId: "chat-main",
+        hostId: "host-a",
+        startedAt: 1,
+      };
+
+      beforeEach(() => {
+        taskContexts.resolutions = new Map();
+        taskContexts.asked.length = 0;
+        useSelectionAuthorityStore.setState({ effectiveHostId: "host-a" });
+      });
+      afterEach(() => {
+        taskContexts.resolutions = new Map();
+        useSelectionAuthorityStore.getState().reset();
+      });
+
+      function webWithMainChat(
+        archived: boolean,
+        taskIds: ReadonlyArray<string>,
+      ): Project {
+        return {
+          ...project("web", "Web", archived, ["e-main", ...taskIds]),
+          mainChat: MAIN_CHAT,
+        };
+      }
+
+      function mainChatRow(): HTMLElement | null {
+        return screen.queryByTestId("side-strip-main-chat-web");
+      }
+
+      const HEADERS_ROWS_AND_TABS = `${HEADERS_AND_TABS}, [data-testid^="side-strip-main-chat-"]`;
+
+      it("leads the run with its open tab, marked with the glyph, and draws no row of its own", async () => {
+        openEpicTabs(["Alpha", "Main"]);
+        useProjectsStore.setState({
+          projects: [webWithMainChat(false, ["e-alpha"])],
+        });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(inList(HEADERS_ROWS_AND_TABS)).toEqual([
+          "side-strip-project-header-web",
+          "tab-epic-e-main",
+          "tab-epic-e-alpha",
+        ]);
+        expect(
+          screen
+            .getByTestId("tab-epic-e-main")
+            .querySelector(".lucide-message-square"),
+        ).not.toBeNull();
+        expect(
+          screen
+            .getByTestId("tab-epic-e-alpha")
+            .querySelector(".lucide-message-square"),
+        ).toBeNull();
+      });
+
+      it("draws a Main chat row first while no tab of it is open, which opens the chat", async () => {
+        openEpicTabs(["Alpha"]);
+        useProjectsStore.setState({
+          projects: [webWithMainChat(false, ["e-alpha"])],
+        });
+        useProjectSurfaceStore.getState().openProjectPage("web", "tasks");
+        const history = createMemoryHistory({
+          initialEntries: ["/elsewhere"],
+        });
+        render(
+          <RouterProvider
+            router={buildRouter("/elsewhere", LEFT_STRIP, history)}
+          />,
+        );
+        await screen.findByTestId("side-tab-strip");
+        expect(inList(HEADERS_ROWS_AND_TABS)).toEqual([
+          "side-strip-project-header-web",
+          "side-strip-main-chat-web",
+          "tab-epic-e-alpha",
+        ]);
+
+        fireEvent.click(
+          screen.getByRole("button", { name: "Main chat in Web" }),
+        );
+        await act(flushNav);
+
+        expect(history.location.pathname).toMatch(/^\/epics\/e-main\//);
+        expect(history.location.search).toContain("chat-main");
+        expect(useProjectSurfaceStore.getState().page).toBeNull();
+        // Its tab is open now, so the tab stands for it.
+        expect(mainChatRow()).toBeNull();
+      });
+
+      it.each([
+        {
+          when: "the project has no main chat",
+          projects: [project("web", "Web", false, ["e-main"])],
+          collapsed: false,
+          foldedProjectIds: [],
+        },
+        {
+          when: "the strip is the collapsed rail",
+          projects: [webWithMainChat(false, ["e-alpha"])],
+          collapsed: true,
+          foldedProjectIds: [],
+        },
+        {
+          when: "the project is folded",
+          projects: [webWithMainChat(false, [])],
+          collapsed: false,
+          foldedProjectIds: ["web"],
+        },
+      ])(
+        "draws no Main chat row when $when",
+        async ({ projects, collapsed, foldedProjectIds }) => {
+          openEpicTabs(["Alpha"]);
+          useProjectsStore.setState({ projects });
+          useSideTabStripStore.setState({ collapsed, foldedProjectIds });
+          await renderStrip("/elsewhere", LEFT_STRIP);
+
+          expect(screen.getByTestId("tab-epic-e-alpha")).toBeDefined();
+          expect(mainChatRow()).toBeNull();
+        },
+      );
+
+      it("keeps the row of a chat on another computer clickable when this one reports its task absent", async () => {
+        useSelectionAuthorityStore.setState({ effectiveHostId: "host-b" });
+        taskContexts.resolutions = new Map<string, TaskContextResult>([
+          ["e-main", { status: "confirmed-absent" }],
+        ]);
+        useProjectsStore.setState({ projects: [webWithMainChat(false, [])] });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(
+          screen.getByRole("button", { name: "Main chat in Web" }),
+        ).toBeDefined();
+        expect(mainChatRow()?.textContent).toBe("Main chat");
+      });
+
+      /** Web, and Api whose main chat is in `e-api-main`. */
+      function twoProjects(webTasks: ReadonlyArray<string>): Project[] {
+        return [
+          webWithMainChat(false, webTasks),
+          {
+            ...project("api", "Api", false, ["e-api-main"]),
+            mainChat: {
+              ...MAIN_CHAT,
+              taskId: "e-api-main",
+              chatId: "chat-api",
+            },
+          },
+        ];
+      }
+
+      it("names each project's row and Remove after its project, asking about both tasks at once", async () => {
+        taskContexts.resolutions = new Map<string, TaskContextResult>([
+          ["e-api-main", { status: "confirmed-absent" }],
+        ]);
+        useProjectsStore.setState({ projects: twoProjects([]) });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(
+          screen.getByRole("button", { name: "Main chat in Web" }),
+        ).toBeDefined();
+        expect(
+          screen.getByRole("button", { name: "Remove Main chat from Api" }),
+        ).toBeDefined();
+        expect(taskContexts.asked.length).toBeGreaterThan(0);
+        for (const taskIds of taskContexts.asked) {
+          expect(taskIds).toEqual(["e-main", "e-api-main"]);
+        }
+      });
+
+      it("asks about no main chat in the collapsed rail", async () => {
+        openEpicTabs(["Alpha"]);
+        useProjectsStore.setState({ projects: twoProjects(["e-alpha"]) });
+        useSideTabStripStore.setState({ collapsed: true });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        // The open tab's own task is asked about, for when it was last active.
+        expect(taskContexts.asked.flat()).not.toContain("e-main");
+        expect(taskContexts.asked.flat()).not.toContain("e-api-main");
+      });
+
+      it("keeps the row for a main chat open as the second half of another project's split, which focuses it", async () => {
+        openSplitPair("left");
+        act(() => {
+          useEpicCanvasStore.getState().openTileInTab("e-beta", {
+            id: "chat-main",
+            instanceId: "tile-main",
+            type: "chat",
+            name: "Main chat",
+            hostId: "host-a",
+          });
+        });
+        useProjectsStore.setState({
+          projects: [
+            project("api", "Api", false, ["e-alpha"]),
+            {
+              ...project("web", "Web", false, ["e-beta"]),
+              mainChat: { ...MAIN_CHAT, taskId: "e-beta" },
+            },
+          ],
+        });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+        expect(inList(HEADERS_ROWS_AND_TABS)).toEqual([
+          "side-strip-project-header-api",
+          "tab-epic-e-alpha",
+          "tab-epic-e-beta",
+          "side-strip-project-header-web",
+          "side-strip-main-chat-web",
+        ]);
+        const openTabs = useEpicCanvasStore.getState().openTabOrder;
+
+        fireEvent.click(
+          screen.getByRole("button", { name: "Main chat in Web" }),
+        );
+        await act(flushNav);
+
+        expect(useTabsStore.getState().items).toMatchObject([
+          { id: "split-a", focusedSide: "right" },
+        ]);
+        expect(useEpicCanvasStore.getState().openTabOrder).toEqual(openTabs);
+      });
+
+      it("only offers Remove from project once its task is reported gone, keeping the link until then", async () => {
+        taskContexts.resolutions = new Map<string, TaskContextResult>([
+          ["e-main", { status: "confirmed-absent" }],
+        ]);
+        useProjectsStore.setState({ projects: [webWithMainChat(false, [])] });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        const row = screen.getByTestId("side-strip-main-chat-web");
+        expect(row.textContent).toBe("Main chatNo longer available");
+        expect(screen.queryByRole("button", { name: "Main chat" })).toBeNull();
+        expect(useProjectsStore.getState().projects[0].mainChat).toEqual(
+          MAIN_CHAT,
+        );
+
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "Remove Main chat from Web",
+          }),
+        );
+
+        const [web] = useProjectsStore.getState().projects;
+        expect(web.mainChat).toBeNull();
+        expect(web.tasks).toEqual([]);
+        expect(mainChatRow()).toBeNull();
+      });
+
+      it("offers no removal from an archived project", async () => {
+        openEpicTabs(["Alpha"]);
+        taskContexts.resolutions = new Map<string, TaskContextResult>([
+          ["e-main", { status: "confirmed-absent" }],
+        ]);
+        useProjectsStore.setState({
+          projects: [webWithMainChat(true, ["e-alpha"])],
+        });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(mainChatRow()?.textContent).toBe("Main chatNo longer available");
+        expect(
+          screen.queryByRole("button", {
+            name: "Remove Main chat from Web",
+          }),
+        ).toBeNull();
+      });
+    });
+
+    describe("its main chat among the tasks' states", () => {
+      /** The main chat's task is last in the strip, so only its rule leads. */
+      const TITLES = ["Alpha", "Beta", "Gamma", "Main"];
+
+      const DONE = { ...NO_FLAGS, unreadDone: true };
+      const WAITING = { ...NO_FLAGS, pendingApproval: true };
+
+      /** Web with `taskIds`, its main chat in `e-main`. */
+      function webWithItsMainChat(taskIds: ReadonlyArray<string>): Project {
+        return {
+          ...project("web", "Web", false, ["e-main", ...taskIds]),
+          mainChat: {
+            taskId: "e-main",
+            chatId: "chat-main",
+            hostId: "host-a",
+            startedAt: 1,
+          },
+        };
+      }
+
+      /**
+       * Alpha is active and seen, Beta needs input and Gamma is completed, the
+       * main chat's task being the one longest quiet.
+       */
+      function openWeb(titles: ReadonlyArray<string>): void {
+        openEpicTabs(titles);
+        useProjectsStore.setState({
+          projects: [webWithItsMainChat(["e-alpha", "e-beta", "e-gamma"])],
+        });
+        accountTimes.tasksById = new Map([
+          ["e-gamma", { recentAt: 3 }],
+          ["e-alpha", { recentAt: 2 }],
+          ["e-main", { recentAt: 1 }],
+        ]);
+        indicatorState.value = {
+          epics: { "e-beta": WAITING, "e-gamma": DONE },
+          chats: {},
+        };
+      }
+
+      it.each(["idle", "working"] as const)(
+        "keeps an open main chat that is %s first, ahead of a task that needs input and a completed one",
+        async (state) => {
+          openWeb(TITLES);
+          if (state === "working") {
+            __setAgentActivityStateForTests(
+              { "e-main": { working: ["c-main"], turn: ["c-main"] } },
+              "local",
+              "connected",
+            );
+          }
+          await renderStrip("/elsewhere", LEFT_STRIP);
+
+          expect(inList('[role="tab"]').slice(0, 3)).toEqual([
+            "tab-epic-e-main",
+            "tab-epic-e-beta",
+            "tab-epic-e-gamma",
+          ]);
+          // The order the shortcuts follow is the drawn one.
+          expect(useTabVisualOrderStore.getState().keys?.slice(0, 3)).toEqual([
+            "epic:e-main",
+            "epic:e-beta",
+            "epic:e-gamma",
+          ]);
+        },
+      );
+
+      it("lists a closed main chat's row ahead of a task that needs input", async () => {
+        openWeb(["Alpha", "Beta", "Gamma"]);
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(
+          inList(
+            '[data-testid^="side-strip-main-chat-"], [data-testid^="tab-epic-"]',
+          ),
+        ).toEqual([
+          "side-strip-main-chat-web",
+          "tab-epic-e-beta",
+          "tab-epic-e-gamma",
+          "tab-epic-e-alpha",
+        ]);
+      });
+
+      it("counts an open main chat in a folded project's tally, and a closed one not", async () => {
+        const tally = (): string | null =>
+          within(screen.getByTestId("side-strip-project-header-web"))
+            .getByTestId("side-strip-project-tally")
+            .getAttribute("aria-label");
+        // Active and in no project, so Web stays folded.
+        openWeb(["Other", "Alpha", "Beta", "Gamma"]);
+        indicatorState.value = {
+          epics: { "e-main": WAITING, "e-beta": WAITING, "e-gamma": DONE },
+          chats: {},
+        };
+        useSideTabStripStore.setState({ foldedProjectIds: ["web"] });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+        expect(tally()).toBe("1 needs input, 1 completed");
+        cleanup();
+
+        openWeb(["Other", ...TITLES]);
+        indicatorState.value = {
+          epics: { "e-main": WAITING, "e-beta": WAITING, "e-gamma": DONE },
+          chats: {},
+        };
+        useSideTabStripStore.setState({ foldedProjectIds: ["web"] });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+        expect(tally()).toBe("2 need input, 1 completed");
+      });
+
+      it.each([
+        {
+          holding: "idle tabs too",
+          taskIds: ["e-alpha", "e-beta"],
+          count: "2",
+        },
+        { holding: "that row alone", taskIds: [], count: null },
+      ])(
+        "does not count a closed main chat's row in a folded project holding $holding",
+        async ({ taskIds, count }) => {
+          // Active and in no project, so Web stays folded.
+          openEpicTabs(["Other", "Alpha", "Beta"]);
+          useProjectsStore.setState({
+            projects: [webWithItsMainChat(taskIds)],
+          });
+          useSideTabStripStore.setState({ foldedProjectIds: ["web"] });
+          await renderStrip("/elsewhere", LEFT_STRIP);
+
+          const header = screen.getByTestId("side-strip-project-header-web");
+          expect(
+            within(header).getByRole("button", { name: "Expand Web" }),
+          ).toBeDefined();
+          expect(
+            within(header).queryByTestId("side-strip-project-count")
+              ?.textContent ?? null,
+          ).toBe(count);
+        },
+      );
+
+      it("puts the main chat's tile first in its project on the collapsed rail", async () => {
+        openWeb(TITLES);
+        useSideTabStripStore.setState({ collapsed: true });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(inList('[role="tab"]')).toEqual([
+          "tab-epic-e-main",
+          "tab-epic-e-beta",
+          "tab-epic-e-gamma",
+          "tab-epic-e-alpha",
+        ]);
+      });
+
+      it("numbers the Alt-digit badges with the main chat ahead of a more urgent task, and the digit opens it", async () => {
+        openWeb(TITLES);
+        const router = buildRouter("/elsewhere", LEFT_STRIP, undefined);
+        render(
+          <KeybindingProvider router={router}>
+            <RouterProvider router={router} />
+          </KeybindingProvider>,
+        );
+        await screen.findByTestId("tab-epic-e-main");
+
+        vi.useFakeTimers();
+        try {
+          fireEvent.keyDown(window, {
+            code: "MetaLeft",
+            key: "Meta",
+            metaKey: true,
+          });
+          act(() => {
+            vi.advanceTimersByTime(300);
+          });
+          for (const [tab, digit] of [
+            ["tab-epic-e-main", "tab-digit-1"],
+            ["tab-epic-e-beta", "tab-digit-2"],
+            ["tab-epic-e-gamma", "tab-digit-3"],
+          ]) {
+            expect(
+              within(screen.getByTestId(tab)).getByTestId(digit),
+            ).toBeDefined();
+          }
+        } finally {
+          vi.useRealTimers();
+        }
+        fireEvent.keyUp(window, { code: "MetaLeft", key: "Meta" });
+
+        fireEvent.keyDown(window, { code: "Digit1", key: "1", altKey: true });
+        await flushNav();
+
+        expect(router.state.location.pathname).toContain("e-main");
+      });
     });
 
     it("walks from one project's last tab to the next project's first with the down arrow", async () => {

@@ -56,12 +56,15 @@ const hosts = vi.hoisted(() => {
     home: "cloud" | "local" | null;
     /** What every request rejects with, instead of answering; `null` answers. */
     failWith: Error | null;
+    /** The ids every answer reports as not deleted. */
+    refused: readonly string[];
   } = {
     activeHostId: "active",
     localHostId: "this-machine",
     sent: [],
     home: "cloud",
     failWith: null,
+    refused: [],
   };
   const clientFor = (hostId: string) => ({
     getActiveHostId: (): string => hostId,
@@ -73,11 +76,12 @@ const hosts = vi.hoisted(() => {
       state.sent.push({ hostId, method, params });
       if (state.failWith !== null) return Promise.reject(state.failWith);
       return Promise.resolve({
-        results: params.ids.map((taskId) =>
-          state.home === null
-            ? { taskId, success: true }
-            : { taskId, success: true, home: state.home },
-        ),
+        results: params.ids.map((taskId) => {
+          const success = !state.refused.includes(taskId);
+          return state.home === null
+            ? { taskId, success }
+            : { taskId, success, home: state.home };
+        }),
       });
     },
   });
@@ -156,6 +160,8 @@ import {
   deletedCloudEpicTasksPageEpicIdsForScope,
   useCloudEpicTasksPagesStore,
 } from "@/stores/epics/cloud-epic-tasks-pages-store";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useAuthStore } from "@/stores/auth/auth-store";
 import { useSelectionAuthorityStore } from "@/stores/host/selection-authority-store";
 
@@ -195,12 +201,14 @@ beforeEach(() => {
   hosts.state.sent.length = 0;
   hosts.state.home = "cloud";
   hosts.state.failWith = null;
+  hosts.state.refused = [];
   useCloudEpicTasksPagesStore.setState({
     pagesByIdentity: {},
     generationByIdentity: {},
     deletedEpicIdsByScope: {},
   });
   for (const mock of Object.values(mocks)) mock.mockClear();
+  useProjectsStore.setState({ projects: [] });
   useAuthStore.setState({ status: "signed-in" });
 });
 
@@ -659,5 +667,116 @@ describe("routeEpicBatchDelete", () => {
         localHostId: () => null,
       }),
     ).toEqual({ kind: "direct", hostId: null, sentIds: ["a"], refusedIds: [] });
+  });
+});
+
+describe("a project's main chat when its Task is deleted", () => {
+  it.each([
+    {
+      name: "is cleared by an account-wide delete, wherever it ran",
+      home: "cloud" as const,
+      chatHostId: "elsewhere",
+      kept: false,
+    },
+    {
+      name: "is cleared by a delete scoped to its host",
+      home: "local" as const,
+      chatHostId: "active",
+      kept: false,
+    },
+    {
+      name: "is kept by a delete scoped to another host",
+      home: "local" as const,
+      chatHostId: "elsewhere",
+      kept: true,
+    },
+  ])("$name", async ({ home, chatHostId, kept }) => {
+    const mainChat = {
+      taskId: "task-main",
+      chatId: "chat-main",
+      hostId: chatHostId,
+      startedAt: 1,
+    };
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [
+            {
+              taskId: "task-main",
+              title: "Main chat",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
+          mainChat,
+        }),
+      ],
+    });
+    publishLeases(lease("active", "ready"));
+    hosts.state.home = home;
+
+    await dispatch({
+      ids: ["task-main"],
+      isLocalHomedNow: localHomed(),
+      boundUserId: "user-1",
+      worktreeCleanup: null,
+    });
+
+    expect(hosts.state.sent).toHaveLength(1);
+    expect(useProjectsStore.getState().projects[0].mainChat).toEqual(
+      kept ? mainChat : null,
+    );
+  });
+});
+
+describe("a project's main chat when its Task is not deleted", () => {
+  function filedMainChat(id: string, taskId: string) {
+    return projectFixture({
+      id,
+      tasks: [
+        { taskId, title: "Main chat", addedAt: 1, startedByMainChat: false },
+      ],
+      mainChat: {
+        taskId,
+        chatId: `chat-${id}`,
+        hostId: "active",
+        startedAt: 1,
+      },
+    });
+  }
+
+  function keptTasks(): ReadonlyArray<string | null> {
+    return useProjectsStore
+      .getState()
+      .projects.map((project) => project.mainChat?.taskId ?? null);
+  }
+
+  it.each([
+    {
+      name: "is kept when the delete is refused",
+      ids: ["task-a"],
+      expected: ["task-a", "task-b"],
+    },
+    {
+      name: "is cleared for the deleted Task only when a batch partly fails",
+      ids: ["task-a", "task-b"],
+      expected: ["task-a", null],
+    },
+  ])("$name", async ({ ids, expected }) => {
+    useProjectsStore.setState({
+      projects: [filedMainChat("a", "task-a"), filedMainChat("b", "task-b")],
+    });
+    publishLeases(lease("active", "ready"));
+    hosts.state.refused = ["task-a"];
+
+    await dispatch({
+      ids,
+      isLocalHomedNow: localHomed(),
+      boundUserId: "user-1",
+      worktreeCleanup: null,
+    });
+
+    expect(hosts.state.sent).toHaveLength(1);
+    expect(keptTasks()).toEqual(expected);
   });
 });

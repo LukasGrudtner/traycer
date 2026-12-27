@@ -23,9 +23,11 @@ import { useIsMutatingOf } from "@/hooks/use-mutation-state-of";
 import { useRegisteredEpicLocalHome } from "@/lib/epic-selectors";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
 import { isSilentHostError } from "@/lib/host-error-toast";
+import { requestCleanupOfMarkedTask } from "@/lib/worktree/done-worktree-cleanup";
 import { createReportIssueContext } from "@/lib/report-issue-context";
 import { reportableErrorToast } from "@/lib/reportable-error-toast";
 import { TAB_COLORS } from "@/stores/tabs/tab-groups";
+import { cancelDoneWorktreeCleanup } from "@/stores/worktree/done-worktree-store";
 
 export type TaskLifecycle = "open" | "done" | "dismissed";
 export type TaskCloseIntent = Exclude<TaskLifecycle, "open">;
@@ -73,6 +75,14 @@ function closeIntentOf(
     : null;
 }
 
+/** Whether this is one of the account's own labels that close a task. */
+export function isCloseLabel(
+  label: LabelDefinition,
+  userId: string | null,
+): boolean {
+  return closeIntentOf(label, userId) !== null;
+}
+
 /** The task's labels, `undefined` while they are not loaded. */
 function labelsOf(
   view: OrganizationView | null | undefined,
@@ -92,6 +102,15 @@ export function taskLifecycleOf(
   );
   if (intents.includes("dismissed")) return "dismissed";
   return intents.includes("done") ? "done" : "open";
+}
+
+/** Whether the task is closed as done. A dismissed one is not. */
+export function isTaskDone(
+  view: OrganizationView | undefined,
+  userId: string | null,
+  taskId: string,
+): boolean {
+  return taskLifecycleOf(view, userId, taskId) === "done";
 }
 
 /** Whether the account's labels can be changed right now, for any task. */
@@ -207,7 +226,9 @@ function toastFailure(message: string): void {
 }
 
 /**
- * Sets a task's state by its labels, and nothing else. Resolves `true` once
+ * Sets a task's state by its labels. Marking done also deletes the worktrees of
+ * a task the main chat started, once the change is saved; any other state calls
+ * that off and deletes nothing. Resolves `true` once
  * the host accepted the change or there was nothing to change, `false` when it
  * was refused or not attempted. A change that was attempted and failed has been
  * shown to the person once; one that cannot be attempted now fails silently.
@@ -262,7 +283,10 @@ export function useSetTaskLifecycle(): (
     mutationKey: organizationKeys.taskLifecycle(),
     // One at a time, so a second change finds the label the first one created.
     scope: { id: "organization-task-lifecycle" },
-    mutationFn: async (change: SetTaskLifecycleVariables) => {
+    // Resolves the id of the label command still to be saved, if one was sent.
+    mutationFn: async (
+      change: SetTaskLifecycleVariables,
+    ): Promise<string | null> => {
       const { taskId, next, hostId, userId } = change;
       organizationFor(change);
       // A command resolves once the host accepts it, and the view changes only
@@ -283,14 +307,13 @@ export function useSetTaskLifecycle(): (
         { catalog, labels: fresh ?? labelsOf(view, taskId) ?? [] },
         next,
       );
-      if (operations.length > 0) {
-        await current.command({ kind: "labels", taskId, operations });
-        return;
-      }
+      if (operations.length > 0)
+        return current.command({ kind: "labels", taskId, operations });
       // The view can be behind the host, so on its own it doesn't show that
       // there is nothing to remove.
       if (next === "open" && fresh === undefined)
         throw new TaskLifecycleFailure(UNREADABLE_LABELS);
+      return null;
     },
     onError: (error, change) => {
       if (error instanceof TaskLifecycleFailure) {
@@ -319,8 +342,21 @@ export function useSetTaskLifecycle(): (
       )
         return false;
       const hostId = client.getActiveHostId();
+      // Before the host answers: nothing may be deleted from here on. Should
+      // it refuse the change, the task stays done and keeps its worktrees.
+      if (next !== "done") cancelDoneWorktreeCleanup(taskId);
       return mutateAsync({ taskId, next, hostId, userId }).then(
-        () => true,
+        (commandId) => {
+          if (next === "done")
+            requestCleanupOfMarkedTask({
+              taskId,
+              organizationClient: client,
+              organizationHostId: hostId,
+              userId,
+              commandId,
+            });
+          return true;
+        },
         () => false,
       );
     },

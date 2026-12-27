@@ -161,6 +161,17 @@ export const hostQueryKeys = {
       "worktree.sweepCandidates",
       epicKey,
     ] as const,
+  /**
+   * A done task's forced worktree reads, before deleting. Outside the
+   * `worktree.listAllForHost` method scope, as the Sweep proof is: what they
+   * cover is one run's, and no listing invalidation may derive it again.
+   */
+  doneWorktreeProof: (hostId: string | null, pathsKey: string) =>
+    [
+      ...hostQueryKeys.scope(hostId),
+      "worktree.doneTaskProof",
+      pathsKey,
+    ] as const,
   sweepWorktreeHolders: (hostId: string | null, worktreePath: string) =>
     [
       ...hostQueryKeys.scope(hostId),

@@ -346,6 +346,12 @@ function applyInitialChatHandoffStep(
       ) {
         return;
       }
+      // Another holder of this chat may have sent it since this render.
+      const current = selectInitialChatHandoff(
+        useInitialChatHandoffStore.getState(),
+        input.scope,
+      );
+      if (current?.status !== "waitingChat") return;
       // Its images are still being resolved. Holding is the whole point of the
       // `null`: the transition fires again when that settles.
       if (input.sendContent === null) return;

@@ -238,7 +238,7 @@ export function formatRelativeTimestamp(
  * "Mar 5", and "Mar 5, 2025" once the date is not in `now`'s year: past a few
  * weeks a bare month and day is as likely last year's as this one's.
  */
-function formatShortDate(timestamp: number, now: number): string {
+export function formatShortDate(timestamp: number, now: number): string {
   const sameYear =
     new Date(timestamp).getFullYear() === new Date(now).getFullYear();
   return new Date(timestamp).toLocaleDateString(

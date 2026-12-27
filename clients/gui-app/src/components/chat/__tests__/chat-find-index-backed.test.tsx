@@ -603,6 +603,7 @@ function mountRow(scroller: HTMLElement, message: ChatMessageModel): string {
     queuePauseReasonProtocolSupported: null,
     splitLongTurns: true,
     botSendQuestionStates: null,
+    mainChat: false,
   });
   const element = document.createElement("div");
   element.dataset.messageId = message.id;

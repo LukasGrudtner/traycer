@@ -153,7 +153,7 @@ export class HostRpcError extends Error {
     requestId: string,
     method: string,
   ): HostRpcError {
-    return new HostRpcError({
+    const answer = new HostRpcError({
       code: isRpcErrorCode(error.code) ? error.code : "RPC_ERROR",
       message: error.message,
       requestId,
@@ -166,7 +166,19 @@ export class HostRpcError extends Error {
       ),
       staleWrite: staleWriteForCode(error.code, error.staleWrite),
     });
+    hostAnswers.add(answer);
+    return answer;
   }
+}
+
+const hostAnswers = new WeakSet<HostRpcError>();
+
+/**
+ * Whether `error` is the host's own error envelope, so its message is the
+ * host's reason. The client's own failures share the class and the codes.
+ */
+export function isHostErrorAnswer(error: HostRpcError): boolean {
+  return hostAnswers.has(error);
 }
 
 /**

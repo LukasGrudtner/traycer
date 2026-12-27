@@ -3,6 +3,7 @@ export type ChatCollapsibleKind =
   | "activity-group"
   | "a2a-send"
   | "a2a-received"
+  | "start-brief"
   | "interview";
 
 export interface ChatCollapsibleKey {
@@ -59,6 +60,19 @@ export function deriveA2AReceivedCollapsibleKey(
   messageId: string,
 ): ChatCollapsibleKey {
   return createChatCollapsibleKey(tileInstanceId, "a2a-received", messageId);
+}
+
+/** The folded brief of the start block at `partId` of a text segment. */
+export function deriveStartBriefCollapsibleKey(
+  tileInstanceId: string,
+  segmentId: string,
+  partId: string,
+): ChatCollapsibleKey {
+  return createChatCollapsibleKey(
+    tileInstanceId,
+    "start-brief",
+    `${segmentId}:${partId}`,
+  );
 }
 
 export function deriveInterviewCollapsibleKey(

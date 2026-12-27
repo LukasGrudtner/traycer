@@ -15,6 +15,7 @@ import {
 import {
   deriveA2AReceivedCollapsibleKey,
   deriveA2ASendCollapsibleKey,
+  deriveStartBriefCollapsibleKey,
   deriveActivityGroupCollapsibleKey,
   deriveInterviewCollapsibleKey,
   derivePromotedSubagentRenderId,
@@ -40,7 +41,10 @@ import {
   assistantTurnPartCuts,
   assistantTurnPartKey,
 } from "@/stores/chats/assistant-turn-parts";
-import { parseTraycerNextStepsMarkdown } from "@/markdown/traycer-next-steps";
+import {
+  parseTraycerReplyMarkdown,
+  type TraycerReplyPart,
+} from "@/markdown/traycer-start-task";
 import { composerDisplayPlainText } from "@/lib/composer/composer-clipboard";
 import { artifactOperationVerb } from "@/lib/chat/artifact-operation-verb";
 import { segmentStepLabel } from "@/lib/chat/todo-status-tones";
@@ -144,6 +148,8 @@ interface ChatFindRendering {
   readonly botSendQuestionStates:
     | ((receipt: BotSendReceipt) => ReadonlyArray<string | null> | null)
     | null;
+  /** A project's main chat, whose replies paint start blocks as cards. */
+  readonly mainChat: boolean;
 }
 
 const NO_PART_CUTS: readonly string[] = [];
@@ -242,11 +248,71 @@ function textSegmentSearchText(
   markdown: string,
   isStreaming: boolean,
 ): ReadonlyArray<string> {
-  return parseTraycerNextStepsMarkdown(markdown, isStreaming).map((part) =>
-    markdownToChatSearchText(
-      part.kind === "markdown" ? part.markdown : part.prose,
-    ),
+  return replyPartsSearchText(
+    parseTraycerReplyMarkdown(markdown, isStreaming, false),
   );
+}
+
+function replyPartsSearchText(
+  parts: ReadonlyArray<TraycerReplyPart>,
+): ReadonlyArray<string> {
+  return parts.flatMap((part) => {
+    // A start block's card gives find its title and its folded brief.
+    if (part.kind === "start_task") {
+      return [part.task.title, part.task.brief].map(normalizeSearchableText);
+    }
+    if (part.kind === "start_task_writing") {
+      return [normalizeSearchableText(part.title)];
+    }
+    return [
+      markdownToChatSearchText(
+        part.kind === "markdown" ? part.markdown : part.prose,
+      ),
+    ];
+  });
+}
+
+/**
+ * A main chat's own reply, whose start blocks paint as cards. `null` for every
+ * other item. A match opens the folded briefs of its segment, so that one in a
+ * brief can be shown.
+ */
+function startTaskSearchUnits(
+  item: ChatActivityTimelineItem,
+  mainChat: boolean,
+  tileInstanceId: string,
+): ReadonlyArray<ChatFindUnit> | null {
+  if (!mainChat || item.kind !== "segment") return null;
+  const { segment } = item;
+  if (
+    segment.kind !== "text" ||
+    segment.parentId !== undefined ||
+    segment.browserSession !== undefined
+  ) {
+    return null;
+  }
+  const parts = parseTraycerReplyMarkdown(
+    segment.markdown,
+    segment.isStreaming,
+    true,
+  );
+  return compactUnits([
+    chatFindUnit({
+      unitId: chatFindSegmentUnitId(segment.id),
+      text: replyPartsSearchText(parts).join("\n"),
+      owningChain: parts.flatMap((part) =>
+        part.kind === "start_task"
+          ? [
+              deriveStartBriefCollapsibleKey(
+                tileInstanceId,
+                segment.id,
+                part.id,
+              ),
+            ]
+          : [],
+      ),
+    }),
+  ]);
 }
 
 export function markdownToChatSearchText(markdown: string): string {
@@ -380,6 +446,7 @@ function chatFindUnitsForMessage(
       item: ChatActivityTimelineItem,
     ): ReadonlyArray<ChatFindUnit> =>
       botQuestionSendSearchUnits(item, rendering.botSendQuestionStates) ??
+      startTaskSearchUnits(item, rendering.mainChat, tileInstanceId) ??
       (settled !== null && item.kind === "segment"
         ? settledCardSearchUnits(item.segment, settled, tileInstanceId)
         : timelineItemSearchUnits(item, tileInstanceId));

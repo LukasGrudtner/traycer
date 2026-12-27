@@ -1,6 +1,4 @@
-import { useCallback, useMemo, useRef, type ReactNode } from "react";
-import { useStore } from "zustand";
-import { ChevronDown } from "lucide-react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
 import type { WorktreeFolderIntent } from "@traycer/protocol/host/worktree-schemas";
 import { FolderBranchControl } from "@/components/home/host-workspace-selector/folder-branch-control";
@@ -11,28 +9,23 @@ import {
   type WorkspaceRunItem,
   type WorkspaceRunMode,
 } from "@/components/home/host-workspace-selector/workspace-run-item";
-import { useComposerToolbarStore } from "@/components/home/hooks/use-composer-toolbar-store";
-import { HarnessIcon } from "@/components/home/pickers/harness-icon";
-import {
-  HarnessModelPicker,
-  type HarnessModelPickerEmbedding,
-} from "@/components/home/pickers/harness-model-picker";
 import { PermissionsPicker } from "@/components/home/pickers/permissions-picker";
-import { harnessLabel } from "@/components/settings/panels/fallback/fallback-harness-label";
+import { ProjectModelPicker } from "@/components/projects/project-model-picker";
 import { MutedAgentSpinner } from "@/components/ui/agent-spinning-dots";
 import { Button } from "@/components/ui/button";
 import { useEffectiveHostId } from "@/hooks/host/use-effective-host-id";
 import { useHostClientForHostId } from "@/hooks/host/use-host-client-for-host-id";
+import { useProjectModelStore } from "@/hooks/projects/use-project-model-store";
 import { useWorktreeListByWorkspacePathsForClient } from "@/hooks/worktree/use-worktree-list-by-workspace-paths-query";
 import { useHostClient } from "@/lib/host";
 import { buildChatRunSettings } from "@/lib/composer/chat-run-settings";
-import { fallbackSeedSource } from "@/lib/composer/composer-seed-source";
 import {
   projectFolderKey,
   type Project,
   type ProjectFolder,
   type ProjectTaskDefaults,
 } from "@/lib/projects/project-model";
+import { newWorktreeSource } from "@/lib/projects/project-folder-choice";
 import { buildDefaultBranchByPath } from "@/lib/worktree/default-branch-name";
 import {
   defaultFolderIntent,
@@ -176,12 +169,6 @@ function Unchosen(props: {
   );
 }
 
-const MAX_MODE_CONTEXT = { kind: "chat", tuple: null } as const;
-
-/**
- * The composer's model picker on a toolbar store of its own. Its host id is
- * `null`, so a project's pick is never remembered as the last used one.
- */
 function ModelDefault(props: {
   readonly defaults: ProjectTaskDefaults | null;
   readonly readOnly: boolean;
@@ -220,79 +207,18 @@ function ModelDefault(props: {
     },
     [change],
   );
-  const store = useComposerToolbarStore(
-    null,
-    fallbackSeedSource(seed, client),
-    save,
-    {
-      hostClient: client,
-      hostId: null,
-      tuiOnly: false,
-      chatLineCarriesAutoMode: null,
-      ultracodeCarried: false,
-      stagedSurfaceKey: null,
-      sendsToRestingSandbox: false,
-    },
-  );
-  const listed = useStore(store, (state) => state.selectedModel);
-  const shown = listed?.slug === model ? listed : null;
-  const effort = shown?.supportedReasoningEfforts.find(
-    (entry) => entry.id === effortId,
-  );
-  const openRef = useRef<(() => void) | null>(null);
-  const embedding: HarnessModelPickerEmbedding = {
-    trigger: (
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="min-w-0"
-        disabled={props.readOnly}
-      >
-        {harnessId === null || model === null ? (
-          "Last used"
-        ) : (
-          <>
-            <HarnessIcon harnessId={harnessId} className={undefined} />
-            <span className="sr-only">{harnessLabel(harnessId)}</span>
-            <span className="truncate">
-              {shown?.label ?? model}
-              {effort === undefined ? null : ` · ${effort.label}`}
-            </span>
-          </>
-        )}
-        <ChevronDown aria-hidden />
-      </Button>
-    ),
-    // A provider switch lands on that provider's default model, not the one
-    // last used in a chat.
-    providerSwitchModel: (next) =>
-      next === harnessId && model !== null ? model : "",
-    selectionMarked: model !== null,
-    openRef,
-    closeRef: null,
-    followSelectionRef: null,
-    onOpenChange: null,
-    footer: null,
-  };
+  const store = useProjectModelStore(client, seed, save);
   return (
-    <HarnessModelPicker
-      withUltracode={false}
+    <ProjectModelPicker
       store={store}
-      maxModeContext={MAX_MODE_CONTEXT}
-      withServiceTier={false}
-      withReasoning
-      tuiOnly={false}
-      lockedHarnessId={null}
+      hostId={hostId}
+      choice={
+        harnessId === null || model === null
+          ? null
+          : { harnessId, model, effortId }
+      }
+      emptyLabel="Last used"
       disabled={props.readOnly}
-      // The composer's shortcut and palette command are not this picker's.
-      registerActivation={false}
-      createProfileHostId={hostId}
-      runTargetHostId={hostId}
-      terminalLoginSurface={null}
-      labelDisplay="model-only"
-      profileAdmission={null}
-      embedding={embedding}
     />
   );
 }
@@ -417,7 +343,10 @@ function FolderChoice(props: {
 }): ReactNode {
   const { item, chosen, readOnly } = props;
   if (!chosen) {
-    const source = item.isGitRepo ? newWorktreeSource(item.summary) : null;
+    const source =
+      item.isGitRepo && item.summary !== null
+        ? newWorktreeSource(item.summary)
+        : null;
     return (
       <Unchosen
         label={source === null ? "Last used" : `New worktree from ${source}`}
@@ -438,18 +367,6 @@ function FolderChoice(props: {
       />
       <FolderBranchControl item={item} boundaryEl={null} readOnly={readOnly} />
     </>
-  );
-}
-
-/** The branch a new worktree in the folder starts from unless one is chosen. */
-function newWorktreeSource(
-  summary: WorkspaceRunItem["summary"],
-): string | null {
-  if (summary === null) return null;
-  return (
-    summary.mainBranch ??
-    summary.worktrees.find((entry) => entry.isMain)?.branch ??
-    null
   );
 }
 

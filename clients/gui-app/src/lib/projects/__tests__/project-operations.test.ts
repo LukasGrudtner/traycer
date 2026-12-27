@@ -18,6 +18,7 @@ import {
   createProject,
   deleteProject,
   fileTask,
+  forgetProjectMainChat,
   removeProjectFolder,
   removeProjectNote,
   renameFiledTask,
@@ -25,6 +26,8 @@ import {
   setProjectArchived,
   setProjectDefaults,
   setProjectInstructions,
+  setProjectMainChat,
+  setProjectStartTasksAutomatically,
   unfileTask,
   updateProject,
   upsertProjectNote,
@@ -36,7 +39,12 @@ import {
   taskFixtures,
 } from "./project-fixtures";
 
-const FILED = { taskId: "filed", title: "Filed", addedAt: 1 };
+const FILED = {
+  taskId: "filed",
+  title: "Filed",
+  addedAt: 1,
+  startedByMainChat: false,
+};
 
 const STATE: ProjectsState = {
   projects: [
@@ -371,7 +379,12 @@ describe("project operations", () => {
 
     expect(next.projects[0].tasks).toEqual([]);
     expect(next.projects[1].tasks).toEqual([
-      { taskId: FILED.taskId, title: "Moved", addedAt: 2 },
+      {
+        taskId: FILED.taskId,
+        title: "Moved",
+        addedAt: 2,
+        startedByMainChat: false,
+      },
     ]);
     expect(next.projects.map((project) => project.updatedAt)).toEqual([2, 2]);
   });
@@ -385,7 +398,12 @@ describe("project operations", () => {
     });
 
     expect(next.projects[0].tasks).toEqual([
-      { taskId: FILED.taskId, title: "Retitled", addedAt: FILED.addedAt },
+      {
+        taskId: FILED.taskId,
+        title: "Retitled",
+        addedAt: FILED.addedAt,
+        startedByMainChat: false,
+      },
     ]);
     expect(next.projects[0].updatedAt).toBe(2);
     expect(next.projects[1]).toBe(STATE.projects[1]);
@@ -471,5 +489,191 @@ describe("project operations", () => {
 
   it.each(UNCHANGED)("returns the same state when $label", ({ state, run }) => {
     expect(run(state)).toBe(state);
+  });
+});
+
+describe("a project's main chat", () => {
+  const MAIN_CHAT = {
+    taskId: "main-task",
+    chatId: "chat-main",
+    hostId: "host-a",
+    startedAt: 7,
+  };
+
+  /** Project "a" with its main chat set, beside an empty "b". */
+  function withMainChat(): ProjectsState {
+    return setProjectMainChat(STATE, {
+      projectId: "a",
+      mainChat: MAIN_CHAT,
+      title: "Main chat",
+      now: 2,
+    });
+  }
+
+  function mainChats(state: ProjectsState) {
+    return state.projects.map((project) => project.mainChat);
+  }
+
+  it("is set with its task filed in the project, and replaced by the next one, whose task stays too", () => {
+    const first = withMainChat();
+    const next = {
+      ...MAIN_CHAT,
+      taskId: "next-task",
+      chatId: "chat-next",
+    };
+
+    const second = setProjectMainChat(first, {
+      projectId: "a",
+      mainChat: next,
+      title: "Main chat",
+      now: 3,
+    });
+
+    expect(mainChats(first)).toEqual([MAIN_CHAT, null]);
+    expect(mainChats(second)).toEqual([next, null]);
+    expect(second.projects[0].tasks.map((task) => task.taskId)).toEqual([
+      "filed",
+      "main-task",
+      "next-task",
+    ]);
+  });
+
+  it.each([
+    { name: "an unknown project", state: STATE, projectId: "gone" },
+    {
+      name: "a full project",
+      state: {
+        projects: [
+          projectFixture({
+            id: "a",
+            tasks: taskFixtures(PROJECT_TASKS_MAX_COUNT),
+          }),
+        ],
+      },
+      projectId: "a",
+    },
+  ])("is not set on $name", ({ state, projectId }) => {
+    expect(
+      setProjectMainChat(state, {
+        projectId,
+        mainChat: MAIN_CHAT,
+        title: "Main chat",
+        now: 2,
+      }),
+    ).toBe(state);
+  });
+
+  it.each<{
+    readonly name: string;
+    readonly change: (state: ProjectsState) => ProjectsState;
+  }>([
+    {
+      name: "its task moves to another project",
+      change: (state) =>
+        fileTask(state, {
+          projectId: "b",
+          taskId: "main-task",
+          title: "Main chat",
+          now: 3,
+        }),
+    },
+    {
+      name: "its task is unfiled",
+      change: (state) => unfileTask(state, { taskId: "main-task", now: 3 }),
+    },
+    {
+      name: "the project is deleted",
+      change: (state) => deleteProject(state, { projectId: "a" }),
+    },
+  ])("is cleared when $name", ({ change }) => {
+    const next = change(withMainChat());
+
+    expect(mainChats(next).filter((mainChat) => mainChat !== null)).toEqual([]);
+  });
+
+  it("leaves who started a task unchanged when the task moves", () => {
+    const state: ProjectsState = {
+      projects: [
+        projectFixture({
+          id: "a",
+          tasks: [{ ...FILED, startedByMainChat: true }],
+        }),
+        projectFixture({ id: "b" }),
+      ],
+    };
+
+    const next = fileTask(state, {
+      projectId: "b",
+      taskId: "filed",
+      title: "Filed",
+      now: 3,
+    });
+
+    expect(next.projects[1].tasks).toEqual([
+      { ...FILED, addedAt: 3, startedByMainChat: true },
+    ]);
+  });
+
+  it.each([
+    { name: "its task", chatId: null, hostId: null },
+    { name: "that chat", chatId: "chat-main", hostId: null },
+    { name: "its task on its host", chatId: null, hostId: "host-a" },
+  ])(
+    "is forgotten with $name, the task staying filed",
+    ({ chatId, hostId }) => {
+      const state = withMainChat();
+
+      const next = forgetProjectMainChat(state, {
+        taskId: "main-task",
+        chatId,
+        hostId,
+        now: 3,
+      });
+
+      expect(mainChats(next)).toEqual([null, null]);
+      expect(next.projects[0].tasks).toEqual(state.projects[0].tasks);
+    },
+  );
+
+  it.each([
+    { name: "another task", taskId: "filed", chatId: null, hostId: null },
+    {
+      name: "another chat of its task",
+      taskId: "main-task",
+      chatId: "chat-other",
+      hostId: null,
+    },
+    {
+      name: "its task on another host",
+      taskId: "main-task",
+      chatId: null,
+      hostId: "host-b",
+    },
+  ])("is kept when $name is gone", ({ taskId, chatId, hostId }) => {
+    const state = withMainChat();
+
+    expect(
+      forgetProjectMainChat(state, { taskId, chatId, hostId, now: 3 }),
+    ).toBe(state);
+  });
+
+  it("stores whether its tasks start automatically", () => {
+    const next = setProjectStartTasksAutomatically(STATE, {
+      projectId: "a",
+      startTasksAutomatically: false,
+      now: 3,
+    });
+
+    expect(next.projects[0]).toMatchObject({
+      startTasksAutomatically: false,
+      updatedAt: 3,
+    });
+    expect(
+      setProjectStartTasksAutomatically(next, {
+        projectId: "a",
+        startTasksAutomatically: false,
+        now: 4,
+      }),
+    ).toBe(next);
   });
 });

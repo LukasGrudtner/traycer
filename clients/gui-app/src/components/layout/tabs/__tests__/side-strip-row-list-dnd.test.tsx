@@ -529,13 +529,30 @@ describe("SideStripRowList projects under RootDndProvider", () => {
         projectFixture({
           id: "web",
           tasks: [
-            { taskId: "e-alpha", title: "alpha", addedAt: 1 },
-            { taskId: "e-beta", title: "beta", addedAt: 1 },
+            {
+              taskId: "e-alpha",
+              title: "alpha",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+            {
+              taskId: "e-beta",
+              title: "beta",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
           ],
         }),
         projectFixture({
           id: "api",
-          tasks: [{ taskId: "e-gamma", title: "gamma", addedAt: 1 }],
+          tasks: [
+            {
+              taskId: "e-gamma",
+              title: "gamma",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
         }),
       ],
     });
@@ -593,7 +610,7 @@ describe("SideStripRowList projects under RootDndProvider", () => {
 
   it("keeps a labelled row's label after a drop in the strip, telling the account nothing", async () => {
     labelled();
-    const command = vi.fn(() => Promise.resolve());
+    const command = vi.fn(() => Promise.resolve("command-1"));
     await mountSideStripWithin(organizationWithLabel(command));
     const before = layoutNow();
 

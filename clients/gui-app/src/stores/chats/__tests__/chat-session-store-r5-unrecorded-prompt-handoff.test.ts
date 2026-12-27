@@ -1320,7 +1320,14 @@ describe("a disposed chat's prompt whose draft the browser refuses to save", () 
 describe("a message with project context stashed at teardown", () => {
   const filed = projectFixture({
     instructions: "Keep it short.",
-    tasks: [{ taskId: EPIC_ID, title: "Fix login", addedAt: 1 }],
+    tasks: [
+      {
+        taskId: EPIC_ID,
+        title: "Fix login",
+        addedAt: 1,
+        startedByMainChat: false,
+      },
+    ],
   });
   const TEXT = "sent in a project, stashed at dispose";
   const withBlock = withAddedBlocks(plainContent(TEXT), [

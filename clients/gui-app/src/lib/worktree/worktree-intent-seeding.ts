@@ -40,6 +40,17 @@ export function mainCheckoutHasCommit(summary: {
   return head === undefined || head === null || !/^0+$/u.test(head);
 }
 
+/** The branch the folder's own checkout is on, `null` when it names none. */
+export function mainCheckoutBranch(summary: {
+  readonly worktrees: ReadonlyArray<
+    Pick<DiskWorktreeEntry, "isMain" | "branch">
+  >;
+  readonly mainBranch: string | null;
+}): string | null {
+  const main = summary.worktrees.find((worktree) => worktree.isMain);
+  return main?.branch ?? summary.mainBranch;
+}
+
 /**
  * The default a freshly-added folder seeds to: a new worktree forking a fresh
  * branch off the working tree (the folder's current branch). A non-git folder, a

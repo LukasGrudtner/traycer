@@ -11,6 +11,11 @@ export const organizationKeys = {
       userId,
     ] as const,
   command: () => ["organization", "command"] as const,
+  taskLabelsReady: (
+    hostId: string | null,
+    userId: string | null,
+    taskId: string,
+  ) => ["organization", "task-labels-ready", hostId, userId, taskId] as const,
   read: () => ["organization", "read"] as const,
   workflow: (
     control:

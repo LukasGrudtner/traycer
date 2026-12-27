@@ -4,6 +4,11 @@ import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { projectsKey } from "@/lib/persist";
 import {
+  projectFixture,
+  taskFixtures,
+} from "@/lib/projects/__tests__/project-fixtures";
+import { PROJECT_TASKS_MAX_COUNT } from "@/lib/projects/project-model";
+import {
   selectActiveProjects,
   selectArchivedProjects,
   selectProject,
@@ -145,6 +150,72 @@ describe("useProjectsStore", () => {
     expectStored([{ tasks: [] }]);
   });
 
+  it("writes what each main chat action changes to storage", () => {
+    const actions = useProjectsStore.getState();
+    create("a");
+    const mainChat = {
+      taskId: "task-main",
+      chatId: "chat-main",
+      hostId: "host-a",
+      startedAt: 2,
+    };
+    const forget = {
+      taskId: "task-main",
+      chatId: null,
+      hostId: null,
+      now: 3,
+    };
+
+    expect(
+      actions.setProjectMainChat({
+        projectId: "a",
+        mainChat,
+        title: "Main chat",
+        now: 2,
+      }),
+    ).toBe(true);
+    expect(persisted()).toMatchObject({ state: { projects: [{ mainChat }] } });
+    expect(
+      actions.setProjectStartTasksAutomatically({
+        projectId: "a",
+        startTasksAutomatically: false,
+        now: 3,
+      }),
+    ).toBe(true);
+    expect(actions.forgetProjectMainChat(forget)).toBe(true);
+    expect(persisted()).toMatchObject({
+      state: {
+        projects: [{ mainChat: null, startTasksAutomatically: false }],
+      },
+    });
+  });
+
+  it.each([
+    { name: "an unknown project", projectId: "missing", tasks: 0 },
+    { name: "a full project", projectId: "a", tasks: PROJECT_TASKS_MAX_COUNT },
+  ])(
+    "answers false for a main chat $name did not take",
+    ({ projectId, tasks }) => {
+      useProjectsStore.setState({
+        projects: [projectFixture({ id: "a", tasks: taskFixtures(tasks) })],
+      });
+
+      expect(
+        useProjectsStore.getState().setProjectMainChat({
+          projectId,
+          mainChat: {
+            taskId: "task-main",
+            chatId: "chat-main",
+            hostId: "host-a",
+            startedAt: 2,
+          },
+          title: "Main chat",
+          now: 2,
+        }),
+      ).toBe(false);
+    },
+  );
+
   it("does not write when an action changes nothing", () => {
     useProjectsStore.getState().deleteProject({ projectId: "missing" });
 
@@ -188,6 +259,9 @@ describe("useProjectsStore", () => {
         notes: [],
         tasks: [],
         defaults: null,
+        mainChat: null,
+        startTasksAutomatically: true,
+        labelId: null,
       },
     ]);
   });

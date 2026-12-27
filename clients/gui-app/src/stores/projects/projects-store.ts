@@ -15,7 +15,9 @@ import {
   createProject,
   addProjectFolders,
   deleteProject,
+  fileStartedTask,
   fileTask,
+  forgetProjectMainChat,
   removeProjectFolder,
   removeProjectNote,
   renameFiledTask,
@@ -23,6 +25,9 @@ import {
   setProjectArchived,
   setProjectDefaults,
   setProjectInstructions,
+  setProjectLabel,
+  setProjectMainChat,
+  setProjectStartTasksAutomatically,
   unfileTask,
   updateProject,
   upsertProjectNote,
@@ -30,6 +35,7 @@ import {
   type CreateProjectInput,
   type DeleteProjectInput,
   type FileTaskInput,
+  type ForgetProjectMainChatInput,
   type RemoveProjectFolderInput,
   type RemoveProjectNoteInput,
   type RenameFiledTaskInput,
@@ -37,6 +43,9 @@ import {
   type SetProjectArchivedInput,
   type SetProjectDefaultsInput,
   type SetProjectInstructionsInput,
+  type SetProjectMainChatInput,
+  type SetProjectStartTasksAutomaticallyInput,
+  type SetProjectLabelInput,
   type UnfileTaskInput,
   type UpdateProjectInput,
   type UpsertProjectNoteInput,
@@ -50,6 +59,8 @@ import {
  * Each action answers `false` when storage refused the change, which the store
  * then no longer holds. The person is told, except by `renameFiledTask`: it
  * follows a task's title, which is not a change they made.
+ * `setProjectMainChat` also answers `false` when the project did not take the
+ * chat.
  */
 interface ProjectsStoreState extends ProjectsState {
   readonly createProject: (input: CreateProjectInput) => boolean;
@@ -67,8 +78,17 @@ interface ProjectsStoreState extends ProjectsState {
   readonly removeProjectNote: (input: RemoveProjectNoteInput) => boolean;
   readonly setProjectDefaults: (input: SetProjectDefaultsInput) => boolean;
   readonly fileTask: (input: FileTaskInput) => boolean;
+  readonly fileStartedTask: (input: FileTaskInput) => boolean;
+  readonly setProjectLabel: (input: SetProjectLabelInput) => boolean;
   readonly unfileTask: (input: UnfileTaskInput) => boolean;
   readonly renameFiledTask: (input: RenameFiledTaskInput) => boolean;
+  readonly setProjectMainChat: (input: SetProjectMainChatInput) => boolean;
+  readonly forgetProjectMainChat: (
+    input: ForgetProjectMainChatInput,
+  ) => boolean;
+  readonly setProjectStartTasksAutomatically: (
+    input: SetProjectStartTasksAutomaticallyInput,
+  ) => boolean;
 }
 
 const WRITE_REFUSED_TOAST_ID = "projects-write-refused";
@@ -150,8 +170,30 @@ export const useProjectsStore = create<ProjectsStoreState>()(
         removeProjectNote: (input) => apply(removeProjectNote, input),
         setProjectDefaults: (input) => apply(setProjectDefaults, input),
         fileTask: (input) => apply(fileTask, input),
+        fileStartedTask: (input) => {
+          if (!apply(fileStartedTask, input)) return false;
+          // A project at its task limit keeps everything as it was.
+          return (
+            selectProject(get(), input.projectId)?.tasks.some(
+              (task) => task.taskId === input.taskId && task.startedByMainChat,
+            ) === true
+          );
+        },
+        setProjectLabel: (input) => apply(setProjectLabel, input),
         unfileTask: (input) => apply(unfileTask, input),
         renameFiledTask: (input) => write(renameFiledTask, input),
+        setProjectMainChat: (input) => {
+          if (!apply(setProjectMainChat, input)) return false;
+          const taken = selectProject(get(), input.projectId)?.mainChat;
+          return (
+            taken?.taskId === input.mainChat.taskId &&
+            taken.chatId === input.mainChat.chatId &&
+            taken.hostId === input.mainChat.hostId
+          );
+        },
+        forgetProjectMainChat: (input) => apply(forgetProjectMainChat, input),
+        setProjectStartTasksAutomatically: (input) =>
+          apply(setProjectStartTasksAutomatically, input),
       };
     },
     {
@@ -218,6 +260,22 @@ export function selectProject(
   projectId: string,
 ): Project | null {
   return state.projects.find((project) => project.id === projectId) ?? null;
+}
+
+/** The active project whose recorded main chat this is, or `null`. */
+export function selectMainChatProject(
+  state: ProjectsState,
+  chatId: string,
+  hostId: string,
+): Project | null {
+  return (
+    state.projects.find(
+      (project) =>
+        !project.archived &&
+        project.mainChat?.chatId === chatId &&
+        project.mainChat.hostId === hostId,
+    ) ?? null
+  );
 }
 
 /** The project a task is filed in, or `null`. */
