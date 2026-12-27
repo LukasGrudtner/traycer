@@ -60,7 +60,7 @@ import type {
 import { ComposerContentPreview } from "@/components/chat/composer/composer-content-preview";
 import { NotificationDigestCard } from "@/components/chat/notification-digest-card";
 import { composerDisplayPlainText } from "@/lib/composer/composer-clipboard";
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 import {
   isReceivedAgentResponse,
   queuePausedAfterError,
@@ -1077,7 +1077,7 @@ function QueuedMessageRowText(props: {
     // interruption) are content-free: the label is all they carry.
     return <span className="text-muted-foreground">{item.description}</span>;
   }
-  const typed = withoutProjectContext(item.message.content);
+  const typed = withoutAddedBlocks(item.message.content);
   if (agentFoldCompact(props.agentFold)) {
     // Plain text, not the rich preview: a clamped rich preview still renders
     // every link in the message, so a link past the one visible line would be

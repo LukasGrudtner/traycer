@@ -23,11 +23,11 @@ import {
 } from "react";
 import type { KeyboardEvent } from "react";
 import type { JsonContent } from "@traycer/protocol/common/registry";
-import { ChatMessageProjectContext } from "@/components/chat/chat-message-project-context";
+import { ChatMessageAddedBlock } from "@/components/chat/chat-message-added-block";
 import {
-  splitProjectContext,
-  withoutProjectContext,
-} from "@/lib/projects/project-context-block";
+  splitAddedBlocks,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
 import { useTaskContextProject } from "@/components/chat/composer/use-project-context-attach";
 import { ProjectContextChip } from "@/components/projects/project-context-chip";
 import {
@@ -389,16 +389,15 @@ function UserMessageDisplayView({
     () => userMessageDisplayContent(message),
     [message],
   );
-  // The project context a first message carries folds above the person's text.
-  const projectContext = useMemo(
-    () =>
-      displayContent === null ? null : splitProjectContext(displayContent),
+  // What Traycer added to a first message folds above the person's text.
+  const split = useMemo(
+    () => (displayContent === null ? null : splitAddedBlocks(displayContent)),
     [displayContent],
   );
   const body =
-    displayContent !== null ? (
+    split !== null ? (
       <ComposerContentRenderer
-        content={projectContext?.rest ?? displayContent}
+        content={split.rest}
         variant={undefined}
         className={undefined}
         testId={undefined}
@@ -422,12 +421,12 @@ function UserMessageDisplayView({
   // keeps measuring the (now uncapped) content, so the toggle stays visible.
   const clamped = isOverflowing && !expanded;
   const findUnitId = chatFindMessageContentUnitId(message.id);
-  // Copy hands back what the person wrote, never the project context block.
+  // Copy hands back what the person wrote, never an added block.
   const copyContent = useMemo(
     () =>
       message.structuredContent === null
         ? null
-        : withoutProjectContext(message.structuredContent),
+        : withoutAddedBlocks(message.structuredContent),
     [message.structuredContent],
   );
   const copyText = useMemo(
@@ -458,9 +457,9 @@ function UserMessageDisplayView({
           <BrowserReferenceChips
             annotations={message.browserAnnotations ?? []}
           />
-          {projectContext === null ? null : (
-            <ChatMessageProjectContext context={projectContext} />
-          )}
+          {split?.blocks.map((block) => (
+            <ChatMessageAddedBlock key={block.kind} block={block} />
+          ))}
           <div
             ref={contentRef}
             data-chat-find-unit={findUnitId}

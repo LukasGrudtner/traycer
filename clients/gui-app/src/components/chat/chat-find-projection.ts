@@ -1,4 +1,4 @@
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 import { lexer, type MarkedToken, type Token, type Tokens } from "marked";
 import {
   paintedBotSendOf,
@@ -431,9 +431,7 @@ function chatFindUnitsForMessage(
   const contentText =
     message.structuredContent === null
       ? message.content
-      : composerDisplayPlainText(
-          withoutProjectContext(message.structuredContent),
-        );
+      : composerDisplayPlainText(withoutAddedBlocks(message.structuredContent));
   return compactUnits([
     chatFindUnit({
       unitId: chatFindMessageContentUnitId(message.id),

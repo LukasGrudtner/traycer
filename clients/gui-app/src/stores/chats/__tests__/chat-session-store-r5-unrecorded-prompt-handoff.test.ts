@@ -47,10 +47,9 @@ import {
 } from "@/stores/home/landing-draft-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
-import {
-  buildProjectContextBlock,
-  withProjectContext,
-} from "@/lib/projects/project-context-block";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
 import {
   landingDraftIsRetired,
   resetLandingDraftRetirementsForTests,
@@ -1324,10 +1323,9 @@ describe("a message with project context stashed at teardown", () => {
     tasks: [{ taskId: EPIC_ID, title: "Fix login", addedAt: 1 }],
   });
   const TEXT = "sent in a project, stashed at dispose";
-  const withBlock = withProjectContext(
-    plainContent(TEXT),
+  const withBlock = withAddedBlocks(plainContent(TEXT), [
     buildProjectContextBlock(filed),
-  );
+  ]);
 
   beforeEach(() => {
     useProjectsStore.setState(useProjectsStore.getInitialState(), true);
@@ -1339,6 +1337,14 @@ describe("a message with project context stashed at teardown", () => {
       content: withBlock,
       project: filed,
       bound: "project-a",
+    },
+    {
+      sent: "with the instruction block alone, its project active",
+      content: withAddedBlocks(plainContent(TEXT), [
+        buildTaskInstructionsBlock(true),
+      ]),
+      project: filed,
+      bound: null,
     },
     {
       sent: "with no block",

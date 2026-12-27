@@ -174,6 +174,16 @@ export const GENERAL = defineSettingsSection("general", {
       "labs",
     ],
   },
+  suggestMarkingTasksDone: {
+    kind: "row",
+    group: "agents",
+    search: { anchor: "general-suggest-marking-tasks-done" },
+    label: "Suggest marking tasks as done",
+    description:
+      "New tasks ask the agent to suggest this when the work is finished. Adds a short note to the first message.",
+    availableWhen: alwaysAvailable,
+    keywords: ["done", "finish", "complete", "next step", "suggestion"],
+  },
   // Gated on the SELECTED HOST (both `chatAutoArchive.*` methods advertised),
   // which no shell-level predicate can decide, so it has no entry of its own:
   // its label and keywords fold into the Agents group, a destination drawn in

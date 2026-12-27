@@ -3,6 +3,7 @@
  * the real draft and projects stores, and turned back into the mark when a
  * send is handed back.
  */
+import { splitAddedBlocks } from "@/lib/composer/added-blocks";
 import { createRef } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,10 +18,7 @@ import type { ChatComposerSubmitInput } from "../chat-composer";
 import { createPromptTextEditorHandle } from "./composer-prompt-editor-handle-fixtures";
 import { extractPlainTextFromComposerJSONContent } from "@/lib/composer/tiptap-json-content";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
-import {
-  buildProjectContextBlock,
-  splitProjectContext,
-} from "@/lib/projects/project-context-block";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
 import { useComposerDraftStore } from "@/stores/composer/composer-draft-store";
 import { createComposerToolbarStore } from "@/stores/composer/composer-toolbar-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
@@ -207,7 +205,9 @@ describe("a send from a draft marked with project context", () => {
         draft?.content ?? { type: "doc" },
       ),
     ).toBe("Fix the bug");
-    expect(splitProjectContext(draft?.content ?? { type: "doc" })).toBeNull();
+    expect(splitAddedBlocks(draft?.content ?? { type: "doc" }).blocks).toEqual(
+      [],
+    );
     expect(mark()).toBe(PROJECT.id);
   });
 
@@ -226,7 +226,7 @@ describe("a send from a draft marked with project context", () => {
 
     composer.send();
 
-    expect(splitProjectContext(composer.forked[0].content)).toBeNull();
+    expect(splitAddedBlocks(composer.forked[0].content).blocks).toEqual([]);
     expect(composer.sent).toEqual([]);
     expect(mark()).toBe(PROJECT.id);
   });

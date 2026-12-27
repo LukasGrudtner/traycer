@@ -26,7 +26,7 @@ import {
   buildCloudChatTranscript,
   describeTranscriptFidelity,
 } from "@/lib/chats/cloud-chat-transcript-display";
-import { carryingProjectContext } from "@/lib/projects/__tests__/project-context-fixtures";
+import { CARRIED_BLOCKS } from "@/lib/projects/__tests__/project-context-fixtures";
 
 /**
  * The transcript rows, driven off a chat that went through the REAL read path.
@@ -146,38 +146,41 @@ function codexRetryChat(
 }
 
 describe("a published user message", () => {
-  it("reads without its project context block", async () => {
-    const presented = await present({ resolvable: null });
-    const withBlock: PresentedChat = {
-      ...presented,
-      messages: presented.messages.map((message) =>
-        message.known?.role === "user"
-          ? {
-              ...message,
-              known: {
-                ...message.known,
-                message: {
-                  ...message.known.message,
-                  content: carryingProjectContext({
-                    type: "doc",
-                    content: [
-                      {
-                        type: "paragraph",
-                        content: [{ type: "text", text: "Fix the bug" }],
-                      },
-                    ],
-                  }),
+  it.each(CARRIED_BLOCKS)(
+    "reads as typed, carrying $carrying",
+    async ({ carry }) => {
+      const presented = await present({ resolvable: null });
+      const withBlock: PresentedChat = {
+        ...presented,
+        messages: presented.messages.map((message) =>
+          message.known?.role === "user"
+            ? {
+                ...message,
+                known: {
+                  ...message.known,
+                  message: {
+                    ...message.known.message,
+                    content: carry({
+                      type: "doc",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "Fix the bug" }],
+                        },
+                      ],
+                    }),
+                  },
                 },
-              },
-            }
-          : message,
-      ),
-    };
+              }
+            : message,
+        ),
+      };
 
-    expect(buildCloudChatTranscript(withBlock).messages[0].body).toBe(
-      "Fix the bug",
-    );
-  });
+      expect(buildCloudChatTranscript(withBlock).messages[0].body).toBe(
+        "Fix the bug",
+      );
+    },
+  );
 });
 
 describe("nothing is dropped", () => {

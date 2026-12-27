@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
-import {
-  buildProjectContextBlock,
-  withProjectContext,
-} from "@/lib/projects/project-context-block";
+import { CARRIED_BLOCKS } from "@/lib/projects/__tests__/project-context-fixtures";
 import {
   buildChatFindRows,
   buildSubagentChatFindRows,
@@ -50,34 +46,34 @@ import {
 
 const TILE_INSTANCE_ID = "chat-find-test-tile";
 
-/** A first message as sent from a task in a project. */
-const SENT_IN_PROJECT = withProjectContext(
-  {
-    type: "doc",
-    content: [
-      { type: "paragraph", content: [{ type: "text", text: "ship it" }] },
-    ],
-  },
-  buildProjectContextBlock(projectFixture({ instructions: "Keep it short." })),
-);
+const TYPED: JsonContent = {
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text: "ship it" }] },
+  ],
+};
 
 describe("chat find projection", () => {
-  it("indexes what the person wrote, not the folded project context", () => {
-    const row = buildChatFindRows(
-      [{ ...makeMessage(1, "user"), structuredContent: SENT_IN_PROJECT }],
-      TILE_INSTANCE_ID,
-      new Set(),
-      {
-        hideReasoning: false,
-        queuePauseReasonProtocolSupported: null,
-        splitLongTurns: true,
-        botSendQuestionStates: null,
-      },
-    )[0];
+  it.each(CARRIED_BLOCKS)(
+    "indexes what the person wrote alone, carrying $carrying",
+    ({ carry }) => {
+      const row = buildChatFindRows(
+        [{ ...makeMessage(1, "user"), structuredContent: carry(TYPED) }],
+        TILE_INSTANCE_ID,
+        new Set(),
+        {
+          hideReasoning: false,
+          queuePauseReasonProtocolSupported: null,
+          splitLongTurns: true,
+          botSendQuestionStates: null,
+        },
+      )[0];
 
-    expect(rowSearchText(row)).toContain("ship it");
-    expect(rowSearchText(row)).not.toContain("Keep it short");
-  });
+      expect(rowSearchText(row)).toContain("ship it");
+      expect(rowSearchText(row)).not.toContain("Background");
+      expect(rowSearchText(row)).not.toContain("Added by Traycer");
+    },
+  );
 
   it("projects completed and errored terminal interviews from review fields", () => {
     const assistant: ChatMessageModel = {
