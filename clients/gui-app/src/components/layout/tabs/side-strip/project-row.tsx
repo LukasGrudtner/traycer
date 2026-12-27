@@ -21,6 +21,10 @@ import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store"
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import { openRowMenuFromKeyboard } from "./open-row-menu-from-keyboard";
 import {
+  ProjectHeaderRow,
+  type ProjectHeaderParts,
+} from "./project-header-row";
+import {
   SIDE_TAB_HOVER_CLASS,
   SIDE_TAB_META_CLASS,
   SIDE_TAB_TITLE_CLASS,
@@ -55,8 +59,7 @@ export function ProjectRow(props: {
         openTaskCount={openTaskCount}
         dragListeners={listeners}
         onPicked={onPicked}
-        leading={null}
-        trailing={null}
+        header={null}
         current={false}
         onNewTask={noNewTaskStep}
       />
@@ -77,10 +80,8 @@ export function ProjectRowControls(props: {
   readonly openTaskCount: number;
   readonly dragListeners: DraggableSyntheticListeners;
   readonly onPicked: () => void;
-  /** A By project header's chevron slot, `null` in the Projects list. */
-  readonly leading: ReactNode;
-  /** What the name's button ends with: a folded header's hidden rows. */
-  readonly trailing: ReactNode;
+  /** What a By project header adds, `null` in the Projects list. */
+  readonly header: ProjectHeaderParts | null;
   /** Whether the project holds the active tab. */
   readonly current: boolean;
   /** Runs as a task is started in the project, or put in it, from here. */
@@ -119,72 +120,80 @@ export function ProjectRowControls(props: {
     useProjectSurfaceStore.getState().openDeleteProject(project.id);
     onPicked();
   };
+  const { header } = props;
+  const addLabel =
+    draftOnScreen === null
+      ? `New task in ${project.name}`
+      : `Add this task to ${project.name}`;
+  const addButton = (
+    <TooltipWrapper
+      label={draftOnScreen === null ? "New task" : "Add this task"}
+      side="top"
+      sideOffset={undefined}
+      align={undefined}
+    >
+      <Button
+        type="button"
+        variant="muted"
+        size="icon-xs"
+        aria-label={addLabel}
+        className="opacity-0 transition-opacity group-hover/project-row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+        onClick={() => {
+          if (draftOnScreen === null) newTask();
+          else addDraftOnScreen(draftOnScreen);
+        }}
+      >
+        <Plus aria-hidden />
+      </Button>
+    </TooltipWrapper>
+  );
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div
-          className={cn(
-            "group/project-row flex h-8 items-center rounded-lg pe-1",
-            props.leading === null && "gap-1",
-            SIDE_TAB_HOVER_CLASS,
-          )}
-        >
-          {props.leading}
-          <button
-            type="button"
-            aria-current={props.current ? "true" : undefined}
-            {...props.dragListeners}
-            onClick={open}
-            onKeyDown={openRowMenuFromKeyboard}
+        {header === null ? (
+          <div
             className={cn(
-              "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg text-start outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
-              props.leading === null ? "px-2" : "ps-1 pe-2",
-              props.current && "text-foreground",
+              "group/project-row flex h-8 items-center gap-1 rounded-lg pe-1",
+              SIDE_TAB_HOVER_CLASS,
             )}
           >
-            <OrganizationDot color={project.color} />
-            <span
-              className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}
-            >
-              {project.name}
-            </span>
-            {openTaskCount === 0 ? null : (
-              <span
-                className={cn(
-                  SIDE_TAB_META_CLASS,
-                  "shrink-0 text-muted-foreground tabular-nums",
-                )}
-              >
-                {openTaskCount} open
-              </span>
-            )}
-            {props.trailing}
-          </button>
-          <TooltipWrapper
-            label={draftOnScreen === null ? "New task" : "Add this task"}
-            side="top"
-            sideOffset={undefined}
-            align={undefined}
-          >
-            <Button
+            <button
               type="button"
-              variant="muted"
-              size="icon-xs"
-              aria-label={
-                draftOnScreen === null
-                  ? `New task in ${project.name}`
-                  : `Add this task to ${project.name}`
-              }
-              className="opacity-0 transition-opacity group-hover/project-row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-              onClick={() => {
-                if (draftOnScreen === null) newTask();
-                else addDraftOnScreen(draftOnScreen);
-              }}
+              {...props.dragListeners}
+              onClick={open}
+              onKeyDown={openRowMenuFromKeyboard}
+              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-start outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              <Plus aria-hidden />
-            </Button>
-          </TooltipWrapper>
-        </div>
+              <OrganizationDot color={project.color} />
+              <span
+                className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}
+              >
+                {project.name}
+              </span>
+              {openTaskCount === 0 ? null : (
+                <span
+                  className={cn(
+                    SIDE_TAB_META_CLASS,
+                    "shrink-0 text-muted-foreground tabular-nums",
+                  )}
+                >
+                  {openTaskCount} open
+                </span>
+              )}
+            </button>
+            {addButton}
+          </div>
+        ) : (
+          <ProjectHeaderRow
+            header={header}
+            add={addButton}
+            name={project.name}
+            note={null}
+            color={project.color}
+            current={props.current}
+            onOpen={open}
+          />
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={open}>Open</ContextMenuItem>

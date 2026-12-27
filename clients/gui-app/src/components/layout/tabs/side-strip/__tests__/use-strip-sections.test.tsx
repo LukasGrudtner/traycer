@@ -455,7 +455,12 @@ describe("useStripSections", () => {
     });
     expect(entryOf(tabItemId(refOf(idle)))).toMatchObject({ group: null });
     expect(rowsOf(tabItemId(refOf(doneInGroup)))).toEqual([
-      { section: "to-review", outcome: "done", at: 5_000 },
+      {
+        section: "to-review",
+        outcome: "done",
+        at: 5_000,
+        agents: { turn: 0, background: 0, coverage: "indeterminate" },
+      },
     ]);
     // A split pair is one entry, in the section of its more urgent half.
     const pair = entryOf("split-1");

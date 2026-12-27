@@ -7,7 +7,8 @@ import type {
   StripTabItemInput,
 } from "../use-strip-tab-item";
 import type { SideTabRowVariant } from "./side-tab-row";
-import type { StripSection, StripTabMember } from "./strip-sections";
+import type { StripLane } from "./strip-section-hold";
+import type { StripTabMember } from "./strip-sections";
 
 /** Where a drop would land relative to one row. */
 export type DropIndicator = "before" | "after" | null;
@@ -56,10 +57,10 @@ export interface SideStripItemProps {
   readonly inBlock: boolean;
   /**
    * The state this item's tasks are in: the Activity view's section, which is
-   * also the lane it drags in, or its place in a project's run in the By
-   * project view, where nothing drops. `null` in the Layered view.
+   * also the lane it drags in, or the tasks' state in the By project view, where
+   * nothing drops. `null` in the Layered view.
    */
-  readonly lane: StripSection | null;
+  readonly lane: StripLane | null;
   /** What each of the item's tabs draws in that state; `null` in the Layered view. */
   readonly members: ReadonlyArray<StripTabMember> | null;
   readonly handlers: SideStripHandlers;
