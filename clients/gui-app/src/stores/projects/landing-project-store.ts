@@ -235,9 +235,7 @@ export function restoreLandingDraftFolders(
   draftId: string,
   hostId: string | null,
 ): void {
-  useLandingDraftStore
-    .getState()
-    .restoreDraftWorkspaceForHost(draftId, hostId);
+  useLandingDraftStore.getState().restoreDraftWorkspaceForHost(draftId, hostId);
   const binding = currentBinding(draftId);
   if (binding === null || binding.projectId === null || hostId === null) return;
   if (binding.picked.folderList) return;
@@ -249,10 +247,7 @@ export function restoreLandingDraftFolders(
  * {@link restoreLandingDraftFolders} for a draft moved to another computer:
  * what the person added or removed was the last one's.
  */
-export function moveLandingDraftFolders(
-  draftId: string,
-  hostId: string,
-): void {
+export function moveLandingDraftFolders(draftId: string, hostId: string): void {
   if (currentBinding(draftId)?.picked.folderList === true) {
     recordDraftPick(draftId, (picked) => ({ ...picked, folderList: false }));
   }
@@ -345,10 +340,7 @@ export function selectProjectFolders(
  * Drops the draft's staged choice for each of the project's folders they did
  * not choose, so the folder picker chooses again as the project has it.
  */
-export function unstageProjectFolders(
-  draftId: string,
-  project: Project,
-): void {
+export function unstageProjectFolders(draftId: string, project: Project): void {
   const chosen = currentBinding(draftId)?.picked.folders ?? [];
   // A page with no draft yet stages under no draft id.
   const minted = landingDraft(draftId) !== undefined;
