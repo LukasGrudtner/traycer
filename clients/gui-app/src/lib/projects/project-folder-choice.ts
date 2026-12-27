@@ -9,12 +9,13 @@ import {
 } from "@/lib/worktree/worktree-intent-seeding";
 
 /**
- * How a task in `project` starts in one of its folders: as the project's
- * settings say, or else in a new worktree from the repository's main branch.
- * `null` where the project says nothing of the folder: it is not the project's,
- * not a repository with a commit, or its mode was picked in this draft.
+ * How a task in `project` starts in one of its folders, best first: as the
+ * project's settings say, then in a new worktree from the repository's main
+ * branch, which stands in where the saved choice no longer works. Empty where
+ * the project says nothing of the folder: it is not the project's, not a
+ * repository with a commit, or its mode was picked in this draft.
  */
-export function projectFolderChoice(input: {
+export function projectFolderChoices(input: {
   readonly project: Project | null;
   /** `projectFolderKey`s of the folders whose mode the person picked. */
   readonly pickedFolders: ReadonlyArray<string>;
@@ -27,19 +28,29 @@ export function projectFolderChoice(input: {
     | "mainBranch"
     | "worktrees"
   >;
-}): WorktreeFolderIntent | null {
+}): ReadonlyArray<WorktreeFolderIntent> {
   const { project, pickedFolders, hostId, summary } = input;
-  if (project === null || hostId === null) return null;
-  const { workspacePath, repoIdentifier, isGitRepo } = summary;
+  if (project === null || hostId === null) return [];
+  const { workspacePath } = summary;
   const key = projectFolderKey(hostId, workspacePath);
-  if (pickedFolders.includes(key)) return null;
+  if (pickedFolders.includes(key)) return [];
   const saved = project.defaults?.worktreeByFolderKey;
-  if (saved !== undefined && Object.hasOwn(saved, key)) return saved[key];
+  const chosen =
+    saved !== undefined && Object.hasOwn(saved, key) ? [saved[key]] : [];
   const projectsOwn = project.folders.some(
     (folder) =>
       folder.hostId === hostId && folder.workspacePath === workspacePath,
   );
-  if (!projectsOwn) return null;
+  if (!projectsOwn) return chosen;
+  const fromMain = mainBranchWorktree(summary);
+  return fromMain === null ? chosen : [...chosen, fromMain];
+}
+
+/** `null` where the folder is not a repository with a commit to start from. */
+function mainBranchWorktree(
+  summary: Parameters<typeof projectFolderChoices>[0]["summary"],
+): WorktreeFolderIntent | null {
+  const { workspacePath, repoIdentifier, isGitRepo } = summary;
   const source =
     summary.mainBranch ??
     summary.worktrees.find((worktree) => worktree.isMain)?.branch ??

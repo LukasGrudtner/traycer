@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorktreeWorkspaceSummaryV15 } from "@traycer/protocol/host/worktree-schemas";
-import { projectFolderChoice } from "@/lib/projects/project-folder-choice";
+import { projectFolderChoices } from "@/lib/projects/project-folder-choice";
 import { projectFolderKey } from "@/lib/projects/project-model";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 
@@ -44,18 +44,18 @@ const REPO_SUMMARY = summary({
 });
 
 function sourceOf(of: WorktreeWorkspaceSummaryV15): string | null {
-  const choice = projectFolderChoice({
+  const choice = projectFolderChoices({
     project: PROJECT,
     pickedFolders: [],
     hostId: "host-a",
     summary: of,
-  });
+  }).at(0);
   return choice?.kind === "worktree" && choice.branch.type === "new"
     ? choice.branch.source
     : null;
 }
 
-describe("projectFolderChoice", () => {
+describe("projectFolderChoices", () => {
   it("starts a repository folder in a new worktree from its main branch", () => {
     expect(sourceOf(REPO_SUMMARY)).toBe("main");
   });
@@ -86,7 +86,7 @@ describe("projectFolderChoice", () => {
     ).toBe("main");
   });
 
-  it("keeps what the project's settings say", () => {
+  it("puts what the project's settings say before the main branch", () => {
     const saved = {
       kind: "local",
       workspacePath: PATH,
@@ -95,7 +95,7 @@ describe("projectFolderChoice", () => {
     } as const;
 
     expect(
-      projectFolderChoice({
+      projectFolderChoices({
         project: {
           ...PROJECT,
           defaults: {
@@ -112,12 +112,15 @@ describe("projectFolderChoice", () => {
         hostId: "host-a",
         summary: REPO_SUMMARY,
       }),
-    ).toEqual(saved);
+    ).toMatchObject([
+      saved,
+      { kind: "worktree", branch: { type: "new", source: "main" } },
+    ]);
   });
 
   const unsaid: ReadonlyArray<
     { readonly folder: string } & Partial<
-      Parameters<typeof projectFolderChoice>[0]
+      Parameters<typeof projectFolderChoices>[0]
     >
   > = [
     { folder: "a draft in no project", project: null },
@@ -151,7 +154,7 @@ describe("projectFolderChoice", () => {
     const key = projectFolderKey("host-a", PATH);
 
     expect(
-      projectFolderChoice({
+      projectFolderChoices({
         project: {
           ...PROJECT,
           defaults: {
@@ -173,18 +176,18 @@ describe("projectFolderChoice", () => {
         hostId: "host-a",
         summary: REPO_SUMMARY,
       }),
-    ).toBeNull();
+    ).toEqual([]);
   });
 
   it.each(unsaid)("says nothing of $folder", ({ folder: _, ...given }) => {
     expect(
-      projectFolderChoice({
+      projectFolderChoices({
         project: PROJECT,
         pickedFolders: [],
         hostId: "host-a",
         summary: REPO_SUMMARY,
         ...given,
       }),
-    ).toBeNull();
+    ).toEqual([]);
   });
 });
