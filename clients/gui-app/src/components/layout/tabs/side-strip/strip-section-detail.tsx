@@ -4,7 +4,8 @@ import { ProjectChip } from "@/components/projects/project-chip";
 import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { displayTitle } from "@/lib/display-title";
 import { cn } from "@/lib/utils";
-import { StripElapsedTime } from "./strip-elapsed-time";
+import { SIDE_TAB_META_CLASS } from "./side-strip-tokens";
+import { StripElapsedTime, type StripElapsedWords } from "./strip-elapsed-time";
 import {
   NEEDS_YOU_VERB,
   type NeedsYouRow,
@@ -12,8 +13,10 @@ import {
   type ToReviewRow,
 } from "./strip-sections";
 
-/** Both lines' type: 12px, on the row's 16px line. */
-const DETAIL_CLASS = "flex min-w-0 items-center gap-1.5 text-ui-xs leading-4";
+const DETAIL_CLASS = cn(
+  "flex min-w-0 items-center gap-1.5",
+  SIDE_TAB_META_CLASS,
+);
 
 /**
  * The line's words fade at the edge, as the title above does, rather than end
@@ -125,7 +128,8 @@ export function SectionTime(props: {
     <StripElapsedTime
       since={props.since}
       className={cn(
-        "text-ui-xs tabular-nums",
+        SIDE_TAB_META_CLASS,
+        "tabular-nums",
         props.needsYou ? "text-warning-foreground/70" : "text-muted-foreground",
         props.className,
       )}
@@ -195,6 +199,15 @@ function ToReviewLine(props: {
   );
 }
 
+const WAITING_WORDS: StripElapsedWords = {
+  underAMinute: "Asked just now",
+  of: (elapsed) => `Waiting ${elapsed}`,
+};
+const FINISHED_WORDS: StripElapsedWords = {
+  underAMinute: "Just now",
+  of: (elapsed) => `${elapsed} ago`,
+};
+
 /**
  * A rail tile's card for a Needs you or To review task: the title, the task's
  * project, the person's requests in it, the second line its row would draw, and the wait or how long ago it
@@ -231,13 +244,12 @@ export function RailSectionCard(props: {
       {waiting ? <NeedsYouDetail row={row} /> : <ToReviewDetail row={row} />}
       {since === null ? null : (
         <div className="text-muted-foreground">
-          {waiting ? "Waiting " : null}
           <StripElapsedTime
             since={since}
             className="tabular-nums"
             testId="side-tab-hover-card-time"
+            words={waiting ? WAITING_WORDS : FINISHED_WORDS}
           />
-          {waiting ? null : " ago"}
         </div>
       )}
     </div>

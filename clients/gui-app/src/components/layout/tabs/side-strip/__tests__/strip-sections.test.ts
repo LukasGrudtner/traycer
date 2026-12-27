@@ -205,7 +205,12 @@ describe("stripTaskRowOf", () => {
         needsYou: [],
         reviewTimes,
       }),
-    ).toEqual({ section: "to-review", outcome: "failed", at: 4_000 });
+    ).toEqual({
+      section: "to-review",
+      outcome: "failed",
+      at: 4_000,
+      agents: agents(0, 0),
+    });
     expect(
       stripTaskRowOf({
         indicator: indicator({ unreadDone: true }),
@@ -213,7 +218,12 @@ describe("stripTaskRowOf", () => {
         needsYou: [],
         reviewTimes,
       }),
-    ).toEqual({ section: "to-review", outcome: "done", at: 9_000 });
+    ).toEqual({
+      section: "to-review",
+      outcome: "done",
+      at: 9_000,
+      agents: agents(0, 0),
+    });
   });
 });
 

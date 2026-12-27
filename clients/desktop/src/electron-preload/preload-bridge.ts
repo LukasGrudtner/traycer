@@ -1,7 +1,7 @@
 import { buildSandboxArtifactBridge } from "./sandbox-artifact-bridge";
 import { contextBridge } from "electron";
 import { RunnerHostSync } from "../ipc-contracts/ipc-channels";
-import { config } from "../config";
+import { config, isDevBuild } from "../config";
 import { readInitialRouteArg } from "../ipc-contracts/window-bootstrap";
 import { buildAuthBridge, buildAuthTokenStoreBridge } from "./auth-bridge";
 import { buildDeviceFlowBridge } from "./device-flow-bridge";
@@ -64,6 +64,7 @@ const menuBridge = buildMenuBridge();
 window.addEventListener("paste", nativeClipboardReadGate.observePaste, true);
 
 contextBridge.exposeInMainWorld("runnerHost", {
+  isDevBuild,
   authnBaseUrl: config.authnBaseUrl,
   relayBaseUrl: config.relayBaseUrl,
   poolBaseUrl: config.poolBaseUrl,

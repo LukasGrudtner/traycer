@@ -143,6 +143,7 @@ function inlineEditState(dirty: boolean): InlineEditState {
     initialContent: CONTENT,
     currentContent: CONTENT,
     includesProjectContext: false,
+    keptBlocks: [],
     revision: 0,
     dirty,
     pendingClientActionId: null,

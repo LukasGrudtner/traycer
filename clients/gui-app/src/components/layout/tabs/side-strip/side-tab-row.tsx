@@ -70,9 +70,10 @@ export interface SideTabDisclosure {
 }
 
 /**
- * What the Activity view's sections change about an expanded row: the title's
- * weight and tone, and, on a Needs you or To review row, the second line that
- * makes it a 52px two-line row. The Layered view passes `null`.
+ * What a task's state changes about an expanded row in the Activity and By
+ * project views: the title's weight and tone, and, on the Activity view's Needs
+ * you or To review row, the second line that makes it a 52px two-line row. The
+ * Layered view passes `null`.
  */
 export interface SideRowSection {
   /** `strong` is a loud row's bold title, `muted` an idle one's. */
@@ -129,6 +130,11 @@ export interface SideTabRowProps {
    */
   readonly inBlock: boolean;
   /**
+   * Expanded, in the By project view: the task's mark, in a slot before the
+   * title. The close then takes the status's place on the active row too.
+   */
+  readonly mark: ReactNode | null;
+  /**
    * Expanded: what draws before the title, inline, with its own space after it
    * (a custom icon's characters, or a component icon); the title starts on the
    * row's padding otherwise.
@@ -146,7 +152,7 @@ export interface SideTabRowProps {
   /** Expanded: the one trailing status, or `null` for a row with none. */
   readonly status: SideTabRowStatus | null;
   /**
-   * The Activity view's section treatment, or `null` in the Layered view:
+   * The treatment of the task's state, or `null` in the Layered view:
    * expanded, the row's weight and second line; collapsed, an idle tile's dim.
    */
   readonly section: SideRowSection | null;
@@ -232,8 +238,8 @@ function useWaitingPulse(badge: RailBadgeKind | null): {
 /**
  * One tab in the vertical strip, as paint only: behaviour arrives through
  * `frame` and the state props. Expanded, the inline order is title, trailing
- * on either strip edge, with nothing before the title; collapsed, the row is
- * the 40x44 tile itself.
+ * on either strip edge, with nothing before the title but the By project view's
+ * mark; collapsed, the row is the 40x44 tile itself.
  */
 export function SideTabRow(props: SideTabRowProps) {
   const { frame } = props;
@@ -404,8 +410,8 @@ function expandedFill(props: SideTabRowProps, sessionActive: boolean): string {
 
 /**
  * The collapsed tile fills like an expanded row: the active fill, else a hover
- * fill, and an idle task's tile in the Activity view dims to half until it is
- * hovered or focused, so its focus ring is never faint. The colour lives on the
+ * fill, and outside the Layered view an idle task's tile dims to half until it
+ * is hovered or focused, so its focus ring is never faint. The colour lives on the
  * monogram chip inside it. A tile a drop would split with is outlined in info
  * blue: the rail has no room to draw the pair it would become.
  */
@@ -549,6 +555,9 @@ function ExpandedContent(
   // A rename input takes the whole row: no icon, status, chevron or close.
   const renaming = typeof props.title !== "string";
   const detail = renaming ? null : (props.section?.detail ?? null);
+  // A By project row's time gives way to the close on the active row too.
+  const swapsTime = props.mark !== null && props.status !== null;
+  const closeShown = props.active && !swapsTime;
   const title = (
     <span
       data-testid="side-tab-title"
@@ -587,6 +596,7 @@ function ExpandedContent(
   );
   return (
     <>
+      {props.mark}
       {detail === null ? (
         title
       ) : (
@@ -605,7 +615,7 @@ function ExpandedContent(
           )}
         >
           <TrailingContent
-            active={props.active}
+            closeShown={closeShown}
             onFill={props.session === "active"}
             leaderBadge={props.leaderBadge}
             close={props.close}
@@ -619,15 +629,17 @@ function ExpandedContent(
 }
 
 /**
- * The trailing edge, in order: the status, the disclosure chevron, the close.
+ * The trailing edge, in order: the status, the disclosure chevron and the close.
  * The leader badge replaces all of it. The close shows always on the active row
- * and on hover or keyboard focus elsewhere, and where the status is a glyph
- * the two share one cell and crossfade, so the title does not move. A chip or
- * the meter stays, and the close, and the chevron, join after it; so does the
- * status of the active row.
+ * (`closeShown`), unless it is a By project row with a time, and on hover or
+ * keyboard focus elsewhere. Where the status is a glyph or that time the two
+ * share one cell and crossfade, so the title does not move. A chip or the meter
+ * stays, and the close, and the chevron, join after it; so does the status of
+ * the active row.
  */
 function TrailingContent(props: {
-  readonly active: boolean;
+  /** The close shows without a hover. */
+  readonly closeShown: boolean;
   /** The row is the solid session fill, so its close takes the label colour. */
   readonly onFill: boolean;
   readonly leaderBadge: ReactNode | null;
@@ -636,9 +648,9 @@ function TrailingContent(props: {
   readonly disclosure: SideTabDisclosure | null;
 }) {
   if (props.leaderBadge !== null) return props.leaderBadge;
-  const { active, close, status } = props;
+  const { closeShown, close, status } = props;
   const shared =
-    status !== null && status.yieldsToClose && close !== null && !active;
+    status !== null && status.yieldsToClose && close !== null && !closeShown;
   return (
     <>
       {status === null || shared ? null : (
@@ -653,7 +665,7 @@ function TrailingContent(props: {
             "grid shrink-0 items-center justify-items-end",
             // The close of a stayed status takes no room until revealed; every
             // other close has its own 20px cell, empty or holding the glyph.
-            status !== null && !shared && !active
+            status !== null && !shared && !closeShown
               ? JOIN_ON_REVEAL_CLASS
               : SIDE_TAB_TRAILING_CLASS,
           )}
@@ -671,10 +683,10 @@ function TrailingContent(props: {
             </span>
           ) : null}
           <span
-            data-revealed={active ? "always" : "on-hover-or-focus"}
+            data-revealed={closeShown ? "always" : "on-hover-or-focus"}
             className={cn(
               "col-start-1 row-start-1 flex",
-              !active && REVEAL_CLASS,
+              !closeShown && REVEAL_CLASS,
             )}
           >
             <Button

@@ -193,6 +193,7 @@ function EpicOrganizationMenu(props: {
     <TaskOrganizationMenu
       taskId={epicId}
       title={props.tab.name}
+      localHomed={context.localHomed}
       canEdit={
         // A task still on this machine was created by this account here, so
         // it is this account's to label. Anything the cloud knows about is

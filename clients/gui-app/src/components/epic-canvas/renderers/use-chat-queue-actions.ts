@@ -27,7 +27,7 @@ import {
 } from "@/lib/composer/composer-content-image-roots";
 import { blobHashesFromContent } from "@/lib/drafts/draft-write-codec";
 import type { QueueEditFollowUpReplacement } from "@/stores/chats/queue-edit-custody";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import { projectContextNameIn } from "@/lib/composer/added-blocks";
 import {
   selectActiveTaskProject,
   useProjectsStore,
@@ -55,7 +55,7 @@ function takeProjectContextMark(
   content: JsonContent,
 ): void {
   const project =
-    splitProjectContext(content) === null
+    projectContextNameIn(content) === null
       ? null
       : selectActiveTaskProject(useProjectsStore.getState(), epicId);
   useComposerDraftStore

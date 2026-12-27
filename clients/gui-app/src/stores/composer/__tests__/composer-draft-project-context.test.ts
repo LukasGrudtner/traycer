@@ -4,10 +4,9 @@ import type { JsonContent } from "@traycer/protocol/common/registry";
 
 import { carryComposerDraft } from "@/lib/drafts/carry-composer-draft";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
-import {
-  buildProjectContextBlock,
-  withProjectContext,
-} from "@/lib/projects/project-context-block";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
 import {
   readComposerDraftSnapshot,
   useComposerDraftStore,
@@ -20,7 +19,7 @@ const TYPED: JsonContent = {
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
 };
-const CARRYING = withProjectContext(TYPED, buildProjectContextBlock(PROJECT));
+const CARRYING = withAddedBlocks(TYPED, [buildProjectContextBlock(PROJECT)]);
 
 function mark(chatId: string): string | null {
   return readComposerDraftSnapshot(chatId).projectContextProjectId;
@@ -64,6 +63,42 @@ describe("composer draft project context mark", () => {
       expect(mark("chat")).toBeNull();
     },
   );
+
+  it("replaceDraft drops an instruction block and marks no project for it", () => {
+    useComposerDraftStore
+      .getState()
+      .replaceDraft(
+        "chat",
+        withAddedBlocks(TYPED, [buildTaskInstructionsBlock(true)]),
+        null,
+      );
+
+    expect(readComposerDraftSnapshot("chat").content).toEqual(TYPED);
+    expect(mark("chat")).toBeNull();
+  });
+
+  it("replaceDraft keeps a person's own task-instructions paragraph", () => {
+    const own: JsonContent = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "<task-instructions>" },
+            { type: "hardBreak" },
+            { type: "text", text: "Use tabs." },
+            { type: "hardBreak" },
+            { type: "text", text: "</task-instructions>" },
+          ],
+        },
+        ...(TYPED.content ?? []),
+      ],
+    };
+
+    useComposerDraftStore.getState().replaceDraft("chat", own, null);
+
+    expect(readComposerDraftSnapshot("chat").content).toEqual(own);
+  });
 
   it("clearDraft unmarks", () => {
     useComposerDraftStore

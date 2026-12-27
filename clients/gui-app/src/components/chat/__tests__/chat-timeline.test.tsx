@@ -437,6 +437,7 @@ describe("ChatTimeline", () => {
     const nextStepActions: NextStepActionHandler = {
       canSend: true,
       onSend: () => true,
+      taskMark: null,
     };
     const backgroundToolBlockIds = new Set(["tool-block-1"]);
 

@@ -66,7 +66,7 @@ import {
 import { splitLeadingSideChatCommand } from "@/lib/chats/side-chat-command";
 import { chatProjectContextBlock } from "@/components/chat/composer/use-project-context-attach";
 import { contentIsSubmittable } from "@/lib/composer/composer-content";
-import { withProjectContext } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
 import type { ComposerPickerStore } from "@/components/chat/composer/picker/composer-picker-store";
 import type {
   ComposerToolbarStore,
@@ -232,7 +232,7 @@ function sideChatContent(
   contextBlock: string | null,
 ): JsonContent {
   return contentIsSubmittable(rest)
-    ? withProjectContext(rest, contextBlock)
+    ? withAddedBlocks(rest, [contextBlock])
     : rest;
 }
 
@@ -726,14 +726,13 @@ export function useChatComposerSubmit(
         });
         // Added last, so it stays the first or last paragraph, the only places
         // it is read back from.
-        const messageContent = withProjectContext(
-          submittedContent,
+        const messageContent = withAddedBlocks(submittedContent, [
           contextBlock,
-        );
+        ]);
         // Restoring a refused send goes through `replaceDraft`, which turns
         // the block back into the draft's mark.
         const restore: ChatSendRestore = {
-          content: withProjectContext(liveContent, contextBlock),
+          content: withAddedBlocks(liveContent, [contextBlock]),
           browserAnnotations: liveAnnotationRecords,
         };
         const sendInput: ChatComposerSubmitInput = {

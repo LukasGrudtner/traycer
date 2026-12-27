@@ -1,0 +1,209 @@
+/**
+ * The blocks Traycer adds to a message beside what a person typed. Each is a
+ * whole paragraph in its own tags, and counts only in a run of them at the
+ * start of the message, or at its end, holding each kind at most once in
+ * {@link KNOWN_BLOCKS}' order. A repeat or a block out of that order ends the
+ * run and is the person's text.
+ */
+import type { JsonContent } from "@traycer/protocol/common/registry";
+import {
+  extractPlainTextFromComposerJSONContent,
+  parseLeadingSlashCommand,
+} from "@/lib/composer/tiptap-json-content";
+import {
+  isTaskInstructionsBlock,
+  TASK_INSTRUCTIONS_LABEL,
+} from "@/lib/composer/task-instructions-block";
+import {
+  projectContextFoldLabel,
+  projectNameInContextBlock,
+} from "@/lib/projects/project-context-block";
+
+type AddedBlockKind = "project-context" | "task-instructions";
+
+export interface AddedBlock {
+  readonly kind: AddedBlockKind;
+  /** What the transcript's closed row reads. */
+  readonly label: string;
+  readonly text: string;
+}
+
+interface KnownBlock {
+  readonly kind: AddedBlockKind;
+  /** The fold label of `text` read as this kind, or `null` when it is not one. */
+  readonly label: (text: string) => string | null;
+}
+
+/**
+ * In the order blocks are added to a message, which reading relies on: a new
+ * kind goes where it is added.
+ */
+const KNOWN_BLOCKS: ReadonlyArray<KnownBlock> = [
+  {
+    kind: "project-context",
+    label: (text) => {
+      const name = projectNameInContextBlock(text);
+      return name === null ? null : projectContextFoldLabel(name);
+    },
+  },
+  {
+    kind: "task-instructions",
+    label: (text) =>
+      isTaskInstructionsBlock(text) ? TASK_INSTRUCTIONS_LABEL : null,
+  },
+];
+
+interface AddedBlocksSplit {
+  readonly blocks: ReadonlyArray<AddedBlock>;
+  /** The message without them: the person's part. */
+  readonly rest: JsonContent;
+}
+
+export function splitAddedBlocks(content: JsonContent): AddedBlocksSplit {
+  const nodes = content.content ?? [];
+  const found = nodes.map(readBlock);
+  let start = 0;
+  let end = 0;
+  while (
+    end < found.length &&
+    isNextInRun(found[end], end === 0 ? null : found[end - 1])
+  ) {
+    end += 1;
+  }
+  if (end === 0) {
+    end = nodes.length;
+    while (end > 0 && isEmptyParagraph(nodes[end - 1])) end -= 1;
+    start = end;
+    // Backwards from the end, so each must come before the one after it.
+    while (
+      start > 0 &&
+      isPreviousInRun(found[start - 1], start === end ? null : found[start])
+    ) {
+      start -= 1;
+    }
+  }
+  const blocks = found.slice(start, end).flatMap((block) => block ?? []);
+  if (blocks.length === 0) return { blocks, rest: content };
+  return {
+    blocks,
+    rest: {
+      ...content,
+      content: [...nodes.slice(0, start), ...nodes.slice(end)],
+    },
+  };
+}
+
+/**
+ * `content` with each block of `texts` added as a paragraph of its own, in
+ * that order. They lead, except before a message that opens with a command or
+ * skill, which has to stay first to be read as one. What a person typed is
+ * never replaced, so `content` must not be carrying blocks that were added for
+ * an earlier send.
+ */
+export function withAddedBlocks(
+  content: JsonContent,
+  texts: ReadonlyArray<string | null>,
+): JsonContent {
+  const paragraphs = texts.flatMap((text) =>
+    text === null ? [] : [paragraphOfLines(text)],
+  );
+  if (paragraphs.length === 0) return content;
+  const nodes = content.content ?? [];
+  const opensWithCommand =
+    parseLeadingSlashCommand(
+      extractPlainTextFromComposerJSONContent(content),
+    ) !== null;
+  return {
+    ...content,
+    content: opensWithCommand
+      ? [...nodes, ...paragraphs]
+      : [...paragraphs, ...nodes],
+  };
+}
+
+/** A sent message as the person wrote it. */
+export function withoutAddedBlocks(content: JsonContent): JsonContent {
+  return splitAddedBlocks(content).rest;
+}
+
+/**
+ * `change` made to the person's part of a sent message, with its blocks still
+ * where they are read from.
+ */
+export function changingAroundAddedBlocks(
+  content: JsonContent,
+  change: (typed: JsonContent) => JsonContent,
+): JsonContent {
+  const split = splitAddedBlocks(content);
+  return withAddedBlocks(
+    change(split.rest),
+    split.blocks.map((block) => block.text),
+  );
+}
+
+/** The name of the project whose context `content` carries, or `null`. */
+export function projectContextNameIn(content: JsonContent): string | null {
+  const block = splitAddedBlocks(content).blocks.find(
+    (added) => added.kind === "project-context",
+  );
+  return block === undefined ? null : projectNameInContextBlock(block.text);
+}
+
+function placeOf(block: AddedBlock): number {
+  return KNOWN_BLOCKS.findIndex((known) => known.kind === block.kind);
+}
+
+/** Whether `block` carries on a run read forwards that `last` ends. */
+function isNextInRun(
+  block: AddedBlock | null,
+  last: AddedBlock | null,
+): boolean {
+  return block !== null && (last === null || placeOf(block) > placeOf(last));
+}
+
+/** Whether `block` carries on a run read backwards that `first` starts. */
+function isPreviousInRun(
+  block: AddedBlock | null,
+  first: AddedBlock | null,
+): boolean {
+  return block !== null && (first === null || placeOf(block) < placeOf(first));
+}
+
+function readBlock(node: JsonContent): AddedBlock | null {
+  const text = paragraphLines(node);
+  if (text === null) return null;
+  for (const known of KNOWN_BLOCKS) {
+    const label = known.label(text);
+    if (label !== null) return { kind: known.kind, label, text };
+  }
+  return null;
+}
+
+/** The text of a paragraph of text and line breaks, else `null`. */
+function paragraphLines(node: JsonContent): string | null {
+  if (node.type !== "paragraph") return null;
+  const children = node.content ?? [];
+  const isPlain = children.every(
+    (child) => child.type === "text" || child.type === "hardBreak",
+  );
+  if (!isPlain) return null;
+  return children
+    .map((child) => (child.type === "hardBreak" ? "\n" : (child.text ?? "")))
+    .join("");
+}
+
+function paragraphOfLines(text: string): JsonContent {
+  return {
+    type: "paragraph",
+    content: text
+      .split("\n")
+      .flatMap((line, index) => [
+        ...(index === 0 ? [] : [{ type: "hardBreak" }]),
+        ...(line === "" ? [] : [{ type: "text", text: line }]),
+      ]),
+  };
+}
+
+function isEmptyParagraph(node: JsonContent): boolean {
+  return node.type === "paragraph" && (node.content ?? []).length === 0;
+}

@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { Check, Plus } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { OrganizationDot } from "@/components/organization/organization-metadata";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -10,6 +10,10 @@ import {
   landingDraftProjectBinding,
   useLandingDraftStore,
 } from "@/stores/home/landing-draft-store";
+import {
+  putLandingDraftInProject,
+  setLandingDraftProject,
+} from "@/stores/projects/landing-project-store";
 import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store";
 import {
   selectActiveProjects,
@@ -18,7 +22,8 @@ import {
 
 /**
  * The start page's Projects: a wrapping line of one chip per active project,
- * with "New project" at its end. The project the page's draft is for is marked.
+ * with "New project" at its end. A chip's "+" puts the page's draft in that
+ * project; the one it is in is marked, with a way out of it in the "+"'s place.
  * A phone viewport does not draw it.
  */
 export function ProjectsRow(props: { readonly draftId: string }): ReactNode {
@@ -48,6 +53,7 @@ export function ProjectsRow(props: { readonly draftId: string }): ReactNode {
           <li key={project.id} className="max-w-full min-w-0">
             <ProjectChip
               project={project}
+              draftId={props.draftId}
               current={project.id === draftProjectId}
             />
           </li>
@@ -76,10 +82,11 @@ export function ProjectsRow(props: { readonly draftId: string }): ReactNode {
 
 function ProjectChip(props: {
   readonly project: Project;
+  readonly draftId: string;
   /** Whether the page's draft is for this project. */
   readonly current: boolean;
 }): ReactNode {
-  const { project, current } = props;
+  const { project, draftId, current } = props;
   const variant = current ? "outline-current" : "outline";
   return (
     <ButtonGroup className="max-w-full">
@@ -100,7 +107,7 @@ function ProjectChip(props: {
         {current ? <Check aria-hidden /> : null}
       </Button>
       <TooltipWrapper
-        label="New task"
+        label={current ? "Remove this task" : "Add this task"}
         side="top"
         sideOffset={undefined}
         align={undefined}
@@ -109,14 +116,17 @@ function ProjectChip(props: {
           type="button"
           variant={variant}
           size="icon-sm"
-          aria-label={`New task in ${project.name}`}
+          aria-label={
+            current
+              ? `Remove this task from ${project.name}`
+              : `Add this task to ${project.name}`
+          }
           onClick={() => {
-            useProjectSurfaceStore
-              .getState()
-              .requestNewTask(project.id, crypto.randomUUID());
+            if (current) setLandingDraftProject(draftId, null);
+            else putLandingDraftInProject(draftId, project.id);
           }}
         >
-          <Plus aria-hidden />
+          {current ? <X aria-hidden /> : <Plus aria-hidden />}
         </Button>
       </TooltipWrapper>
     </ButtonGroup>

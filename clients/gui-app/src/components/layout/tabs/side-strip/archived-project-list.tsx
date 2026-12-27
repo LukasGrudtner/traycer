@@ -17,7 +17,12 @@ import {
 } from "@/stores/projects/projects-store";
 import { openRowMenuFromKeyboard } from "./open-row-menu-from-keyboard";
 import {
+  ProjectHeaderRow,
+  type ProjectHeaderParts,
+} from "./project-header-row";
+import {
   SIDE_TAB_HOVER_CLASS,
+  SIDE_TAB_META_CLASS,
   SIDE_TAB_TITLE_CLASS,
 } from "./side-strip-tokens";
 
@@ -42,7 +47,7 @@ export function ArchivedProjectList(props: {
         onClick={() => {
           setOpen(!open);
         }}
-        className="flex h-7 w-full items-center gap-1 rounded-md px-2 text-start text-ui-xs text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex h-7 w-full items-center gap-1 rounded-md px-2 text-start text-[0.8125rem] text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ChevronRight
           aria-hidden
@@ -75,8 +80,7 @@ function ArchivedProjectRow(props: {
         project={props.project}
         note={null}
         onPicked={props.onPicked}
-        leading={null}
-        trailing={null}
+        header={null}
         current={false}
       />
     </li>
@@ -89,10 +93,8 @@ export function ArchivedProjectControls(props: {
   /** What the button says after the name. */
   readonly note: string | null;
   readonly onPicked: () => void;
-  /** A By project header's chevron slot, `null` in the archived list. */
-  readonly leading: ReactNode;
-  /** What the button ends with: a folded header's hidden rows. */
-  readonly trailing: ReactNode;
+  /** What a By project header adds, `null` in the archived list. */
+  readonly header: ProjectHeaderParts | null;
   /** Whether the project holds the active tab. */
   readonly current: boolean;
 }): ReactNode {
@@ -116,36 +118,39 @@ export function ArchivedProjectControls(props: {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div
-          className={cn("flex items-center rounded-lg", SIDE_TAB_HOVER_CLASS)}
-        >
-          {props.leading}
+        {props.header === null ? (
           <button
             type="button"
-            aria-current={props.current ? "true" : undefined}
             onClick={open}
             onKeyDown={openRowMenuFromKeyboard}
             className={cn(
-              "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg text-start text-muted-foreground outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
-              props.leading === null ? "px-2" : "ps-1 pe-2",
+              "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-muted-foreground outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              SIDE_TAB_HOVER_CLASS,
             )}
           >
             <OrganizationDot color={project.color} />
             <span
-              className={cn(
-                SIDE_TAB_TITLE_CLASS,
-                "min-w-0 flex-1 truncate",
-                props.current && "text-foreground",
-              )}
+              className={cn(SIDE_TAB_TITLE_CLASS, "min-w-0 flex-1 truncate")}
             >
               {project.name}
             </span>
             {props.note === null ? null : (
-              <span className="shrink-0 text-ui-xs">{props.note}</span>
+              <span className={cn(SIDE_TAB_META_CLASS, "shrink-0")}>
+                {props.note}
+              </span>
             )}
-            {props.trailing}
           </button>
-        </div>
+        ) : (
+          <ProjectHeaderRow
+            header={props.header}
+            add={null}
+            name={project.name}
+            note={props.note}
+            color={project.color}
+            current={props.current}
+            onOpen={open}
+          />
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={open}>Open</ContextMenuItem>

@@ -2171,14 +2171,14 @@ test.describe("the shell with the panel loaded on the left", () => {
 
   test("a row cut by the list's edge is a plain active row, and joins again once wholly back in view", async () => {
     const page = getPage();
-    await setWindowHeight(page, 340);
+    await setWindowHeight(page, 360);
     await settleShell(page);
     const overflow = await page.evaluate<number>(
       `(() => { const list = document.querySelector(${JSON.stringify(STRIP_LIST)}); return list.scrollHeight - list.clientHeight; })()`,
     );
     expect(
       overflow,
-      `the row list does not overflow at 340px (${String(overflow)}px), so the scrolled-out case is not measured`,
+      `the row list does not overflow at 360px (${String(overflow)}px), so the scrolled-out case is not measured`,
     ).toBeGreaterThanOrEqual(40);
     // Half of the active row past the list's bottom edge, beside the foot.
     await page.evaluate(`(() => {

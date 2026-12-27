@@ -62,6 +62,7 @@ interface OrganizationFixtureState {
 const navigation = vi.hoisted(() => ({ navigate: vi.fn(), open: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigation.navigate,
+  useRouter: () => ({ state: { location: { pathname: "/" } } }),
 }));
 vi.mock("@/lib/tab-navigation", () => ({
   navigateToTabIntent: navigation.open,

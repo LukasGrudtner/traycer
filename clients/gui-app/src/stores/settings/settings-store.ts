@@ -300,6 +300,11 @@ export interface SettingsState {
    */
   quoteReplyEnabled: boolean;
   /**
+   * A new task's first message asks the agent to suggest marking the task as
+   * done once the work is finished. Opt-out.
+   */
+  suggestMarkingTasksDone: boolean;
+  /**
    * Has Claude write each task's goal and last request in a few words. Off, no
    * conversation is sent and the person's own messages show.
    */
@@ -396,6 +401,7 @@ export interface SettingsState {
   setVoiceLanguage: (value: string) => void;
   setWorktreeBranchPrefix: (value: string) => void;
   setQuoteReplyEnabled: (value: boolean) => void;
+  setSuggestMarkingTasksDone: (value: boolean) => void;
   setSessionSummariesEnabled: (value: boolean) => void;
   setLinkOpen: (patch: Partial<LinkOpenSettings>) => void;
   setBrowserSearchEngine: (engine: BrowserSearchEngine) => void;
@@ -446,6 +452,7 @@ type PersistedSettingsState = Pick<
   | "voiceLanguage"
   | "worktreeBranchPrefix"
   | "quoteReplyEnabled"
+  | "suggestMarkingTasksDone"
   | "sessionSummariesEnabled"
   | "linkOpen"
   | "browserSearchEngine"
@@ -525,6 +532,7 @@ function partializeSettingsState(state: SettingsState): PersistedSettingsState {
     voiceLanguage: state.voiceLanguage,
     worktreeBranchPrefix: state.worktreeBranchPrefix,
     quoteReplyEnabled: state.quoteReplyEnabled,
+    suggestMarkingTasksDone: state.suggestMarkingTasksDone,
     sessionSummariesEnabled: state.sessionSummariesEnabled,
     linkOpen: state.linkOpen,
     browserSearchEngine: state.browserSearchEngine,
@@ -576,6 +584,7 @@ export const useSettingsStore = create<SettingsState>()(
       voiceLanguage: "auto",
       worktreeBranchPrefix: DEFAULT_WORKTREE_BRANCH_PREFIX,
       quoteReplyEnabled: true,
+      suggestMarkingTasksDone: true,
       sessionSummariesEnabled: true,
       linkOpen: DEFAULT_LINK_OPEN_SETTINGS,
       browserSearchEngine: "google",
@@ -660,6 +669,7 @@ export const useSettingsStore = create<SettingsState>()(
       setVoiceLanguage: makeSetter(set, "voiceLanguage"),
       setWorktreeBranchPrefix: makeSetter(set, "worktreeBranchPrefix"),
       setQuoteReplyEnabled: makeSetter(set, "quoteReplyEnabled"),
+      setSuggestMarkingTasksDone: makeSetter(set, "suggestMarkingTasksDone"),
       setSessionSummariesEnabled: makeSetter(set, "sessionSummariesEnabled"),
       setBrowserSearchEngine: (browserSearchEngine) =>
         set({ browserSearchEngine }),

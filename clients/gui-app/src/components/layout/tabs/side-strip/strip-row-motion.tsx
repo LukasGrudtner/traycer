@@ -6,7 +6,7 @@ import {
   SIDE_STRIP_SLIDE_EASING,
   SIDE_STRIP_SLIDE_MS,
 } from "./side-strip-tokens";
-import type { StripSection } from "./strip-sections";
+import type { StripLane } from "./strip-section-hold";
 
 /**
  * A neutral ring and tint over the row, which the animation lets go of: the
@@ -22,10 +22,10 @@ const ARRIVAL_GLOW: Keyframe = {
 };
 
 interface StripRowMotionProps {
-  /** The Activity view's scroller, which holds the rows' frames. */
+  /** The list's scroller, which holds the rows' frames. */
   readonly scroller: HTMLElement | null;
-  /** Each task item's section as drawn, by the item's id. */
-  readonly placements: ReadonlyMap<string, StripSection>;
+  /** Each task item's run as drawn, by the item's id. */
+  readonly placements: ReadonlyMap<string, StripLane>;
   /** Whether a row may slide. The glow does not depend on it. */
   readonly slide: boolean;
   readonly children: ReactNode;
@@ -36,8 +36,8 @@ type FrameTops = ReadonlyMap<string, number>;
 
 /** The items drawn in a different section than they were. */
 function movedIdsOf(
-  before: ReadonlyMap<string, StripSection>,
-  after: ReadonlyMap<string, StripSection>,
+  before: ReadonlyMap<string, StripLane>,
+  after: ReadonlyMap<string, StripLane>,
 ): ReadonlyArray<string> {
   return [...after.keys()].filter((id) => {
     const was = before.get(id);

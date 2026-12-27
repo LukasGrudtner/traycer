@@ -1,19 +1,22 @@
 import {
+  use,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
   useMemo,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import { ChevronRight } from "lucide-react";
 import { VERTICAL_STRIP_AXIS } from "@/components/epic-canvas/dnd/strip-axis";
+import { useMotionEnabled } from "@/lib/animation/use-motion-enabled";
 import type { Project } from "@/lib/projects/project-model";
 import { cn } from "@/lib/utils";
 import {
   useSideTabStripStore,
   type SideTabStripState,
 } from "@/stores/layout/side-tab-strip-store";
+import { useTaskActivityTimesStore } from "@/stores/layout/task-activity-times-store";
+import { useTaskReviewsStore } from "@/stores/layout/task-reviews-store";
 import { useTabVisualOrderStore } from "@/stores/tabs/tab-visual-order-store";
 import type { TabStripController } from "../tab-strip-controller";
 import { revealSelectedMember } from "../use-strip-scroller";
@@ -25,23 +28,40 @@ import { ProjectRowControls } from "./project-row";
 import type { SideStripHandlers } from "./side-strip-item-input";
 import { SideStripItem } from "./side-strip-item";
 import {
-  SIDE_STRIP_CURRENT_PROJECT_CLASS,
   SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS,
   SIDE_STRIP_PROJECT_GROUP_CLASS,
   SIDE_STRIP_PROJECT_HEADER_CLASS,
+  SIDE_STRIP_PROJECT_HEADER_ROW_CLASS,
+  SIDE_STRIP_PROJECT_LINE_CLASS,
   SIDE_STRIP_PROJECT_ROWS_END_CLASS,
   SIDE_STRIP_RAIL_SECTION_SEPARATOR_CLASS,
   SIDE_TAB_GROUP_COUNT_CLASS,
   SIDE_TAB_TITLE_CLASS,
 } from "./side-strip-tokens";
-import { CollapsedGroupBadge } from "./side-tab-group-header";
 import type { SideTabRowVariant } from "./side-tab-row";
 import {
   projectVisualOrderOf,
   type StripProjectGroup,
 } from "./strip-project-groups";
 import type { StripItemTabs } from "./strip-item-tabs";
+import {
+  byStateAndRecency,
+  entriesByItemOf,
+  recencyByItemOf,
+  statesByItemOf,
+  stateTallyOf,
+  type StripEntriesByItem,
+  type StripStatesByItem,
+} from "./strip-project-states";
 import { StripRowIndentContext } from "./strip-row-indent";
+import { StripRowMotion } from "./strip-row-motion";
+import {
+  holdStates,
+  useHeldRecency,
+  useStripSectionHolds,
+} from "./strip-section-hold";
+import { StripSectionsContext } from "./strip-sections-context";
+import { StripStateTallyMarks } from "./strip-state-tally";
 import { useSideFixedRowsDrawn } from "./use-side-fixed-rows-drawn";
 import { useStripProjectGroups } from "./use-strip-project-groups";
 
@@ -54,9 +74,14 @@ import { useStripProjectGroups } from "./use-strip-project-groups";
  * next/previous shortcuts, and numbers the Alt-digit badges; folded rows stay in
  * it, as a collapsed label's tabs do in Tabs only.
  *
- * A header folds its rows away, and the group that holds the active tab is
- * marked. A tab that becomes active, or moves to another group while active,
- * opens its group, as activating a tab opens a collapsed label.
+ * In a group the tasks that need input come first, then the completed and the
+ * running, the most recent first in each. A mark before each name says which it
+ * is. A task that changes state moves as it does in the Activity view: not from
+ * under the pointer.
+ *
+ * A header folds its rows away, and then tallies their states. A tab that
+ * becomes active, or moves to another group while active, opens its group, as
+ * activating a tab opens a collapsed label.
  *
  * The rail draws the same runs as tiles, a hairline before each project's and
  * no header, and nothing for a project with no open tab.
@@ -69,7 +94,28 @@ export function SideStripProjectRows(props: {
   readonly scroller: HTMLDivElement | null;
 }): ReactNode {
   const { controller, handlers, variant, scroller } = props;
-  const groups = useStripProjectGroups(controller);
+  const unsorted = useStripProjectGroups(controller);
+  const sections = use(StripSectionsContext);
+  const holds = useStripSectionHolds(scroller);
+  const entries = useMemo(() => entriesByItemOf(sections), [sections]);
+  const states = useMemo(
+    () => holdStates(statesByItemOf(entries), holds),
+    [entries, holds],
+  );
+  const times = useTaskActivityTimesStore((state) => state.times);
+  const reviews = useTaskReviewsStore((state) => state.reviews);
+  const recency = useHeldRecency(
+    useMemo(
+      () => recencyByItemOf(entries, { reviews, times }),
+      [entries, reviews, times],
+    ),
+    holds,
+  );
+  const groups = useMemo(
+    () => byStateAndRecency(unsorted, states, recency),
+    [unsorted, states, recency],
+  );
+  const slide = useMotionEnabled();
   const { keys, offsets } = useMemo(
     () => projectVisualOrderOf(groups),
     [groups],
@@ -99,18 +145,20 @@ export function SideStripProjectRows(props: {
     ? groups.filter((group) => group.items.length > 0)
     : groups;
   return (
-    <>
+    <StripRowMotion scroller={scroller} placements={states} slide={slide}>
       {drawn.map((group, index) => {
         // With no fixed row above the list, the top block's divider already
         // stands where the first run's hairline would.
         const marked = rail && isHeaded(group) && (index > 0 || fixedRowsDrawn);
         return (
-          <ProjectGroupRows
+          <ProjectGroupRun
             key={keyOf(group)}
             group={group}
             variant={variant}
             marked={marked}
             memberOffsets={offsets}
+            entries={entries}
+            states={states}
             controller={controller}
             handlers={handlers}
           />
@@ -122,7 +170,7 @@ export function SideStripProjectRows(props: {
           <ArchivedProjectList onPicked={stayPut} />
         </div>
       )}
-    </>
+    </StripRowMotion>
   );
 }
 
@@ -185,7 +233,9 @@ function storeFold(group: HeadedProjectGroup, folded: boolean): void {
 }
 
 function keyOf(group: StripProjectGroup): string {
-  return group.kind === "project" ? `project:${group.project.id}` : group.kind;
+  return group.kind === "project"
+    ? `${group.kind}:${group.project.id}`
+    : group.kind;
 }
 
 /** A project's run, or the tasks in none under their own header. */
@@ -204,18 +254,26 @@ function isHeaded(group: StripProjectGroup): group is HeadedProjectGroup {
   );
 }
 
-function ProjectGroupRows(props: {
+interface ProjectGroupProps {
   readonly group: StripProjectGroup;
   readonly variant: SideTabRowVariant;
-  /** A rail run that opens with its hairline. */
-  readonly marked: boolean;
   /** Tabs drawn before each item, for its Alt-digit badge. */
   readonly memberOffsets: ReadonlyMap<string, number>;
+  readonly entries: StripEntriesByItem;
+  readonly states: StripStatesByItem;
   readonly controller: TabStripController;
   readonly handlers: SideStripHandlers;
-}): ReactNode {
-  const { group, variant, memberOffsets, controller, handlers } = props;
-  // The rail has no headers, so no fold and no mark.
+}
+
+function ProjectGroupRun(
+  props: ProjectGroupProps & {
+    /** A rail run that opens with its hairline. */
+    readonly marked: boolean;
+  },
+): ReactNode {
+  const { marked, ...groupProps } = props;
+  const { group, variant, entries, controller } = groupProps;
+  // The rail has no headers, so no fold.
   const headed = variant === "expanded" && isHeaded(group) ? group : null;
   const storedFold = useSideTabStripStore(
     (state) => headed !== null && isStoredFolded(state, headed),
@@ -224,29 +282,13 @@ function ProjectGroupRows(props: {
   const folded = storedFold && group.items.length > 0;
   const rows = folded ? null : (
     <StripRowIndentContext value={headed !== null}>
-      {group.items.map((item) => (
-        <SideStripItem
-          key={item.itemId}
-          itemId={item.itemId}
-          stripIndex={item.stripIndex}
-          // Nothing drops into this view, so no row moves aside or is lined.
-          offset={0}
-          memberOffset={memberOffsets.get(item.itemId) ?? 0}
-          isActive={item.itemId === controller.activeItemId}
-          dropIndicator={null}
-          variant={variant}
-          inBlock={false}
-          lane={null}
-          members={null}
-          handlers={handlers}
-        />
-      ))}
+      <ProjectGroupItems {...groupProps} />
     </StripRowIndentContext>
   );
   if (headed === null) {
     return (
       <>
-        {props.marked ? (
+        {marked ? (
           <span
             aria-hidden
             data-testid="side-strip-rail-project-separator"
@@ -260,38 +302,74 @@ function ProjectGroupRows(props: {
   const current = headed.items.some(
     (item) => item.itemId === controller.activeItemId,
   );
-  const color = headed.kind === "project" ? headed.project.color : null;
   return (
     <div
       // Revealing the active row looks inside a run, not at its whole box.
       data-strip-run
       className={cn(
         SIDE_STRIP_PROJECT_GROUP_CLASS,
-        current && SIDE_STRIP_CURRENT_PROJECT_CLASS,
-        !folded &&
-          headed.items.length > 0 &&
-          SIDE_STRIP_PROJECT_ROWS_END_CLASS[current ? "current" : "other"],
+        !folded && headed.items.length > 0 && SIDE_STRIP_PROJECT_ROWS_END_CLASS,
       )}
-      style={
-        {
-          "--side-tab-group-color": color ?? "var(--muted-foreground)",
-        } as CSSProperties
-      }
     >
-      <ProjectGroupHeader group={headed} folded={folded} current={current} />
+      <ProjectGroupHeader
+        group={headed}
+        entries={entries}
+        folded={folded}
+        current={current}
+      />
       {rows}
     </div>
+  );
+}
+
+function ProjectGroupItems(props: ProjectGroupProps): ReactNode {
+  const { group, controller } = props;
+  // The tabs that are not tasks have no states.
+  const entries = group.kind === "other" ? null : props.entries;
+  return group.items.map((item) => (
+    <SideStripItem
+      key={item.itemId}
+      itemId={item.itemId}
+      stripIndex={item.stripIndex}
+      // Nothing drops into this view, so no row moves aside or is lined.
+      offset={0}
+      memberOffset={props.memberOffsets.get(item.itemId) ?? 0}
+      isActive={item.itemId === controller.activeItemId}
+      dropIndicator={null}
+      variant={props.variant}
+      inBlock={false}
+      lane={entries === null ? null : (props.states.get(item.itemId) ?? null)}
+      members={entries?.get(item.itemId)?.members ?? null}
+      handlers={props.handlers}
+    />
+  ));
+}
+
+/** What a folded header says of the rows it hides. */
+function FoldedTally(props: {
+  readonly items: ReadonlyArray<StripItemTabs>;
+  readonly entries: StripEntriesByItem;
+}): ReactNode {
+  const tally = stateTallyOf(props.items, props.entries);
+  // A total beside the states would read as one more of them.
+  return Object.values(tally).every((count) => count === 0) ? (
+    <FoldedCount items={props.items} />
+  ) : (
+    <StripStateTallyMarks tally={tally} />
   );
 }
 
 /** A group's header, which is not a tab: the arrows pass it. */
 function ProjectGroupHeader(props: {
   readonly group: HeadedProjectGroup;
+  readonly entries: StripEntriesByItem;
   readonly folded: boolean;
   readonly current: boolean;
 }): ReactNode {
   const { group, folded, current } = props;
-  const trailing = folded ? <FoldedRows items={group.items} /> : null;
+  const tally = folded ? (
+    <FoldedTally items={group.items} entries={props.entries} />
+  ) : null;
   if (group.kind === "project") {
     return (
       <ProjectHeader
@@ -299,20 +377,36 @@ function ProjectGroupHeader(props: {
         hasRows={group.items.length > 0}
         folded={folded}
         current={current}
-        trailing={trailing}
+        tally={tally}
       />
     );
   }
   return (
     <div
       data-testid="side-strip-no-project-header"
-      data-project-header
       className={cn(
         SIDE_STRIP_PROJECT_HEADER_CLASS,
-        // A headed "No project" always has rows.
-        "flex items-end",
+        SIDE_STRIP_PROJECT_HEADER_ROW_CLASS,
       )}
     >
+      <span aria-hidden className={SIDE_STRIP_PROJECT_LINE_CLASS} />
+      <span
+        aria-current={current ? "true" : undefined}
+        className={cn(
+          SIDE_TAB_TITLE_CLASS,
+          "flex min-w-0 items-center gap-2 px-1.5 font-medium",
+          current ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        <span className="min-w-0 truncate">No project</span>
+        {/* The dot's width, so the name ends where a project's does. */}
+        <span aria-hidden className="size-2.5 shrink-0" />
+        {/* Read after the name, drawn before it. */}
+        {tally === null ? null : (
+          <span className="order-first flex shrink-0">{tally}</span>
+        )}
+      </span>
+      {/* A headed "No project" always has rows. */}
       <FoldChevron
         name="No project"
         folded={folded}
@@ -320,19 +414,6 @@ function ProjectGroupHeader(props: {
           storeFold(group, !folded);
         }}
       />
-      <span
-        aria-current={current ? "true" : undefined}
-        className={cn(
-          SIDE_TAB_TITLE_CLASS,
-          "flex h-8 min-w-0 flex-1 items-center gap-2 ps-1 pe-2 font-medium",
-          current ? "text-foreground" : "text-muted-foreground",
-        )}
-      >
-        {/* The dot's width, so the name starts where a project's does. */}
-        <span aria-hidden className="size-2.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">No project</span>
-        {trailing}
-      </span>
     </div>
   );
 }
@@ -342,27 +423,29 @@ function ProjectHeader(props: {
   readonly hasRows: boolean;
   readonly folded: boolean;
   readonly current: boolean;
-  readonly trailing: ReactNode;
+  readonly tally: ReactNode;
 }): ReactNode {
   const { project, folded } = props;
   const setFolded = (next: boolean): void => {
     useSideTabStripStore.getState().setProjectFolded(project.id, next);
   };
-  const leading = props.hasRows ? (
-    <FoldChevron
-      name={project.name}
-      folded={folded}
-      onToggle={() => {
-        setFolded(!folded);
-      }}
-    />
-  ) : (
-    <span aria-hidden className={SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS} />
-  );
+  const header = {
+    tally: props.tally,
+    chevron: props.hasRows ? (
+      <FoldChevron
+        name={project.name}
+        folded={folded}
+        onToggle={() => {
+          setFolded(!folded);
+        }}
+      />
+    ) : (
+      <span aria-hidden className={SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS} />
+    ),
+  };
   return (
     <div
       data-testid={`side-strip-project-header-${project.id}`}
-      data-project-header
       className={SIDE_STRIP_PROJECT_HEADER_CLASS}
     >
       {project.archived ? (
@@ -370,8 +453,7 @@ function ProjectHeader(props: {
           project={project}
           note="Archived"
           onPicked={stayPut}
-          leading={leading}
-          trailing={props.trailing}
+          header={header}
           current={props.current}
         />
       ) : (
@@ -380,8 +462,7 @@ function ProjectHeader(props: {
           openTaskCount={0}
           dragListeners={undefined}
           onPicked={stayPut}
-          leading={leading}
-          trailing={props.trailing}
+          header={header}
           current={props.current}
           // So the new task's row is seen.
           onNewTask={() => {
@@ -411,39 +492,27 @@ function FoldChevron(props: {
     >
       <ChevronRight
         aria-hidden
-        className={cn("size-3", !props.folded && "rotate-90")}
+        // Folded, it points at the name, which is before it.
+        className={cn("size-3", props.folded ? "rotate-180" : "rotate-90")}
       />
     </button>
   );
 }
 
-/**
- * What a folded header says of its rows: how many tabs they are, a split
- * counting each half, and their worst notification.
- */
-function FoldedRows(props: {
+/** How many tabs a folded header hides, a split counting each half. */
+function FoldedCount(props: {
   readonly items: ReadonlyArray<StripItemTabs>;
 }): ReactNode {
-  const tabs = props.items.flatMap((item) => item.tabs);
   return (
-    <>
-      <span
-        data-testid="side-strip-project-count"
-        className={cn(
-          SIDE_TAB_GROUP_COUNT_CLASS,
-          "shrink-0 font-normal text-muted-foreground",
-        )}
-      >
-        {tabs.length}
-      </span>
-      <CollapsedGroupBadge
-        memberEntities={tabs.map((tab) => ({
-          epicId: tab.kind === "epic" ? tab.epicId : tab.id,
-        }))}
-        size="leading"
-        testId="side-strip-project-badge"
-      />
-    </>
+    <span
+      data-testid="side-strip-project-count"
+      className={cn(
+        SIDE_TAB_GROUP_COUNT_CLASS,
+        "shrink-0 font-normal text-muted-foreground",
+      )}
+    >
+      {props.items.flatMap((item) => item.tabs).length}
+    </span>
   );
 }
 
