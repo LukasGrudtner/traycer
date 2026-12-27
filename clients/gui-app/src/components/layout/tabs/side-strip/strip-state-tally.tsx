@@ -17,7 +17,7 @@ export function StripStateTallyMarks(props: {
   const words = [
     { count: needsYou, text: needsYou === 1 ? "needs you" : "need you" },
     { count: failed, text: "failed" },
-    { count: done, text: "done" },
+    { count: done, text: "finished" },
     { count: working, text: "working" },
   ].filter(({ count }) => count > 0);
   if (words.length === 0) return null;

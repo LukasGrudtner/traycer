@@ -2282,7 +2282,7 @@ describe("<SideTabStrip />", () => {
         )?.textContent ?? null;
       expect(secondLine("e-gamma")).toBe("Approve · Deploy agent");
       // The header says "to review"; the line says only how it ended.
-      expect(secondLine("e-delta")).toBe("Done");
+      expect(secondLine("e-delta")).toBe("Finished");
       expect(secondLine("e-epsilon")).toBe("Failed");
       expect(secondLine("e-beta")).toBeNull();
       expect(secondLine("e-alpha")).toBeNull();
@@ -3121,7 +3121,7 @@ describe("<SideTabStrip />", () => {
         ).toBe("2m");
         close("e-gamma");
 
-        expect(secondLine(cardOf("e-delta"))).toBe("Done");
+        expect(secondLine(cardOf("e-delta"))).toBe("Finished");
         close("e-delta");
         expect(secondLine(cardOf("e-epsilon"))).toBe("Failed");
         close("e-epsilon");
@@ -4975,11 +4975,11 @@ describe("<SideTabStrip />", () => {
         expect(
           within(screen.getByTestId("side-strip-project-header-web")).getByRole(
             "img",
-            { name: "1 needs you, 1 done, 1 working" },
+            { name: "1 needs you, 1 finished, 1 working" },
           ),
         ).toBeDefined();
         expect(screen.getByTestId("tab-epic-e-gamma").textContent).toContain(
-          "Done",
+          "Finished",
         );
 
         fireEvent.click(screen.getByRole("button", { name: "1 idle" }));
@@ -5055,7 +5055,7 @@ describe("<SideTabStrip />", () => {
 
         expect(
           screen.getByTestId("tab-epic-e-gamma").textContent,
-        ).not.toContain("Done");
+        ).not.toContain("Finished");
       });
 
       it("marks every finished task reviewed from one's menu", async () => {
@@ -5070,7 +5070,7 @@ describe("<SideTabStrip />", () => {
         );
 
         expect(screen.queryByTestId("side-strip-next")).toBeNull();
-        expect(screen.queryByText("Done")).toBeNull();
+        expect(screen.queryByText("Finished")).toBeNull();
         expect(screen.queryByText("Failed")).toBeNull();
       });
 
