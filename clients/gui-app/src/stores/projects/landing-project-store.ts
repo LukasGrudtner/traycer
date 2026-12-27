@@ -125,6 +125,24 @@ export function putLandingDraftInProject(
 }
 
 /**
+ * Selects the project's folders on the draft, or on the draft a page is about to
+ * make, once they were added to the project from it.
+ */
+export function selectAddedProjectFolders(
+  draftId: string,
+  projectId: string,
+  hostId: string,
+): void {
+  const project = selectProject(useProjectsStore.getState(), projectId);
+  if (project === null) return;
+  if (landingDraft(draftId) === undefined) {
+    awaitFolders(draftId, { projectId, replace: true });
+    return;
+  }
+  selectProjectFolders(draftId, project, hostId);
+}
+
+/**
  * Applies the project's defaults as they are now to a draft that is already
  * for it, as "New task" from the project does.
  */

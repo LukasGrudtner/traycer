@@ -1,19 +1,16 @@
-import { useState } from "react";
 import { FolderPlus, X } from "lucide-react";
 import { AgentSpinningDots } from "@/components/ui/agent-spinning-dots";
 import { Button } from "@/components/ui/button";
 import { useEffectiveHostId } from "@/hooks/host/use-effective-host-id";
 import { useHostDirectoryList } from "@/hooks/host/use-host-directory-list-query";
-import { useWorkspaceFolderActionsForClient } from "@/hooks/workspace/use-workspace-folder-actions";
+import { useAddProjectFolders } from "@/components/projects/use-add-project-folders";
 import { useHostClient } from "@/lib/host";
 import {
   PROJECT_FOLDERS_MAX_COUNT,
-  projectFolderKey,
   type Project,
   type ProjectFolder,
 } from "@/lib/projects/project-model";
 import {
-  selectProject,
   useProjectsStore,
 } from "@/stores/projects/projects-store";
 
@@ -35,41 +32,10 @@ function foldersByComputer(
 export function ProjectRepositoriesTab(props: { readonly project: Project }) {
   const { project } = props;
   const currentHostId = useEffectiveHostId();
-  const folderActions = useWorkspaceFolderActionsForClient(useHostClient());
+  const { addFolders, isPreparing, refused, clearRefused } =
+    useAddProjectFolders(project, useHostClient());
   const computers = useHostDirectoryList().data;
-  const [refused, setRefused] = useState(false);
   const full = project.folders.length >= PROJECT_FOLDERS_MAX_COUNT;
-
-  async function addFolders() {
-    setRefused(false);
-    const result = await folderActions.pickAndPrepareFolders(true);
-    if (result === null) return;
-    const folders = result.folders.map((folder) => ({
-      hostId: result.hostId,
-      workspacePath: folder.workspacePath,
-      name: folder.workspaceName,
-      repo: folder.repoIdentifier,
-    }));
-    const saved = useProjectsStore.getState().addProjectFolders({
-      projectId: project.id,
-      folders,
-      now: Date.now(),
-    });
-    if (!saved) return;
-    const stored = selectProject(useProjectsStore.getState(), project.id);
-    if (stored === null) return;
-    const kept = new Set(
-      stored.folders.map((folder) =>
-        projectFolderKey(folder.hostId, folder.workspacePath),
-      ),
-    );
-    setRefused(
-      folders.some(
-        (folder) =>
-          !kept.has(projectFolderKey(folder.hostId, folder.workspacePath)),
-      ),
-    );
-  }
 
   return (
     <div className="space-y-4">
@@ -111,7 +77,7 @@ export function ProjectRepositoriesTab(props: { readonly project: Project }) {
                       size="icon-xs"
                       aria-label={`Remove ${folder.name}`}
                       onClick={() => {
-                        setRefused(false);
+                        clearRefused();
                         useProjectsStore.getState().removeProjectFolder({
                           projectId: project.id,
                           hostId: folder.hostId,
@@ -136,11 +102,11 @@ export function ProjectRepositoriesTab(props: { readonly project: Project }) {
             variant="outline"
             size="sm"
             disabled={
-              full || currentHostId === null || folderActions.isPreparing
+              full || currentHostId === null || isPreparing
             }
             onClick={() => void addFolders()}
           >
-            {folderActions.isPreparing ? (
+            {isPreparing ? (
               <AgentSpinningDots
                 className={undefined}
                 testId={undefined}
