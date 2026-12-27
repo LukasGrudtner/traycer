@@ -6,10 +6,20 @@ import { useClipboardCopy } from "@/hooks/ui/use-clipboard-copy";
 import type { TraycerNextStepOption } from "@/markdown/traycer-next-steps";
 import { reportableErrorToast } from "@/lib/reportable-error-toast";
 import { SPOKEN_CONTROL_ATTR } from "@/lib/speech/spoken-reply-dom";
+import { MARK_DONE_NEXT_STEP } from "@/lib/composer/task-instructions-block";
+
+/** The task the chat belongs to, as its "mark done" step acts on it. */
+export interface NextStepTaskMark {
+  readonly done: boolean;
+  readonly canChange: boolean;
+  readonly markDone: () => void;
+}
 
 export interface NextStepActionHandler {
   readonly canSend: boolean;
   readonly onSend: (option: TraycerNextStepOption) => boolean;
+  /** `null` where the "mark done" step is sent like any other. */
+  readonly taskMark: NextStepTaskMark | null;
 }
 
 interface NextStepsActionGroupProps {
@@ -46,12 +56,23 @@ export function NextStepsActionGroup(props: NextStepsActionGroupProps) {
     >
       {props.options.map((option) => {
         const locked = props.lockedOptionIds.has(option.id);
+        const taskMark =
+          option.prompt.trim() === MARK_DONE_NEXT_STEP
+            ? (actionHandler?.taskMark ?? null)
+            : null;
         return (
           <NextStepAction
             key={option.id}
             option={option}
+            taskMark={taskMark}
             complete={props.complete}
-            disabled={actionsDisabled || locked}
+            // Marking sends nothing, so it waits only on the reply itself, and
+            // takes no lock: the task can be marked as not done again.
+            disabled={
+              taskMark === null
+                ? actionsDisabled || locked
+                : !props.complete || taskMark.done || !taskMark.canChange
+            }
             actionHandler={actionHandler}
             blockId={props.blockId}
             onLockOption={props.onLockOption}
@@ -64,6 +85,7 @@ export function NextStepsActionGroup(props: NextStepsActionGroupProps) {
 
 interface NextStepActionProps {
   readonly option: TraycerNextStepOption;
+  readonly taskMark: NextStepTaskMark | null;
   readonly complete: boolean;
   readonly disabled: boolean;
   readonly actionHandler: NextStepActionHandler | null;
@@ -96,12 +118,20 @@ function NextStepAction(props: NextStepActionProps) {
         {...{ [SPOKEN_CONTROL_ATTR]: "" }}
         onClick={() => {
           if (props.actionHandler === null || props.disabled) return;
+          if (props.taskMark !== null) {
+            props.taskMark.markDone();
+            return;
+          }
           if (props.actionHandler.onSend(option)) {
             props.onLockOption(props.blockId, option.id);
           }
         }}
       >
-        <ArrowRight data-icon="inline-start" aria-hidden className="mt-0.5" />
+        {props.taskMark?.done === true ? (
+          <Check data-icon="inline-start" aria-hidden className="mt-0.5" />
+        ) : (
+          <ArrowRight data-icon="inline-start" aria-hidden className="mt-0.5" />
+        )}
         <span className="min-w-0 whitespace-normal wrap-break-word">
           {option.prompt}
         </span>

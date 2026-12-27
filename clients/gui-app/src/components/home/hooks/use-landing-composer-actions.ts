@@ -86,7 +86,8 @@ import {
   extractPlainTextFromComposerJSONContent,
   type SlashCommandCatalog,
 } from "@/lib/composer/tiptap-json-content";
-import { withProjectContext } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
 import {
   fileProjectTask,
   landingDraftContextBlock,
@@ -625,18 +626,24 @@ export function useLandingComposerActions(
         return;
       }
 
-      const contextBlock = landingDraftContextBlock(args.draftId);
-      const submittedContent = withProjectContext(
+      // The order the blocks are read in.
+      const addedBlocks = [
+        landingDraftContextBlock(args.draftId),
+        buildTaskInstructionsBlock(
+          useSettingsStore.getState().suggestMarkingTasksDone,
+        ),
+      ];
+      const submittedContent = withAddedBlocks(
         buildSubmittedChatJSONContent(resolvedContent, args.slashCatalog),
-        contextBlock,
+        addedBlocks,
       );
       // The same document the host gets, but hash-only — for the handoff entry,
       // which is persisted and roots those bytes against GC. Built through the
       // SAME normalizer so the two can only differ in the image payload, never
       // in the slash-command chip or any other structural rewrite.
-      const handoffContent = withProjectContext(
+      const handoffContent = withAddedBlocks(
         buildSubmittedChatJSONContent(input.hashOnlyContent, args.slashCatalog),
-        contextBlock,
+        addedBlocks,
       );
       const profile = useAuthStore.getState().profile;
 

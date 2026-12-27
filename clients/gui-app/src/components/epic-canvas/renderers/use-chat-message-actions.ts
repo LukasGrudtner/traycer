@@ -37,9 +37,9 @@ import type { ChatForkDialogTarget } from "@/components/chat/chat-fork-dialog";
 import type { StagedSandboxTarget } from "@/stores/composer/staged-sandbox-store";
 import type { ChatSurfaceNode } from "./chat-tile-types";
 import {
-  withoutProjectContext,
-  withProjectContext,
-} from "@/lib/projects/project-context-block";
+  withAddedBlocks,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
 import { taskProjectContextBlock } from "@/components/chat/composer/use-project-context-attach";
 import {
   editSubmitNeedsRevertPrompt,
@@ -531,9 +531,9 @@ export function useChatMessageActions(
       ) {
         return;
       }
-      // The editor holds what the person wrote; the send puts the block back.
+      // The editor holds what the person wrote; the send puts the blocks back.
       const content = structuredClone(
-        withoutProjectContext(message.structuredContent),
+        withoutAddedBlocks(message.structuredContent),
       );
       // Minted here, not in the reducer: React may invoke a reducer twice and
       // `uuidv4()` would answer differently each time.
@@ -591,16 +591,20 @@ export function useChatMessageActions(
       if (!canModifyMessages) return;
       const sender = userMessageSenderForProfile(profile);
       if (sender === null) return;
+      const committed = committedInlineEditRef.current;
       const sent = chatActions.editUserMessage({
         targetMessageId: edit.targetMessageId,
-        content: withProjectContext(
+        content: withAddedBlocks(
           buildSubmittedChatJSONContent(
             inlineHashOnlyImageBytes(edit.content, draftImageBase64ByHash),
             slashCatalog,
           ),
-          committedInlineEditRef.current?.includesProjectContext === true
-            ? taskProjectContextBlock(currentEpicId)
-            : null,
+          [
+            committed?.includesProjectContext === true
+              ? taskProjectContextBlock(currentEpicId)
+              : null,
+            ...(committed?.keptBlocks ?? []),
+          ],
         ),
         sender,
         settings: editSettings,

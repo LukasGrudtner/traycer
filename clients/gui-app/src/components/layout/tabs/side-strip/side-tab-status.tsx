@@ -15,7 +15,7 @@ import { sideTabAgentsAreFloor } from "./side-tab-live-agents";
  * then the shared glyph for everything below (running, background, done,
  * terminal failure, generating), which draws nothing for an idle task. The
  * glyph is the one that yields its place to the close; a chip and the meter
- * stay, except on the Activity view's one-line rows (`meterYields`), where the
+ * stay, except on the one-line rows that draw their task's state (`meterYields`), where the
  * meter yields too.
  */
 export function sideTabStatusOf(input: {

@@ -50,7 +50,7 @@ import {
   useRegisteredEpicTitleGenerating,
 } from "@/lib/epic-selectors";
 import {
-  SIDE_TAB_TITLE_CLASS,
+  PANEL_TASK_HEADER_TITLE_CLASS,
   SIDE_TAB_TITLE_INPUT_CLASS,
 } from "@/components/layout/tabs/side-strip/side-strip-tokens";
 import {
@@ -293,7 +293,7 @@ function PanelTaskHeaderRow(props: {
             data-testid="epic-sidebar-task-header-title-input"
             className={cn(
               SIDE_TAB_TITLE_INPUT_CLASS,
-              SIDE_TAB_TITLE_CLASS,
+              PANEL_TASK_HEADER_TITLE_CLASS,
               "font-semibold",
             )}
           />

@@ -49,7 +49,10 @@ describe("the side tab strip's project folds", () => {
   ])("keep only the ids out of $name", async ({ stored }) => {
     await reload(
       JSON.stringify({
-        state: { foldedProjectIds: stored, noProjectFolded: "yes" },
+        state: {
+          foldedProjectIds: stored,
+          noProjectFolded: "yes",
+        },
         version: 1,
       }),
     );

@@ -24,10 +24,9 @@ import { IMMEDIATE_STREAM_FLUSH_COORDINATOR } from "@/stores/chats/stream-flush-
 import { CHAT_STORE_TEST_ENVIRONMENT } from "@/stores/chats/test-support/chat-store-test-environment";
 import { useComposerDraftStore } from "@/stores/composer/composer-draft-store";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
-import {
-  buildProjectContextBlock,
-  withProjectContext,
-} from "@/lib/projects/project-context-block";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import {
   __resetHostHeldImageHashesForTests,
@@ -483,7 +482,7 @@ describe("queue edit and the project context mark", () => {
     description: "Background",
     tasks: [{ taskId: "epic-1", title: "Task", addedAt: 1 }],
   });
-  const carrying = withProjectContext(typed, buildProjectContextBlock(project));
+  const carrying = withAddedBlocks(typed, [buildProjectContextBlock(project)]);
 
   beforeEach(() => {
     useProjectsStore.setState({ projects: [project] });
@@ -496,6 +495,11 @@ describe("queue edit and the project context mark", () => {
   it.each([
     { queued: carrying, queuedMark: project.id, ownMark: null },
     { queued: typed, queuedMark: null, ownMark: project.id },
+    {
+      queued: withAddedBlocks(typed, [buildTaskInstructionsBlock(true)]),
+      queuedMark: null,
+      ownMark: project.id,
+    },
   ])(
     "takes the queued message's mark ($queuedMark), and Cancel puts the draft's own back ($ownMark)",
     ({ queued, queuedMark, ownMark }) => {

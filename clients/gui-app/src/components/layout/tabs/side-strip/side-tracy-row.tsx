@@ -97,6 +97,7 @@ export function SideTracyRow(props: {
       hoverCardBody={<TracyEntryHoverBody title={tab.name} signals={signals} />}
       hoverCardOnOverflow={false}
       leaderBadge={null}
+      mark={null}
       close={null}
       dropIndicator={null}
       pairPreview={null}

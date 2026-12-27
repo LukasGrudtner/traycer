@@ -1,16 +1,18 @@
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { useTopLevelStripPairPreview } from "@/components/epic-canvas/dnd/dnd-store";
 import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { LeaderDigitBadge } from "@/components/ui/leader-digit-badge";
 import { leaderDigitFor } from "@/components/ui/leader-digit-shortcuts";
 import { useEpicActivityStatus } from "@/hooks/epic/use-epic-activity-status";
 import { useRegisteredEpicTitleGenerating } from "@/lib/epic-selectors";
+import type { NotificationIndicatorState } from "@/stores/notifications/notification-indicator-state";
 import { useTaskRequests } from "@/stores/session-summary/last-request-store";
 import type { HeaderTab } from "@/stores/tabs/types";
 import {
   StripTabContextMenu,
   StripTabTitleInput,
 } from "../strip-tab-item-parts";
+import type { TabReviewItems } from "../tab-strip-context-menu";
 import { TabLeadingIcon } from "../tab-leading-icon";
 import type { StripTabItem, StripTabItemInput } from "../use-strip-tab-item";
 import { useLiveAgentsInStrip } from "./strip-agents-mode";
@@ -20,12 +22,18 @@ import { railBadgeOf, type RailBadgeKind } from "./rail-badge-kind";
 import type { DropIndicator } from "./side-strip-item-input";
 import { SIDE_TAB_TITLE_INPUT_CLASS } from "./side-strip-tokens";
 import { RailSectionCard } from "./strip-section-detail";
+import { StripReviewContext } from "./strip-review-context";
 import {
+  projectRowStatusOf,
+  projectRowStyleOf,
   sectionStyleOf,
   taskStatusOf,
   twoLineRowOf,
 } from "./strip-section-row";
 import type { StripTaskRow } from "./strip-sections";
+import { taskMarkOf } from "./strip-project-states";
+import { StripTaskMark } from "./strip-task-mark";
+import { useTaskTime } from "./use-task-time";
 import {
   stripAgentGroupId,
   stripTaskRowId,
@@ -33,6 +41,8 @@ import {
 } from "./strip-task-group";
 import {
   SideTabRow,
+  type SideTabDisclosure,
+  type SideTabRowProps,
   type SideTabRowShape,
   type SideTabRowVariant,
 } from "./side-tab-row";
@@ -60,7 +70,10 @@ export function SideStripTabRow(props: {
   readonly joined: SheetJoin | null;
   /** The agents nested under this row, whose chevron and state it carries. */
   readonly group: StripTaskGroup | null;
-  /** The Activity view's section and what it draws on this row; `null` in the Layered view. */
+  /**
+   * The task's state and what it draws on this row in the Activity and By
+   * project views; `null` in the Layered view.
+   */
   readonly section: StripTaskRow | null;
 }): ReactNode {
   const { item, input, rootRef } = props;
@@ -74,17 +87,21 @@ export function SideStripTabRow(props: {
   // its card is only what the row does not say: the person's requests in the
   // task, and the full title of a name the row cuts short.
   const titleOnlyCard = useLiveAgentsInStrip();
-  const requestsKnown = useTaskRequests(epicId) !== null;
-  const cardOnOverflow = titleOnlyCard && !requestsKnown;
-  const badge = railBadgeOf(item.indicatorState);
+  const cardOnOverflow = useCardOnOverflow(epicId, titleOnlyCard);
   const groupDisclosure = props.group?.disclosure ?? null;
   const row = props.section;
+  const indicator = withKeptOutcome(item.indicatorState, row);
+  const badge = railBadgeOf(indicator);
+  const review = useTabReview(epicId, row);
   const half = props.shape !== "row";
-  const section = row === null ? null : sectionStyleOf(row, half, props.group);
-  const status = taskStatusOf({
+  const taskTime = useTaskTime(epicId, row);
+  const inProjectView = use(StripReviewContext) !== null;
+  const look = rowLookOf({
+    marked: inProjectView && props.variant === "expanded",
+    since: taskTime,
     row,
-    tabId: tab.id,
-    indicator: item.indicatorState,
+    tab,
+    indicator,
     agents,
     activityStatus,
     titleGenerating,
@@ -98,20 +115,23 @@ export function SideStripTabRow(props: {
       identity={null}
       titleGenerationPending={titleGenerating}
       activityStatus={activityStatus}
-      indicatorState={item.indicatorState}
+      indicatorState={indicator}
       tabId={tab.id}
     />
   );
   const fullCard = fullCardOf({
     tab,
     title: item.displayName,
-    variant: props.variant,
+    // Neither has a second line that says it.
+    asked:
+      props.variant === "collapsed" ||
+      (inProjectView && row?.section === "needs-you"),
     row,
     badge,
     agents,
   });
   return (
-    <StripTabContextMenu item={item} input={input}>
+    <StripTabContextMenu item={item} input={input} review={review}>
       <div className="contents">
         <SideTabRow
           frame={{
@@ -134,6 +154,7 @@ export function SideStripTabRow(props: {
           session={sessionOf(tab, isActive)}
           tint={item.appearance?.color ?? null}
           inBlock={props.inBlock}
+          mark={look.mark}
           titleIcon={sideTabTitleIconOf({
             appearance: item.appearance,
             icon: tab.icon,
@@ -151,19 +172,9 @@ export function SideStripTabRow(props: {
           }
           badge={badge}
           agents={agents}
-          status={status}
-          section={section}
-          disclosure={
-            groupDisclosure === null
-              ? null
-              : {
-                  expanded: groupDisclosure.expanded,
-                  animate: groupDisclosure.animate,
-                  controlsId: stripAgentGroupId(tab.id),
-                  label: `${groupDisclosure.expanded ? "Hide" : "Show"} agents in ${item.displayName}`,
-                  onToggle: groupDisclosure.toggle,
-                }
-          }
+          status={look.status}
+          section={look.section}
+          disclosure={disclosureOf(groupDisclosure, tab.id, item.displayName)}
           title={
             item.rename.isEditing ? (
               <StripTabTitleInput
@@ -183,17 +194,7 @@ export function SideStripTabRow(props: {
             )
           }
           hoverCardOnOverflow={cardOnOverflow}
-          leaderBadge={
-            item.leaderBadge === null ? null : (
-              <LeaderDigitBadge
-                digit={leaderDigitFor(item.leaderBadge.index)}
-                modifier={item.leaderBadge.modifier}
-                ariaLabel={item.leaderBadge.hint}
-                testId={`tab-digit-${leaderDigitFor(item.leaderBadge.index)}`}
-                className={undefined}
-              />
-            )
-          }
+          leaderBadge={leaderBadgeOf(item)}
           close={{
             label: `Close ${item.displayName}`,
             testId: `tab-close-${tab.kind}-${tab.id}`,
@@ -219,14 +220,126 @@ export function SideStripTabRow(props: {
 }
 
 /**
+ * Whether the row's card opens only when its name is cut short: the card shows
+ * the title alone and has none of the person's requests to add.
+ */
+function useCardOnOverflow(
+  epicId: string | null,
+  titleOnlyCard: boolean,
+): boolean {
+  const requestsKnown = useTaskRequests(epicId) !== null;
+  return titleOnlyCard && !requestsKnown;
+}
+
+function disclosureOf(
+  disclosure: StripTaskGroup["disclosure"],
+  tabId: string,
+  title: string,
+): SideTabDisclosure | null {
+  if (disclosure === null) return null;
+  const { expanded, animate, toggle } = disclosure;
+  return {
+    expanded,
+    animate,
+    controlsId: stripAgentGroupId(tabId),
+    label: `${expanded ? "Hide" : "Show"} agents in ${title}`,
+    onToggle: toggle,
+  };
+}
+
+function leaderBadgeOf(
+  item: Pick<StripTabItem, "leaderBadge">,
+): ReactNode | null {
+  const { leaderBadge } = item;
+  if (leaderBadge === null) return null;
+  const digit = leaderDigitFor(leaderBadge.index);
+  return (
+    <LeaderDigitBadge
+      digit={digit}
+      modifier={leaderBadge.modifier}
+      ariaLabel={leaderBadge.hint}
+      testId={`tab-digit-${digit}`}
+      className={undefined}
+    />
+  );
+}
+
+/** What a task's state draws on its row: its mark, its status and its style. */
+function rowLookOf(
+  input: Omit<Parameters<typeof taskStatusOf>[0], "tabId"> & {
+    readonly tab: HeaderTab;
+    /** Its state is a mark, as in the By project view. */
+    readonly marked: boolean;
+    readonly since: number | null;
+  },
+): Pick<SideTabRowProps, "mark" | "status" | "section"> {
+  const { tab, marked, since, ...rest } = input;
+  const { row, half, group, indicator } = rest;
+  // A tab that is not a task has no state.
+  if (marked && row !== null) {
+    return {
+      mark: (
+        <StripTaskMark mark={tab.kind === "draft" ? null : taskMarkOf(row)} />
+      ),
+      status: projectRowStatusOf({
+        tabId: tab.id,
+        indicator,
+        // A half has no room for it.
+        since: half ? null : since,
+      }),
+      section: projectRowStyleOf(row),
+    };
+  }
+  return {
+    mark: null,
+    status: taskStatusOf({ ...rest, tabId: tab.id }),
+    section: row === null ? null : sectionStyleOf(row, half, group),
+  };
+}
+
+/** What marks a finished task reviewed; `null` on any other tab. */
+function useTabReview(
+  epicId: string | null,
+  row: StripTaskRow | null,
+): TabReviewItems | null {
+  const review = use(StripReviewContext);
+  if (review === null || epicId === null || row?.section !== "to-review") {
+    return null;
+  }
+  return {
+    onMarkReviewed: () => {
+      review.markReviewed(epicId);
+    },
+    onMarkAllReviewed: review.markAllReviewed,
+  };
+}
+
+/**
+ * A task's indicator with the failure its row still shows: the By project view
+ * keeps one after its notifications are read, which clears it here.
+ */
+function withKeptOutcome(
+  indicator: NotificationIndicatorState,
+  row: StripTaskRow | null,
+): NotificationIndicatorState {
+  if (row?.section !== "to-review" || railBadgeOf(indicator) !== null) {
+    return indicator;
+  }
+  return row.outcome === "failed"
+    ? { ...indicator, unreadFailure: true }
+    : { ...indicator, unreadDone: true };
+}
+
+/**
  * The card body a row or tile opens when it is not showing the title alone. The
- * Activity rail's tile has no second line of its own, so the card of a task
- * that needs the person carries the one its row would.
+ * rail's tile and the By project view's row have no second line of their own, so
+ * the card of a task that needs the person carries it.
  */
 function fullCardOf(input: {
   readonly tab: HeaderTab;
   readonly title: string;
-  readonly variant: SideTabRowVariant;
+  /** The card says what the task asks or how it finished. */
+  readonly asked: boolean;
   readonly row: StripTaskRow | null;
   readonly badge: RailBadgeKind | null;
   readonly agents: SideTabLiveAgents;
@@ -245,11 +358,10 @@ function fullCardOf(input: {
     );
   }
   const epicId = tab.kind === "epic" ? tab.epicId : null;
-  const railRow =
-    input.variant === "collapsed" ? twoLineRowOf(input.row) : null;
-  if (railRow !== null) {
+  const askedRow = input.asked ? twoLineRowOf(input.row) : null;
+  if (askedRow !== null) {
     return (
-      <RailSectionCard title={title} projectTaskId={epicId} row={railRow} />
+      <RailSectionCard title={title} projectTaskId={epicId} row={askedRow} />
     );
   }
   return (

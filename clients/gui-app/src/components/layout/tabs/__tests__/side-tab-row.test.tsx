@@ -96,6 +96,7 @@ function baseProps(): SideTabRowProps {
     hoverCardBody: <div data-testid="hover-card-probe">Fix login</div>,
     hoverCardOnOverflow: false,
     leaderBadge: null,
+    mark: null,
     close: null,
     dropIndicator: null,
     pairPreview: null,

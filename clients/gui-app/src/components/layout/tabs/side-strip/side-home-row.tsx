@@ -73,6 +73,7 @@ function SideHomeRowBody(props: SideHomeRowProps): ReactNode {
       hoverCardBody={HOME_LABEL}
       hoverCardOnOverflow={false}
       leaderBadge={null}
+      mark={null}
       close={null}
       dropIndicator={null}
       pairPreview={null}

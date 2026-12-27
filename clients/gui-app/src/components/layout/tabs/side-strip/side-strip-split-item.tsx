@@ -53,6 +53,7 @@ import {
   SIDE_SPLIT_HALF_EMPTY_CLASS,
 } from "./side-strip-tokens";
 import { StripAgentGroup } from "./strip-agent-group";
+import { StripReviewContext } from "./strip-review-context";
 import { PairNeedsYouDetail, PairToReviewDetail } from "./strip-section-detail";
 import { needsYouLineOf } from "./strip-section-row";
 import {
@@ -74,9 +75,9 @@ import { NO_LIVE_AGENTS } from "./side-tab-live-agents";
 /**
  * A split pair: one reorder frame (the split's drop slot, never a merge target)
  * around one row of the split icon and two halves, each a tab of its own. The
- * icon is the top bar's split actions button. In the Activity view the row
- * draws its halves' Needs you or To review line, and each half's agents
- * follow it, the left half's first, under a caption naming that half when
+ * icon is the top bar's split actions button. In the Activity view the row draws
+ * its halves' Needs you or To review line. In the Activity
+ * view each half's agents follow it, the left half's first, under a caption naming that half when
  * both halves list agents.
  */
 export function SideSplitItem(
@@ -175,6 +176,8 @@ export function SideSplitItem(
   };
   const quickActionsTab = memberTab(item.left) ?? memberTab(item.right);
   const expanded = props.variant === "expanded";
+  // In the By project view each half's mark says its state.
+  const marked = use(StripReviewContext) !== null;
   const halves = [
     { row: leftSection, group: leftGroup },
     { row: rightSection, group: rightGroup },
@@ -227,7 +230,7 @@ export function SideSplitItem(
         left={member("left")}
         right={member("right")}
         detail={
-          expanded ? (
+          expanded && !marked ? (
             <PairDetail needsYou={needsYou} toReview={toReview} />
           ) : null
         }
@@ -327,7 +330,7 @@ interface SideSplitMemberProps {
   readonly member: HeaderStripMember;
   /** The agents nested under this half's task, drawn after the pair. */
   readonly group: StripTaskGroup | null;
-  /** What this half draws in the Activity view's section; `null` in the Layered view. */
+  /** What this half's state draws; `null` in the Layered view. */
   readonly section: StripTaskRow | null;
   /** The other half's tab, which scopes an empty half's own menu. */
   readonly partner: HeaderTab | null;
@@ -449,6 +452,7 @@ function SideFillableMember(
       hoverCardBody={label}
       hoverCardOnOverflow={false}
       leaderBadge={null}
+      mark={null}
       close={null}
       dropIndicator={props.dropIndicator}
       pairPreview={null}

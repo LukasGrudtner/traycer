@@ -97,7 +97,7 @@ import {
   useLandingDraftStore,
   type LandingDraftDurability,
 } from "@/stores/home/landing-draft-store";
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 
 /**
  * How long the handoff waits for a prompt's images before giving up on them
@@ -511,9 +511,9 @@ function installHandoffDraft(args: {
   const draftId = args.recovery?.draftId ?? mintDraftId();
   const installed = useLandingDraftStore.getState().installLandingDraft({
     id: draftId,
-    // A Start page draft never holds the project context block.
+    // A Start page draft never holds an added block.
     content: appendPromptQualification(
-      withoutProjectContext(args.content),
+      withoutAddedBlocks(args.content),
       args.qualification,
     ),
     selection: null,

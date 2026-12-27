@@ -134,7 +134,9 @@ export interface PendingSandboxSend {
    * takes. Read back through `parseLandingProjectBinding`.
    */
   readonly projectBinding?: LandingProjectBinding | null;
-  /** `content` holds a project context block this send added to what was typed. */
+  /** `content` holds blocks this send added to what was typed. */
+  readonly blocksAdded?: boolean;
+  /** `blocksAdded` in records an earlier build saved. Read, never written. */
   readonly projectContextAdded?: boolean;
   /** The message as plain text, for the pending bubble and the fallback name. */
   readonly text: string;

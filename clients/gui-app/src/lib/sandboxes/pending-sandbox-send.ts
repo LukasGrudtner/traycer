@@ -22,9 +22,9 @@ import { contentIsSubmittable } from "@/lib/composer/composer-content";
 import { parseLandingProjectBinding } from "@/lib/projects/landing-project-binding";
 import { bindReturnedDraftToTaskProject } from "@/stores/projects/landing-project-store";
 import {
-  changingAroundProjectContext,
-  withoutProjectContext,
-} from "@/lib/projects/project-context-block";
+  changingAroundAddedBlocks,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
 import { v4 as uuidv4, v5 as uuidv5 } from "uuid";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { OpencodeLine } from "@traycer/protocol/common/opencode-line";
@@ -203,7 +203,7 @@ export interface PendingSandboxSendInput {
   readonly request: PendingSandboxSendRequest;
   readonly content: JsonContent;
   readonly projectBinding?: PendingSandboxSend["projectBinding"];
-  readonly projectContextAdded?: PendingSandboxSend["projectContextAdded"];
+  readonly blocksAdded?: PendingSandboxSend["blocksAdded"];
   readonly text: string;
   /** The person's pick, captured as it stands: never re-resolved on the sandbox. */
   readonly settings: ChatRunSettings;
@@ -247,7 +247,7 @@ export function handPendingSandboxSend(
     request: input.request,
     content: input.content,
     projectBinding: input.projectBinding,
-    projectContextAdded: input.projectContextAdded,
+    blocksAdded: input.blocksAdded,
     text: input.text,
     settings: input.settings,
     createdAt: input.now,
@@ -825,7 +825,7 @@ async function returnBoundMessage(
     const qualified =
       reason === "Your message wasn't sent."
         ? send.content
-        : changingAroundProjectContext(send.content, (typed) =>
+        : changingAroundAddedBlocks(send.content, (typed) =>
             appendPromptQualification(typed, `Unsent — ${reason}`),
           );
     drafts.replaceDraft(request.chatId, qualified, null);
@@ -867,8 +867,8 @@ function restoreSavedPendingMessage(
 
 /** The message as the person wrote it, without any block the send added. */
 function typedContent(send: PendingSandboxSend): JsonContent {
-  return send.projectContextAdded === true
-    ? withoutProjectContext(send.content)
+  return send.blocksAdded === true || send.projectContextAdded === true
+    ? withoutAddedBlocks(send.content)
     : send.content;
 }
 

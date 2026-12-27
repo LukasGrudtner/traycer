@@ -639,6 +639,9 @@ export function setUpComposerWorld(): void {
     },
     defaultPermission: "supervised",
     defaultReasoning: "medium",
+    // A suite of the instruction block turns this on; the others read what a
+    // project alone adds.
+    suggestMarkingTasksDone: false,
   });
   useSelectionAuthorityStore.setState({
     attached: true,

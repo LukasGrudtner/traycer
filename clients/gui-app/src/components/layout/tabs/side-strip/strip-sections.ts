@@ -21,8 +21,8 @@ export const STRIP_SECTION_LABEL: Readonly<Record<StripSection, string>> = {
   idle: "Idle",
 };
 
-/** The Activity view's sections in the order it draws them. */
-const STRIP_SECTIONS: ReadonlyArray<StripSection> = [
+/** The sections in the order both views draw them. */
+export const STRIP_SECTIONS: ReadonlyArray<StripSection> = [
   "needs-you",
   "to-review",
   "working",
@@ -51,11 +51,15 @@ export interface NeedsYouRow {
   readonly createdAt: number | null;
 }
 
-/** An unread outcome; `at` is its latest unread notification row's time. */
+/**
+ * An unread outcome; `at` is its latest unread notification row's time, and
+ * `agents` what still runs in the task beside the agent that finished.
+ */
 export interface ToReviewRow {
   readonly section: "to-review";
   readonly outcome: ReviewOutcome;
   readonly at: number | null;
+  readonly agents: SideTabLiveAgents;
 }
 
 /** A task with a live agent: the tiers the trailing glyph or meter draws. */
@@ -77,7 +81,7 @@ export type StripTaskRow = NeedsYouRow | ToReviewRow | WorkingRow | IdleRow;
 export type ReviewTimes = Readonly<Record<ReviewOutcome, number | null>>;
 
 /** The oldest prompt, whose request the person has waited on longest. */
-function oldestNeedsYouItem(
+export function oldestNeedsYouItem(
   items: ReadonlyArray<NeedsYouItem>,
 ): NeedsYouItem | null {
   if (items.length === 0) return null;
@@ -121,12 +125,14 @@ export function stripTaskRowOf(input: {
         section: "to-review",
         outcome: "failed",
         at: input.reviewTimes.failed,
+        agents: input.agents,
       };
     case "unread":
       return {
         section: "to-review",
         outcome: "done",
         at: input.reviewTimes.done,
+        agents: input.agents,
       };
     case null:
       return input.agents.turn + input.agents.background > 0
@@ -135,12 +141,17 @@ export function stripTaskRowOf(input: {
   }
 }
 
+/** A section's place in the order the strip draws them, the most urgent first. */
+function sectionRank(section: StripSection): number {
+  return STRIP_SECTIONS.indexOf(section);
+}
+
 /** The more urgent of two sections, which a split pair is placed by. */
 export function moreUrgentSection(
   a: StripSection,
   b: StripSection,
 ): StripSection {
-  return STRIP_SECTIONS.indexOf(a) <= STRIP_SECTIONS.indexOf(b) ? a : b;
+  return sectionRank(a) <= sectionRank(b) ? a : b;
 }
 
 /** One tab of an entry, read on its own. */
@@ -305,4 +316,19 @@ export function groupEntriesBySection(
     const inSection = entries.filter((entry) => entry.section === section);
     return inSection.length === 0 ? [] : [{ section, entries: inSection }];
   });
+}
+
+/**
+ * Entries whose sections have changed, grouped again: inside a section the tabs
+ * are back in the strip's order, and the prompts follow them.
+ */
+export function regroupEntries(
+  entries: ReadonlyArray<StripSectionEntry>,
+): ReadonlyArray<StripSectionGroup> {
+  return groupEntriesBySection([
+    ...entries
+      .filter((entry): entry is StripTabEntry => entry.kind === "tabs")
+      .sort((a, b) => a.stripIndex - b.stripIndex),
+    ...entries.filter((entry) => entry.kind === "prompt"),
+  ]);
 }

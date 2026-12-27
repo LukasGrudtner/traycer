@@ -32,7 +32,10 @@ import type {
 
 import type { OpenMessage } from "@traycer/protocol/host/agent/gui/open-harness-wire";
 import type { UserMessageSender } from "@traycer/protocol/persistence/epic/schemas";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import {
+  projectContextNameIn,
+  splitAddedBlocks,
+} from "@/lib/composer/added-blocks";
 
 /**
  * Fallback harness id used when the inline-edit settings do not carry a
@@ -66,6 +69,11 @@ export interface InlineEditState {
    * carried it. The block is built as it is sent: the documents here hold none.
    */
   readonly includesProjectContext: boolean;
+  /**
+   * The other added blocks the message carried, which saving puts back exactly
+   * as they were sent.
+   */
+  readonly keptBlocks: ReadonlyArray<string>;
   /**
    * Which version of `currentContent` this is, counted from 0 at
    * `beginInlineEdit` and minted at the DISPATCH site like `sessionId`.
@@ -164,6 +172,7 @@ export function chatTileUiReducer(
           initialContent: action.initialContent,
           currentContent: action.initialContent,
           includesProjectContext: carriesProjectContext(action.originalMessage),
+          keptBlocks: keptBlocksOf(action.originalMessage),
           revision: 0,
           dirty: false,
           pendingClientActionId: null,
@@ -241,7 +250,16 @@ export function chatTileUiReducer(
 
 function carriesProjectContext(message: ChatMessageModel): boolean {
   const content = message.structuredContent;
-  return content !== null && splitProjectContext(content) !== null;
+  return content !== null && projectContextNameIn(content) !== null;
+}
+
+/** The blocks an edit keeps as sent: all but the one it builds again. */
+function keptBlocksOf(message: ChatMessageModel): ReadonlyArray<string> {
+  const content = message.structuredContent;
+  if (content === null) return [];
+  return splitAddedBlocks(content)
+    .blocks.filter((block) => block.kind !== "project-context")
+    .map((block) => block.text);
 }
 
 // ── Pure session helpers (no React dependency) ────────────────────────────────

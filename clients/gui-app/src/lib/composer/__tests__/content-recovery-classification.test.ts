@@ -9,7 +9,7 @@ import {
   classifyContentRecovery,
   recoveryTextFromContent,
 } from "@/lib/composer/content-recovery";
-import { carryingProjectContext } from "@/lib/projects/__tests__/project-context-fixtures";
+import { CARRIED_BLOCKS } from "@/lib/projects/__tests__/project-context-fixtures";
 import { parseLeadingSlashCommand } from "@/lib/composer/tiptap-json-content";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -820,21 +820,24 @@ const NESTED_MIXED_WITH_CONTINUATION_DOC: JsonContent = {
  * mentions, sourced quotes) before the classification existed.
  */
 describe("content recovery classification", () => {
-  it("leaves the project context block out of the recovered text", () => {
-    expect(
-      recoveryTextFromContent(
-        carryingProjectContext({
-          type: "doc",
-          content: [
-            {
-              type: "paragraph",
-              content: [{ type: "text", text: "Fix the bug" }],
-            },
-          ],
-        }),
-      ),
-    ).toBe("Fix the bug");
-  });
+  it.each(CARRIED_BLOCKS)(
+    "recovers the typed text alone, carrying $carrying",
+    ({ carry }) => {
+      expect(
+        recoveryTextFromContent(
+          carry({
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Fix the bug" }],
+              },
+            ],
+          }),
+        ),
+      ).toBe("Fix the bug");
+    },
+  );
 
   it("classifies every label the serializer enumerates", () => {
     const source = readFileSync(

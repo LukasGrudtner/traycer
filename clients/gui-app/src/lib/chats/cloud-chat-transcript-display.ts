@@ -14,7 +14,7 @@ import {
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { SnapshotContentBlock } from "@traycer/protocol/persistence/chat-sync/open-harness";
 import { extractPlainTextFromComposerJSONContent } from "@/lib/composer/tiptap-json-content";
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 
 /**
  * Presented snapshot -> the flat rows the cloud transcript renders.
@@ -265,11 +265,9 @@ function buildBlock(
   };
 }
 
-/** A message as the person typed it, without any project context block. */
+/** A message as the person typed it, without any added block. */
 function typedPlainText(content: JsonContent): string {
-  return extractPlainTextFromComposerJSONContent(
-    withoutProjectContext(content),
-  );
+  return extractPlainTextFromComposerJSONContent(withoutAddedBlocks(content));
 }
 
 /**

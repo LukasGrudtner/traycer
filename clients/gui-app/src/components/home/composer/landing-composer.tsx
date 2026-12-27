@@ -125,7 +125,8 @@ import { pickedRunSettings } from "@/lib/sandboxes/pending-sandbox-send";
 import { handLandingSandboxSend } from "@/components/home/hooks/landing-sandbox-send-handoff";
 import { useLandingProjectContextAttachment } from "@/components/home/composer/use-landing-project-context-attachment";
 import { useProjectTaskDefaults } from "@/components/home/composer/use-project-task-defaults";
-import { withProjectContext } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
 import {
   landingDraftContextBlock,
   landingDraftLastUsedSettings,
@@ -959,15 +960,22 @@ export function LandingComposer(props: LandingComposerProps) {
             text,
             hand: (epicId) => {
               const contextBlock = landingDraftContextBlock(startDraftId);
+              const instructionsBlock = buildTaskInstructionsBlock(
+                useSettingsStore.getState().suggestMarkingTasksDone,
+              );
               return handLandingSandboxSend({
                 fromSurfaceKey: composerSurfaceKey,
                 epicId,
-                content: withProjectContext(content, contextBlock),
+                content: withAddedBlocks(content, [
+                  contextBlock,
+                  instructionsBlock,
+                ]),
                 projectBinding: landingDraftProjectBinding(
                   useLandingDraftStore.getState(),
                   startDraftId,
                 ),
-                projectContextAdded: contextBlock !== null,
+                blocksAdded:
+                  contextBlock !== null || instructionsBlock !== null,
                 text,
                 settings,
                 now: Date.now(),

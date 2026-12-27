@@ -29,7 +29,7 @@ import {
   type CreateChatCommand,
   type CreatedChatOpenIntent,
 } from "./new-chat";
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 
 /**
  * The `/btw` side chat (`lib/chats/side-chat-command.ts`): fork the source chat
@@ -92,9 +92,7 @@ export function startSideChat(args: StartSideChatArgs): CancelFn {
   const now = Date.now();
   const hasMessage = contentIsSubmittable(args.content);
   const title = sideChatTitle(
-    extractPlainTextFromComposerJSONContent(
-      withoutProjectContext(args.content),
-    ),
+    extractPlainTextFromComposerJSONContent(withoutAddedBlocks(args.content)),
     args.sourceChatTitle,
   );
   const scope = {

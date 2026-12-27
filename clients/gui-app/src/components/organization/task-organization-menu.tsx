@@ -14,6 +14,8 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Check,
+  CircleCheck,
+  CircleDashed,
   Group,
   Palette,
   Pencil,
@@ -36,6 +38,8 @@ import {
 import { OrganizationDot } from "./organization-metadata";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { useGroupEditorTarget } from "@/stores/tabs/group-editor-store";
+import { useTaskDone } from "@/hooks/organization/use-task-done";
+import { useEpicLocalHome } from "@/lib/epic-selectors";
 
 /** The group a task is in, as the organization view has it. */
 function taskGroupIdOf(
@@ -62,9 +66,35 @@ function useEditGroupAction(
     : () => onEditGroup(anchorId);
 }
 
+/** "Mark as done" or "Mark as not done", and none for a task still local. */
+function TaskDoneMenuItem(props: {
+  readonly taskId: string;
+  readonly canEdit: boolean;
+  readonly localHomed: boolean;
+  readonly dropdown: boolean;
+}) {
+  const localHome = useEpicLocalHome(props.taskId, props.localHomed);
+  const task = useTaskDone(props.taskId);
+  const MenuItem = props.dropdown ? DropdownMenuItem : ContextMenuItem;
+  if (localHome) return null;
+  return (
+    <MenuItem
+      disabled={!props.canEdit || !task.canChange}
+      onSelect={() => {
+        void task.setDone(!task.done);
+      }}
+    >
+      {task.done ? <CircleDashed /> : <CircleCheck />}
+      {task.done ? "Mark as not done" : "Mark as done"}
+    </MenuItem>
+  );
+}
+
 export function TaskOrganizationMenu(props: {
   readonly taskId: string;
   readonly canEdit: boolean;
+  /** What the menu's host knows of a task with no open session. */
+  readonly localHomed: boolean;
   readonly title: string | undefined;
   readonly dropdown?: boolean;
   /** Opens the editor on an anchor, where the menu's host has one to open; else `null`. */
@@ -114,6 +144,12 @@ export function TaskOrganizationMenu(props: {
   const canEditOrganization = organization.supported;
   return (
     <>
+      <TaskDoneMenuItem
+        taskId={props.taskId}
+        canEdit={props.canEdit}
+        localHomed={props.localHomed}
+        dropdown={props.dropdown === true}
+      />
       <MenuItem
         disabled={!canEditOrganization}
         onSelect={() =>
@@ -274,7 +310,12 @@ export function TaskOrganizationDropdown(props: {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <TaskOrganizationMenu {...props} dropdown onEditGroup={null} />
+        <TaskOrganizationMenu
+          {...props}
+          localHomed={false}
+          dropdown
+          onEditGroup={null}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -293,6 +334,7 @@ export function HistoryTaskOrganizationMenu({
     <TaskOrganizationMenu
       taskId={item.epicId}
       canEdit={canEdit}
+      localHomed={false}
       title={item.title}
       onEditGroup={null}
     />
