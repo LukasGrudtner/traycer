@@ -8,7 +8,10 @@ import {
   useSurfaceHostSelectionStore,
 } from "@/stores/host/surface-host-selection-store";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
-import { setLandingDraftProject } from "@/stores/projects/landing-project-store";
+import {
+  noteProjectFolderListPick,
+  setLandingDraftProject,
+} from "@/stores/projects/landing-project-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
 import { useWorkspaceFoldersStore } from "@/stores/workspace/workspace-folders-store";
@@ -298,6 +301,27 @@ describe("composer host picker writes a surface pin", () => {
       useLandingDraftStore.getState().drafts[0]?.workspace.folders,
     ).toEqual(["/build/of-the-project"]);
     useProjectsStore.setState({ projects: [] });
+  });
+
+  it("keeps a list the person changed when pinning the host it is on", () => {
+    const draftId = useLandingDraftStore.getState().createDraft(null);
+    useLandingDraftStore.getState().addDraftResolvedFolders(draftId, [
+      {
+        path: "/home/added",
+        name: "added",
+        repoIdentifier: null,
+        hostId: "host-home",
+      },
+    ]);
+    noteProjectFolderListPick(draftId);
+    renderComposerPicker({ kind: "active" }, draftId);
+
+    pickHomeHost();
+
+    expect(
+      useLandingDraftStore.getState().drafts[0]?.workspace.folders,
+    ).toEqual(["/home/added"]);
+    expect(pinnedHostId()).toBe("host-home");
   });
 
   it("does not replace a draft workspace during automatic host following", () => {

@@ -85,6 +85,7 @@ import {
   type WorktreeStagingKey,
 } from "@/stores/worktree/worktree-intent-staging-store";
 import {
+  keepsLandingDraftFolderList,
   moveLandingDraftFolders,
   noteProjectFolderPick,
   useLandingDraftPickedFolders,
@@ -617,7 +618,14 @@ export function ActiveHostWorkspaceControls(
     ) {
       // A page with no draft yet keeps its picks under its mount key.
       const draftKey = props.stagingKey.draftId ?? landingDraftKey;
-      if (draftKey !== null) moveLandingDraftFolders(draftKey, hostId);
+      // Naming the computer already in use moves nothing they changed there.
+      if (
+        draftKey !== null &&
+        (hostId !== activeHostId ||
+          !keepsLandingDraftFolderList(draftKey, hostId))
+      ) {
+        moveLandingDraftFolders(draftKey, hostId);
+      }
     }
     if (composerPin.selection !== hostId) {
       composerPin.setSelection(hostId);

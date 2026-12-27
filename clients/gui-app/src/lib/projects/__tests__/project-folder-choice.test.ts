@@ -147,6 +147,35 @@ describe("projectFolderChoice", () => {
     },
   ];
 
+  it("says nothing of a folder whose mode was picked, whatever is saved", () => {
+    const key = projectFolderKey("host-a", PATH);
+
+    expect(
+      projectFolderChoice({
+        project: {
+          ...PROJECT,
+          defaults: {
+            harnessId: null,
+            model: null,
+            reasoningEffort: null,
+            permissionMode: null,
+            worktreeByFolderKey: {
+              [key]: {
+                kind: "local",
+                workspacePath: PATH,
+                repoIdentifier: null,
+                isPrimary: false,
+              },
+            },
+          },
+        },
+        pickedFolders: [key],
+        hostId: "host-a",
+        summary: REPO_SUMMARY,
+      }),
+    ).toBeNull();
+  });
+
   it.each(unsaid)("says nothing of $folder", ({ folder: _, ...given }) => {
     expect(
       projectFolderChoice({

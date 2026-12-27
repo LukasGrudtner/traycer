@@ -17,7 +17,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { useLandingDraftStore } from "@/stores/home/landing-draft-store";
+import { noteProjectFolderListPick } from "@/stores/projects/landing-project-store";
 import { useProjectsStore } from "@/stores/projects/projects-store";
+import {
+  readStagedWorktreeIntent,
+  useWorktreeIntentStagingStore,
+} from "@/stores/worktree/worktree-intent-staging-store";
 import { useWorkspaceFoldersStore } from "@/stores/workspace/workspace-folders-store";
 
 const chooser = vi.hoisted(() => ({
@@ -128,6 +133,50 @@ describe("a new task whose project has no folder on the computer", () => {
         .projects[0]?.folders.map((folder) => folder.workspacePath),
     ).toEqual(["/work/away", "/work/chosen"]);
     expect(screen.queryByRole("button", { name: ADD })).toBeNull();
+  });
+
+  it("drops the choice staged for the added folder, to take the project's", async () => {
+    seedProjectElsewhere();
+    const draftId = nextDraftId();
+    renderStartPage(draftId, null);
+    await pickProject("Project A");
+    const key = { surface: "landing", hostId: HOST_ID, draftId } as const;
+    useWorktreeIntentStagingStore.getState().stageEntry(key, {
+      kind: "local",
+      workspacePath: "/work/chosen",
+      repoIdentifier: null,
+      isPrimary: true,
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: ADD }));
+
+    await waitFor(() => {
+      expect(draftFolders(draftId)).toEqual(["/work/chosen"]);
+    });
+    expect(readStagedWorktreeIntent(key)).toBeNull();
+  });
+
+  it("keeps the folders the person added beside the chosen one", async () => {
+    seedProjectElsewhere();
+    const draftId = nextDraftId();
+    useLandingDraftStore.getState().createDraftWithId(draftId, null);
+    useLandingDraftStore.getState().addDraftResolvedFolders(draftId, [
+      {
+        hostId: HOST_ID,
+        path: "/work/own",
+        name: "own",
+        repoIdentifier: null,
+      },
+    ]);
+    noteProjectFolderListPick(draftId);
+    renderStartPage(draftId, null);
+    await pickProject("Project A");
+
+    await userEvent.click(screen.getByRole("button", { name: ADD }));
+
+    await waitFor(() => {
+      expect(draftFolders(draftId)).toEqual(["/work/own", "/work/chosen"]);
+    });
   });
 
   it("leaves a project with a folder there alone", async () => {

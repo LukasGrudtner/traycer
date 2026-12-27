@@ -32,12 +32,12 @@ import {
   useProjectsStore,
 } from "@/stores/projects/projects-store";
 import { useSettingsStore } from "@/stores/settings/settings-store";
+import type { WorkspaceFolderInfo } from "@/stores/workspace/workspace-folders-store";
 import {
-  selectWorkspaceFoldersBucket,
-  useWorkspaceFoldersStore,
-  type WorkspaceFolderInfo,
-} from "@/stores/workspace/workspace-folders-store";
-import { useWorktreeIntentStagingStore } from "@/stores/worktree/worktree-intent-staging-store";
+  readStagedWorktreeIntent,
+  useWorktreeIntentStagingStore,
+  type WorktreeStagingKey,
+} from "@/stores/worktree/worktree-intent-staging-store";
 
 const FILED_TITLE_MAX_LENGTH = 120;
 
@@ -132,11 +132,21 @@ export function selectAddedProjectFolders(
 ): void {
   const project = selectProject(useProjectsStore.getState(), projectId);
   if (project === null) return;
-  if (landingDraft(draftId) === undefined) {
+  const draft = landingDraft(draftId);
+  if (draft === undefined) {
     awaitFolders(draftId, { projectId, replace: true });
     return;
   }
-  selectProjectFolders(draftId, project, hostId);
+  // Folders the person put there stay beside the ones they just chose.
+  if (keepsOwnFolders(draft)) {
+    useLandingDraftStore
+      .getState()
+      .addDraftResolvedFolders(draftId, projectFoldersOn(project, hostId));
+  } else {
+    selectProjectFolders(draftId, project, hostId);
+  }
+  // A choice staged before the folder was the project's is not the person's.
+  unstageProjectFolders(draftId, project);
 }
 
 /**
@@ -242,6 +252,20 @@ export function noteProjectFolderListPick(draftId: string): void {
 }
 
 /**
+ * Whether the draft holds a list the person made on `hostId`, so naming that
+ * computer again moves nothing.
+ */
+export function keepsLandingDraftFolderList(
+  draftId: string,
+  hostId: string,
+): boolean {
+  const draft = landingDraft(draftId);
+  if (draft === undefined || !keepsOwnFolders(draft)) return false;
+  const { folders, folderInfoByPath } = draft.workspace;
+  return folders.every((path) => folderInfoByPath[path].hostId === hostId);
+}
+
+/**
  * Gives a draft the folders the computer remembers, then its project's folders
  * there, unless the person changed the list.
  */
@@ -329,12 +353,13 @@ export function settleAwaitedFolders(draftId: string): void {
     project === null ||
     draft === undefined ||
     hostId === null ||
-    (!replace && keepsOwnFolders(draft, hostId)) ||
+    (!replace && keepsOwnFolders(draft)) ||
     currentBinding(draftId)?.projectId !== projectId
   ) {
     return;
   }
   selectProjectFolders(draftId, project, hostId);
+  if (replace) unstageProjectFolders(draftId, project);
 }
 
 /**
@@ -360,12 +385,20 @@ export function unstageProjectFolders(draftId: string, project: Project): void {
   const minted = landingDraft(draftId) !== undefined;
   for (const { hostId, workspacePath } of project.folders) {
     if (chosen.includes(projectFolderKey(hostId, workspacePath))) continue;
-    useWorktreeIntentStagingStore
-      .getState()
-      .unstageEntry(
-        { surface: "landing", hostId, draftId: minted ? draftId : null },
-        workspacePath,
-      );
+    const key: WorktreeStagingKey = {
+      surface: "landing",
+      hostId,
+      draftId: minted ? draftId : null,
+    };
+    // A setup script is only ever the person's own.
+    const scripted = readStagedWorktreeIntent(key)?.entries.some(
+      (entry) =>
+        entry.workspacePath === workspacePath &&
+        entry.kind === "worktree" &&
+        entry.scripts !== null,
+    );
+    if (scripted === true) continue;
+    useWorktreeIntentStagingStore.getState().unstageEntry(key, workspacePath);
   }
 }
 
@@ -637,13 +670,18 @@ function bindProjectFolders(
       : selectProject(useProjectsStore.getState(), projectId);
   const draft = landingDraft(draftId);
   const hostId = readComposerHostIdSnapshot();
-  if (project !== null && draft !== undefined && hostId !== null) {
+  if (
+    project !== null &&
+    draft !== undefined &&
+    hostId !== null &&
+    !keepsOwnFolders(draft)
+  ) {
     if (
       draft.workspace.folders.length > 0 &&
       holdsProjectFolders(draft, previousProjectId)
     ) {
       replaceWithProjectFolders(draftId, project, hostId);
-    } else if (!keepsOwnFolders(draft, hostId)) {
+    } else {
       selectProjectFolders(draftId, project, hostId);
     }
   }
@@ -691,22 +729,9 @@ function holdsProjectFolders(
   );
 }
 
-/**
- * Whether the draft's folders are the person's, for a project to leave: they
- * changed the list, or it is not what the computer remembers.
- */
-function keepsOwnFolders(draft: LandingDraftTab, hostId: string): boolean {
-  if (draft.projectBinding?.picked.folderList === true) return true;
-  const { folders } = draft.workspace;
-  if (folders.length === 0) return false;
-  const remembered = new Set(
-    selectWorkspaceFoldersBucket(useWorkspaceFoldersStore.getState(), hostId)
-      .folders,
-  );
-  return (
-    folders.length !== remembered.size ||
-    !folders.every((path) => remembered.has(path))
-  );
+/** Whether the person added or removed a folder, so a project leaves them. */
+function keepsOwnFolders(draft: LandingDraftTab): boolean {
+  return draft.projectBinding?.picked.folderList === true;
 }
 
 function pageNeedsFolders(draftId: string, project: Project): boolean {

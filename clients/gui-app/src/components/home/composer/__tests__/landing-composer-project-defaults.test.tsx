@@ -51,6 +51,10 @@ import {
 import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
 import { useHomeWorkspaceSource } from "@/components/home/host-workspace-selector/use-home-workspace-source";
 import { useProjectsStore } from "@/stores/projects/projects-store";
+import {
+  readStagedWorktreeIntent,
+  useWorktreeIntentStagingStore,
+} from "@/stores/worktree/worktree-intent-staging-store";
 import { useWorkspaceFoldersStore } from "@/stores/workspace/workspace-folders-store";
 
 const UNAVAILABLE_LINE = /default model isn't available/;
@@ -159,6 +163,7 @@ function addOwnFolder(draftId: string): void {
     .addDraftResolvedFolders(draftId, [
       { hostId: HOST_ID, path: "/work/own", name: "own", repoIdentifier: null },
     ]);
+  noteProjectFolderListPick(draftId);
 }
 
 beforeEach(setUpComposerWorld);
@@ -446,6 +451,73 @@ describe("the project's folders over the computer's remembered ones", () => {
     moveLandingDraftFolders(draftId, OTHER_HOST_ID);
 
     expect(draftFolders(draftId)).toEqual(["/work/elsewhere"]);
+  });
+
+  it("are the next project's after No project, the list never changed", async () => {
+    seedProjectWithFolders();
+    const draftId = newDraft();
+    renderStartPage(draftId, null);
+    await pickProject("Project A");
+
+    act(() => {
+      setLandingDraftProject(draftId, null);
+    });
+    act(() => {
+      setLandingDraftProject(draftId, "project-b");
+    });
+
+    expect(draftFolders(draftId)).toEqual(["/work/b"]);
+  });
+
+  it("are selected over an untouched list the computer no longer remembers", async () => {
+    seedProjectWithFolders();
+    rememberFolder(HOST_ID, "/work/earlier");
+    const draftId = newDraft();
+    restoreLandingDraftFolders(draftId, HOST_ID);
+    rememberFolder(HOST_ID, "/work/added-in-another-draft");
+    renderStartPage(draftId, null);
+
+    await pickProject("Project A");
+
+    expect(draftFolders(draftId)).toEqual(["/work/0", "/work/1"]);
+  });
+
+  it("do not take the place of folders the person added that match the last project's", async () => {
+    seedProjectWithFolders();
+    const draftId = newDraft();
+    setLandingDraftProject(draftId, "project-a");
+    noteProjectFolderListPick(draftId);
+
+    setLandingDraftProject(draftId, "project-b");
+
+    expect(draftFolders(draftId)).toEqual(["/work/0", "/work/1"]);
+  });
+
+  it("leave the setup script the person saved for a folder", () => {
+    seedProjectWithFolders();
+    const draftId = newDraft();
+    const key = { surface: "landing", hostId: HOST_ID, draftId } as const;
+    useWorktreeIntentStagingStore.getState().stageEntry(key, {
+      kind: "worktree",
+      scripts: null,
+      workspacePath: "/work/0",
+      repoIdentifier: null,
+      isPrimary: true,
+      branch: {
+        type: "new",
+        name: "traycer/kept",
+        source: "main",
+        carryUncommittedChanges: false,
+      },
+    });
+    useWorktreeIntentStagingStore.getState().stageScripts(key, "/work/0", {
+      setup: { default: "make", macos: null, windows: null, linux: null },
+      teardown: { default: "", macos: null, windows: null, linux: null },
+    });
+
+    setLandingDraftProject(draftId, "project-a");
+
+    expect(readStagedWorktreeIntent(key)?.entries).toHaveLength(1);
   });
 
   it("are not selected once the person removed every folder", async () => {

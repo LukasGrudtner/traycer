@@ -10,6 +10,15 @@ import { TaskWorkspaceSummary } from "../task-workspace-summary";
 const host = vi.hoisted(() => ({
   rows: undefined as ReadonlyArray<unknown> | undefined,
   askedFor: null as { epicId: string; hostId: string | null } | null,
+  /** The computer of each of the task's agents this window knows. */
+  agentHostIds: [] as ReadonlyArray<string>,
+}));
+
+vi.mock("@/lib/epic-selectors", () => ({
+  useRegisteredEpicLiveAgentIds: () =>
+    new Set(host.agentHostIds.map((_, index) => `agent-${index}`)),
+  useRegisteredEpicLiveAgents: () =>
+    host.agentHostIds.map((hostId) => ({ hostId })),
 }));
 
 vi.mock("@/hooks/host/use-host-client-for-host-id", () => ({
@@ -66,6 +75,7 @@ afterEach(() => {
   cleanup();
   host.rows = undefined;
   host.askedFor = null;
+  host.agentHostIds = [];
 });
 
 describe("where a task works", () => {
@@ -78,6 +88,27 @@ describe("where a task works", () => {
       "Branch: traycer/brave-otter",
     ]);
     expect(host.askedFor).toEqual({ epicId: "task-1", hostId: "host-a" });
+  });
+
+  it("asks the computer the task's agents run on", () => {
+    host.agentHostIds = ["host-b", "host-b"];
+    renderSummary([row({ hostId: "host-b" })]);
+
+    expect(host.askedFor).toEqual({ epicId: "task-1", hostId: "host-b" });
+    expect(screen.getAllByTestId("task-workspace-summary")).toHaveLength(1);
+  });
+
+  it("names only the folder until the computer says how it is worked in", () => {
+    renderSummary([
+      row({
+        mode: "local",
+        runningDir: "/work/app",
+        worktreePath: null,
+        branch: null,
+      }),
+    ]);
+
+    expect(shown()).toEqual(["Folder: app"]);
   });
 
   it("says a repository folder worked in directly is the local checkout", () => {

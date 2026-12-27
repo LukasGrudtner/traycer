@@ -32,13 +32,14 @@ export function projectFolderChoice(input: {
   if (project === null || hostId === null) return null;
   const { workspacePath, repoIdentifier, isGitRepo } = summary;
   const key = projectFolderKey(hostId, workspacePath);
+  if (pickedFolders.includes(key)) return null;
   const saved = project.defaults?.worktreeByFolderKey;
   if (saved !== undefined && Object.hasOwn(saved, key)) return saved[key];
   const projectsOwn = project.folders.some(
     (folder) =>
       folder.hostId === hostId && folder.workspacePath === workspacePath,
   );
-  if (!projectsOwn || pickedFolders.includes(key)) return null;
+  if (!projectsOwn) return null;
   const source =
     summary.mainBranch ??
     summary.worktrees.find((worktree) => worktree.isMain)?.branch ??
