@@ -4,6 +4,7 @@ import {
   useQueryClient,
   type Mutation,
 } from "@tanstack/react-query";
+import { HostRpcError } from "@traycer-clients/shared/host-transport/host-messenger";
 import type {
   OrganizationAction,
   OrganizationView,
@@ -21,6 +22,7 @@ import { useHostSupportsMethod } from "@/hooks/host/use-host-supports-method";
 import { useIsMutatingOf } from "@/hooks/use-mutation-state-of";
 import { useRegisteredEpicLocalHome } from "@/lib/epic-selectors";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
+import { isSilentHostError } from "@/lib/host-error-toast";
 import { createReportIssueContext } from "@/lib/report-issue-context";
 import { reportableErrorToast } from "@/lib/reportable-error-toast";
 import { TAB_COLORS } from "@/stores/tabs/tab-groups";
@@ -36,7 +38,15 @@ type LabelOperation = Extract<
 interface SetTaskLifecycleVariables {
   readonly taskId: string;
   readonly next: TaskLifecycle;
+  /** The host and account it was asked for on, the only ones it may reach. */
+  readonly hostId: string | null;
+  readonly userId: string | null;
 }
+
+/** A change that could not be made, with what the person is told about it. */
+class TaskLifecycleFailure extends Error {}
+
+const UNREADABLE_LABELS = "Couldn't read this task's labels. Try again.";
 
 /** The label that stands for each way of closing a task. */
 const CLOSE_LABELS: Readonly<
@@ -171,12 +181,24 @@ async function labelOperations(
   return operations;
 }
 
-function toastUnreadableLabels(): void {
+/** What to say when the change was asked for on another account or host. */
+function scopeChangeMessage(
+  organization: OrganizationContextValue | null,
+  change: SetTaskLifecycleVariables,
+): string | null {
+  if (organization?.client.getRequestContextUserId() !== change.userId)
+    return "Organization account changed. Reopen this control to try again.";
+  if (organization.client.getActiveHostId() !== change.hostId)
+    return "Organization device changed. Reopen this control to try again.";
+  return null;
+}
+
+function toastFailure(message: string): void {
   reportableErrorToast(
-    "Couldn't read this task's labels. Try again.",
+    message,
     undefined,
     createReportIssueContext({
-      title: "Couldn't read task labels",
+      title: "Host operation failed",
       message: null,
       code: null,
       source: "Host",
@@ -187,8 +209,8 @@ function toastUnreadableLabels(): void {
 /**
  * Sets a task's state by its labels, and nothing else. Resolves `true` once
  * the host accepted the change or there was nothing to change, `false` when it
- * was refused or not attempted. A refusal, or labels that couldn't be read, has
- * already been shown to the person.
+ * was refused or not attempted. A change that was attempted and failed has been
+ * shown to the person once; one that cannot be attempted now fails silently.
  *
  * It takes any task, so it cannot know whether one is still local to this
  * computer or may be edited: the caller checks both.
@@ -198,8 +220,8 @@ export function useSetTaskLifecycle(): (
   next: TaskLifecycle,
 ) => Promise<boolean> {
   const organization = useOrganization();
-  // The organization of the last render, for a change still under way when the
-  // app moves to another host: each host has a client of its own.
+  // The organization of the last render, for a change that waits or reads while
+  // the app moves to another host: each host has a client of its own.
   const latestOrganization = useRef(organization);
   useLayoutEffect(() => {
     latestOrganization.current = organization;
@@ -225,57 +247,84 @@ export function useSetTaskLifecycle(): (
     return answer?.ready === true ? answer : null;
   }
 
+  /** The organization to change, as long as it is still the one asked for. */
+  function organizationFor(
+    change: SetTaskLifecycleVariables,
+  ): OrganizationContextValue {
+    const current = latestOrganization.current;
+    const message = scopeChangeMessage(current, change);
+    if (current === null || message !== null)
+      throw new TaskLifecycleFailure(message ?? UNREADABLE_LABELS);
+    return current;
+  }
+
   const { mutateAsync } = useMutation({
     mutationKey: organizationKeys.taskLifecycle(),
     // One at a time, so a second change finds the label the first one created.
     scope: { id: "organization-task-lifecycle" },
-    mutationFn: async ({ taskId, next }: SetTaskLifecycleVariables) => {
-      if (organization === null) throw new Error("Task labels are not loaded.");
-      const { client, userId, command } = organization;
-      const hostId = client.getActiveHostId();
+    mutationFn: async (change: SetTaskLifecycleVariables) => {
+      const { taskId, next, hostId, userId } = change;
+      organizationFor(change);
       // A command resolves once the host accepts it, and the view changes only
       // with a later frame. Asking the host lets a change made right after
       // another one see its labels.
       const answer = await readNow(taskId);
-      const current = latestOrganization.current?.client;
-      if (
-        current?.getActiveHostId() !== hostId ||
-        current.getRequestContextUserId() !== userId
-      )
-        return false;
+      const current = organizationFor(change);
 
       const view = queryClient.getQueryData<OrganizationView>(
         organizationKeys.view(hostId, userId),
       );
       const catalog = (answer ?? view)?.catalog;
-      if (catalog === undefined) throw new Error("Task labels are not loaded.");
-      const labels = labelsOf(answer, taskId) ?? labelsOf(view, taskId);
-      // Reopening is only removing, and there is nothing known to remove.
-      if (labels === undefined && next === "open") {
-        toastUnreadableLabels();
-        return false;
-      }
-
+      if (catalog === undefined)
+        throw new TaskLifecycleFailure(UNREADABLE_LABELS);
+      const fresh = labelsOf(answer, taskId);
       const operations = await labelOperations(
-        organization,
-        { catalog, labels: labels ?? [] },
+        current,
+        { catalog, labels: fresh ?? labelsOf(view, taskId) ?? [] },
         next,
       );
-      if (operations.length > 0)
-        await command({ kind: "labels", taskId, operations });
-      return true;
+      if (operations.length > 0) {
+        await current.command({ kind: "labels", taskId, operations });
+        return;
+      }
+      // The view can be behind the host, so on its own it doesn't show that
+      // there is nothing to remove.
+      if (next === "open" && fresh === undefined)
+        throw new TaskLifecycleFailure(UNREADABLE_LABELS);
+    },
+    onError: (error, change) => {
+      if (error instanceof TaskLifecycleFailure) {
+        toastFailure(error.message);
+        return;
+      }
+      // The command shows what the host answered, but not a request that was
+      // given up on, nor an account or host that changed while it was out.
+      if (error instanceof HostRpcError && !isSilentHostError(error)) return;
+      toastFailure(
+        scopeChangeMessage(latestOrganization.current, change) ??
+          "Couldn't save organization changes.",
+      );
     },
   });
 
   const ready = canChangeLabels(organization);
+  const client = organization?.client ?? null;
+  const userId = organization?.userId ?? null;
   return useCallback(
     async (taskId, next) => {
-      if (!ready || queryClient.isMutating(pendingFor(taskId)) > 0)
+      if (
+        !ready ||
+        client === null ||
+        queryClient.isMutating(pendingFor(taskId)) > 0
+      )
         return false;
-      // A refused command has already said what went wrong.
-      return mutateAsync({ taskId, next }).catch(() => false);
+      const hostId = client.getActiveHostId();
+      return mutateAsync({ taskId, next, hostId, userId }).then(
+        () => true,
+        () => false,
+      );
     },
-    [ready, mutateAsync, queryClient],
+    [ready, client, userId, mutateAsync, queryClient],
   );
 }
 

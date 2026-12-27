@@ -149,6 +149,10 @@ afterEach(() => {
 });
 
 const UNREADABLE_MESSAGE = "Couldn't read this task's labels. Try again.";
+const ACCOUNT_CHANGED_MESSAGE =
+  "Organization account changed. Reopen this control to try again.";
+const HOST_CHANGED_MESSAGE =
+  "Organization device changed. Reopen this control to try again.";
 
 /** The text of every error shown from here on. */
 function watchErrors(): () => readonly unknown[] {
@@ -368,6 +372,18 @@ describe("useSetTaskLifecycle", () => {
     expect(host.held().catalog).toHaveLength(1);
   });
 
+  it("leaves the task as it was when creating the label is refused", async () => {
+    const host = account([DONE], [DONE]);
+    host.state.refuses = (action) => action.kind === "catalog";
+    const errors = watchErrors();
+
+    expect(await mount(host).setLifecycle("task-1", "dismissed")).toBe(false);
+
+    expect(host.state.sent.map((action) => action.kind)).toEqual(["catalog"]);
+    expect(labelIdsHeld(host, "task-1")).toEqual(["l-done"]);
+    expect(errors()).toEqual([REFUSED_MESSAGE]);
+  });
+
   it("answers false when the host refuses to reopen the task", async () => {
     const host = account([DONE], [DONE]);
     host.state.refuses = () => true;
@@ -397,7 +413,9 @@ describe("useSetTaskLifecycle", () => {
     });
     expect(result.current.second.canChange).toBe(true);
 
+    const errors = watchErrors();
     expect(await setLifecycle("task-1", "dismissed")).toBe(false);
+    expect(errors()).toEqual([]);
     act(() => {
       second = result.current.set("task-2", "done");
     });
@@ -421,19 +439,23 @@ describe("useSetTaskLifecycle", () => {
   it("sends nothing while an edit cannot be sent", async () => {
     const host = account([DONE], []);
     host.state.supported = false;
+    const errors = watchErrors();
 
     expect(await mount(host).setLifecycle("task-1", "done")).toBe(false);
 
     expect(host.state.sent).toEqual([]);
+    expect(errors()).toEqual([]);
   });
 
   it("sends nothing before the labels are ready", async () => {
     const host = account([DONE], []);
     host.receive({ ...host.held(), ready: false });
+    const errors = watchErrors();
 
     expect(await mount(host).setLifecycle("task-1", "done")).toBe(false);
 
     expect(host.state.sent).toEqual([]);
+    expect(errors()).toEqual([]);
   });
 
   it("does nothing without an organization", async () => {
@@ -490,6 +512,18 @@ describe("a change before the host's next frame", () => {
     expect(errors()).toEqual([]);
   });
 
+  it("is not reported open when the host cannot be read and the view shows nothing to remove", async () => {
+    const host = account([DONE, GONE], []);
+    host.holdUnseen("task-1", [applied(DONE)]);
+    host.state.readFails = true;
+    const errors = watchErrors();
+
+    expect(await mount(host).setLifecycle("task-1", "open")).toBe(false);
+
+    expect(host.state.sent).toEqual([]);
+    expect(errors()).toEqual([UNREADABLE_MESSAGE]);
+  });
+
   it("works from the view when the host has not loaded its own yet", async () => {
     const host = account([DONE, GONE], [DONE]);
     host.state.answerUnready = true;
@@ -516,15 +550,18 @@ describe("while a task's labels are being read", () => {
       change: (host: OrganizationAccount) => {
         host.signIn("user-2");
       },
+      message: ACCOUNT_CHANGED_MESSAGE,
     },
     {
       what: "host",
       change: (host: OrganizationAccount) => {
         host.switchHost();
       },
+      message: HOST_CHANGED_MESSAGE,
     },
-  ])("a change of $what sends nothing", async ({ change }) => {
+  ])("a change of $what sends nothing, and says so", async (row) => {
     const host = account([DONE], [DONE]);
+    const errors = watchErrors();
     const answer = holdRead(host);
     const { result, rerender } = mount(host);
     let outcome: Promise<boolean> = Promise.resolve(true);
@@ -535,7 +572,7 @@ describe("while a task's labels are being read", () => {
       expect(host.state.reads).toHaveLength(1);
     });
 
-    change(host);
+    row.change(host);
     rerender();
     await act(async () => {
       answer();
@@ -544,6 +581,39 @@ describe("while a task's labels are being read", () => {
 
     expect(await outcome).toBe(false);
     expect(host.state.sent).toEqual([]);
+    expect(errors()).toEqual([row.message]);
+  });
+
+  it("a change waiting behind it does not run for an account signed in since", async () => {
+    const host = account([DONE], []);
+    const errors = watchErrors();
+    const answer = holdRead(host);
+    const { result, rerender } = mount(host);
+    let outcomes: Promise<readonly boolean[]> = Promise.resolve([]);
+    act(() => {
+      outcomes = Promise.all([
+        result.current.set("task-1", "done"),
+        result.current.set("task-2", "done"),
+      ]);
+    });
+    await waitFor(() => {
+      expect(host.state.reads).toHaveLength(1);
+    });
+
+    host.signIn("user-2");
+    rerender();
+    await act(async () => {
+      answer();
+      await outcomes;
+    });
+
+    expect(await outcomes).toEqual([false, false]);
+    expect(host.state.sent).toEqual([]);
+    expect(host.state.reads).toEqual([["task-1"]]);
+    expect(errors()).toEqual([
+      ACCOUNT_CHANGED_MESSAGE,
+      ACCOUNT_CHANGED_MESSAGE,
+    ]);
   });
 
   it("the change goes on after the control that asked for it is gone", async () => {
@@ -563,6 +633,49 @@ describe("while a task's labels are being read", () => {
 
     expect(await outcome).toBe(true);
     expect(labelIdsHeld(host, "task-1")).toEqual([]);
+  });
+});
+
+it("reports a command the app gave up on, once", async () => {
+  const host = account([DONE], [DONE]);
+  host.state.aborts = true;
+  const errors = watchErrors();
+
+  expect(await mount(host).setLifecycle("task-1", "open")).toBe(false);
+
+  expect(errors()).toEqual(["Couldn't save organization changes."]);
+});
+
+describe("an account signed in while a command is out", () => {
+  it.each([
+    { how: "answered", aborts: false },
+    { how: "given up on", aborts: true },
+  ])("is reported once when the command is $how", async ({ aborts }) => {
+    const host = account([DONE], [DONE]);
+    host.state.aborts = aborts;
+    let answer: () => void = () => undefined;
+    host.state.answer = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const errors = watchErrors();
+    const { result, rerender } = mount(host);
+    let outcome: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      outcome = result.current.set("task-1", "open");
+    });
+    await waitFor(() => {
+      expect(host.state.sent).toHaveLength(1);
+    });
+
+    host.signIn("user-2");
+    rerender();
+    await act(async () => {
+      answer();
+      await outcome;
+    });
+
+    expect(await outcome).toBe(false);
+    expect(errors()).toEqual([ACCOUNT_CHANGED_MESSAGE]);
   });
 });
 

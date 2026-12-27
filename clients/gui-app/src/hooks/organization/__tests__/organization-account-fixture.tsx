@@ -37,6 +37,10 @@ import {
   mockRemoteHostEntry,
 } from "@traycer-clients/shared/host-client/mock/mock-host-directory";
 import { recordNegotiatedHostMethods } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
+import {
+  HostRequestAbortedError,
+  HostRpcError,
+} from "@traycer-clients/shared/host-transport/host-messenger";
 import { createRequestContextFixture } from "@traycer-clients/shared/test-fixtures/request-context";
 
 export const ACCOUNT_ID = "user-1";
@@ -79,6 +83,8 @@ export interface OrganizationAccount {
     registered: Map<string, readonly string[]>;
     /** Which commands the host refuses. */
     refuses: (action: OrganizationAction) => boolean;
+    /** Whether the app gives up on a command that is out, saying nothing. */
+    aborts: boolean;
     /** What the host waits for before it answers a command. */
     answer: Promise<void>;
     /** What the host waits for before it answers a read. */
@@ -132,6 +138,7 @@ export function createOrganizationAccount(
     sent: [],
     registered: new Map(),
     refuses: () => false,
+    aborts: false,
     answer: Promise.resolve(),
     readAnswer: Promise.resolve(),
     readFails: false,
@@ -169,7 +176,9 @@ export function createOrganizationAccount(
       },
     }),
   });
-  function signIn(userId: string): void {
+  let userId = ACCOUNT_ID;
+  function signIn(nextUserId: string): void {
+    userId = nextUserId;
     spine.setRequestContext(
       createRequestContextFixture({
         identity: { userId, username: userId, providerHandle: null },
@@ -184,23 +193,25 @@ export function createOrganizationAccount(
   ]);
   let client = spine.createRequester(mockLocalHostEntry);
   const queryClient = new QueryClient();
-  const viewKey = organizationKeys.view(client.getActiveHostId(), ACCOUNT_ID);
-  queryClient.setQueryData<OrganizationView>(viewKey, hostView);
+  /** Where the view of the host and account in use now is held. */
+  const viewKey = () => organizationKeys.view(client.getActiveHostId(), userId);
+  queryClient.setQueryData<OrganizationView>(viewKey(), hostView);
 
   // Read by the components, written by `frame` and by the hook: nothing
   // fetches it.
-  const viewQuery = queryOptions<OrganizationView>({
-    queryKey: viewKey,
-    queryFn: skipToken,
-  });
+  const viewQuery = () =>
+    queryOptions<OrganizationView>({
+      queryKey: viewKey(),
+      queryFn: skipToken,
+    });
   function view(): OrganizationView {
-    const current = queryClient.getQueryData<OrganizationView>(viewKey);
+    const current = queryClient.getQueryData<OrganizationView>(viewKey());
     if (current === undefined) throw new Error("no organization view");
     return current;
   }
 
   function frame(): void {
-    queryClient.setQueryData<OrganizationView>(viewKey, hostView);
+    queryClient.setQueryData<OrganizationView>(viewKey(), hostView);
   }
 
   function apply(action: OrganizationAction): void {
@@ -239,24 +250,42 @@ export function createOrganizationAccount(
     };
   }
 
+  // Fails as the provider's command does: a refusal is shown before it is
+  // thrown, and a change of host or account since then is only thrown.
   async function command(action: OrganizationAction): Promise<void> {
+    const sentBy = { client, userId };
     state.sent.push(action);
     await state.answer;
+    const request = {
+      message: REFUSED_MESSAGE,
+      requestId: "fixture-request",
+      method: "organization.command",
+    };
+    if (state.aborts)
+      throw new HostRequestAbortedError({
+        ...request,
+        mayHaveDispatched: true,
+      });
     if (state.refuses(action)) {
-      // The provider's command says so itself before it rejects.
       toast.error(REFUSED_MESSAGE);
-      throw new Error(REFUSED_MESSAGE);
+      throw new HostRpcError({
+        ...request,
+        code: "RPC_ERROR",
+        fatalDetails: null,
+      });
     }
     apply(action);
+    if (sentBy.client !== client || sentBy.userId !== userId)
+      throw new Error("Organization account changed.");
   }
 
   function Account(props: { readonly children: ReactNode }) {
-    const { data } = useQuery(viewQuery);
+    const { data } = useQuery(viewQuery());
     const value: OrganizationContextValue = {
       client,
       supported: state.supported,
       hostSupport: state.hostSupport,
-      userId: ACCOUNT_ID,
+      userId,
       view: state.loaded ? data : undefined,
       register: (key, taskIds) => {
         state.registered.set(key, taskIds);
