@@ -537,16 +537,20 @@ describe("useLayoutStore", () => {
 
     it("loads a version-11 rail that names the removed Skills entry, dropping the panel and the whole stack that names it", async () => {
       // The stack id names Skills, which this build cannot read, so the join
-      // is not kept: Bots and Artifacts come back standing alone. The Skills
+      // is not kept: its other panels come back standing alone. The Skills
       // override is a key this build does not read.
-      const botsWithArtifacts = railStackId(["railBots", "railArtifacts"]);
+      const shippedStack = railStackId([
+        "railSummary",
+        "railBots",
+        "railArtifacts",
+      ]);
       const storedRail = DEFAULT_RAIL.flatMap(
         (entry): ReadonlyArray<{ kind: string; id: string }> =>
-          entry.id === botsWithArtifacts
+          entry.id === shippedStack
             ? [
                 {
                   kind: "stack",
-                  id: "stack:railBots+railArtifacts+railSkills",
+                  id: "stack:railSummary+railBots+railArtifacts+railSkills",
                 },
                 { kind: "panel", id: "railSkills" },
               ]
@@ -568,22 +572,26 @@ describe("useLayoutStore", () => {
 
       const snapshot = getLayoutSnapshot();
       expect(snapshot.arrangement.rail).toEqual(
-        DEFAULT_RAIL.filter((entry) => entry.id !== botsWithArtifacts),
+        DEFAULT_RAIL.filter((entry) => entry.id !== shippedStack),
       );
       expect(snapshot.overrides).toEqual({
         railArtifacts: { shown: "hidden" },
       });
     });
 
-    it("drops Threads from a 3-member stack while keeping its other two members stacked, and ignores a stored Threads hidden override", async () => {
-      const botsWithArtifacts = railStackId(["railBots", "railArtifacts"]);
+    it("drops Threads from a 4-member stack while keeping its other three members stacked, and ignores a stored Threads hidden override", async () => {
+      const shippedStack = railStackId([
+        "railSummary",
+        "railBots",
+        "railArtifacts",
+      ]);
       const storedRail = DEFAULT_RAIL.flatMap(
         (entry): ReadonlyArray<{ kind: string; id: string }> =>
-          entry.id === botsWithArtifacts
+          entry.id === shippedStack
             ? [
                 {
                   kind: "stack",
-                  id: "stack:railBots+railThreads+railArtifacts",
+                  id: "stack:railSummary+railBots+railThreads+railArtifacts",
                 },
                 { kind: "panel", id: "railThreads" },
               ]
@@ -603,7 +611,7 @@ describe("useLayoutStore", () => {
       expect(snapshot.arrangement.rail).toEqual(DEFAULT_RAIL);
       expect(railStacks(snapshot.arrangement.rail)).toContainEqual({
         kind: "stack",
-        id: botsWithArtifacts,
+        id: shippedStack,
       });
       expect(snapshot.overrides).toEqual({
         railArtifacts: { shown: "hidden" },
@@ -635,6 +643,7 @@ describe("useLayoutStore", () => {
       const snapshot = getLayoutSnapshot();
       expect(railStacks(snapshot.arrangement.rail)).toEqual([]);
       expect(everyRailPanelId(snapshot.arrangement.rail)).toEqual([
+        "summary",
         "bots",
         "artifacts",
         "terminals",
@@ -671,6 +680,7 @@ describe("useLayoutStore", () => {
 
       const snapshot = getLayoutSnapshot();
       expect(everyRailPanelId(snapshot.arrangement.rail)).toEqual([
+        "summary",
         "comments",
         "file-tree",
         "bots",
@@ -771,6 +781,7 @@ describe("migrating a version-0 launch (no layout record) off the legacy setting
       // The group that held Comments with the Workers panel keeps Comments
       // alone: the Workers panel is not on this build's rail.
       expect(everyRailPanelId(state.arrangement.rail), order).toEqual([
+        "summary",
         "bots",
         "comments",
         "artifacts",
@@ -815,6 +826,7 @@ describe("migrating a version-0 launch (no layout record) off the legacy setting
     const { state } = await relaunchStore();
 
     expect(everyRailPanelId(state().arrangement.rail)).toEqual([
+      "summary",
       "bots",
       "artifacts",
       "terminals",
@@ -1145,6 +1157,7 @@ describe("migrating a version-1 launch (the shipped desktop-v1.4.0-rc.1 record)"
       cursor: { limitKeys: ["5h"] },
     });
     expect(everyRailPanelId(state.arrangement.rail)).toEqual([
+      "summary",
       "bots",
       "file-tree",
       "sharing",
@@ -1619,6 +1632,7 @@ describe("the defaults that changed for a new install only", () => {
     );
 
     expect(migrated.arrangement.rail).toEqual([
+      { kind: "panel", id: "railSummary" },
       { kind: "panel", id: "railBots" },
       { kind: "panel", id: "railArtifacts" },
       { kind: "panel", id: "railTerminals" },
@@ -1653,6 +1667,7 @@ describe("the defaults that changed for a new install only", () => {
     );
 
     expect(everyRailPanelId(migrated.arrangement.rail)).toEqual([
+      "summary",
       "bots",
       "artifacts",
       "comments",
@@ -1897,7 +1912,7 @@ describe("the defaults that changed for a new install only", () => {
       sidebarStartCollapsed: false,
     });
     expect(railStacks(state().arrangement.rail)).toEqual([
-      { kind: "stack", id: "stack:railBots+railArtifacts" },
+      { kind: "stack", id: "stack:railSummary+railBots+railArtifacts" },
       { kind: "stack", id: "stack:railBrowsers+railSimulators" },
       { kind: "stack", id: "stack:railGitDiff+railPullRequests" },
     ]);

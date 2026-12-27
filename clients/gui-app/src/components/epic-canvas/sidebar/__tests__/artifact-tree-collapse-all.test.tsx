@@ -43,6 +43,7 @@ vi.mock("@/components/task-bots/task-panel/task-rail-bodies", () => ({
   BotsRailBody: () => null,
   BotsRailCount: () => null,
   BotsRailAdd: () => null,
+  SummaryRailBody: () => null,
 }));
 
 const EPIC_ID = "epic-artifact-tree-collapse-all";

@@ -205,6 +205,7 @@ const HOST_BY_REGION: Readonly<Record<RegionId, HostContextId>> = {
   access: "toolbar",
   model: "toolbar",
   mic: "toolbar",
+  railSummary: "rail",
   railBots: "rail",
   railTerminals: "rail",
   railBrowsers: "rail",
@@ -1065,6 +1066,7 @@ const REGION_DEPICTIONS: {
       <Mic className="size-4" />
     </ToolbarIconButton>
   ),
+  railSummary: () => depictRailPanel("railSummary"),
   railBots: () => depictRailPanel("railBots"),
   railTerminals: () => depictRailPanel("railTerminals"),
   railBrowsers: () => depictRailPanel("railBrowsers"),

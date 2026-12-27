@@ -292,8 +292,10 @@ const NO_CANVAS_NODE: Readonly<Partial<Record<RegionId, string>>> = {
     "the status bar's usage cluster resolves the watched host's rate-limit subscription, which needs a live host",
   resourceMonitor:
     "StatusBarResourceSegment resolves its readings through the desktop sampler and the resource registry, neither of which exists off Electron",
+  railBots:
+    "the shipped rail stacks Bots under Session summary, and a stack draws as one group icon, the top panel's (G3); Bots is reached through the inspector, where the group lists every member",
   railArtifacts:
-    "the shipped rail stacks Artifacts under Bots, and a stack draws as one group icon, the top panel's (G3); Artifacts is reached through the inspector, where the group lists both",
+    "the shipped rail stacks Artifacts under Session summary, like Bots, and is reached the same way",
 };
 
 /** The fixture's desktop stand-in: which window chrome `wco` simulates. */
@@ -519,8 +521,8 @@ declare global {
   }
 }
 
-// After the shipped Bots and Artifacts panels, before Terminals.
-const RAIL_DIVIDER_INDEX = 3;
+// After the shipped Session summary, Bots and Artifacts panels, before Terminals.
+const RAIL_DIVIDER_INDEX = 4;
 
 function readVariant(): CanvasVariant {
   const params = new URLSearchParams(window.location.search);

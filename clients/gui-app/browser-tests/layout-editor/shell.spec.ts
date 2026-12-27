@@ -128,7 +128,7 @@ import { nextFrames } from "../support/fixtures.ts";
 //   live agents. The task list's active row says what its agents do on its
 //            title's line before its panel toggle; on the open tabs' rows the
 //            agents nest under the row, their guide on its title's start edge.
-//   groups.  While the editor customizes the rail the stacked pair's icon
+//   groups.  While the editor customizes the rail the stack's icon
 //            counts its members inside its own box, a click on the bottom
 //            member's row rings the group icon, Enter toggles that row once
 //            per press, Space grab-and-drop leaves it selected, and a divider
@@ -2045,8 +2045,8 @@ const SIDEBAR_PANELS =
   '[data-layout-inspector] [role="group"][aria-label="Sidebar panels"]';
 
 /**
- * The rail group that holds Artifacts paints its two members' count inside its
- * own icon box.
+ * The rail group that holds Artifacts paints its three members' count inside
+ * its own icon box.
  */
 function checkArtifactsGroupCount(
   violations: ViolationLog,
@@ -2062,10 +2062,10 @@ function checkArtifactsGroupCount(
     );
     return;
   }
-  // The count is the pair's two members, painted on the icon's own box.
-  if (group.count === null || group.count.text !== "2") {
+  // The count is the stack's three members, painted on the icon's own box.
+  if (group.count === null || group.count.text !== "3") {
     violations.add(
-      `the group's count is ${group.count === null ? "missing" : `"${String(group.count.text)}"`}, expected "2"`,
+      `the group's count is ${group.count === null ? "missing" : `"${String(group.count.text)}"`}, expected "3"`,
     );
     return;
   }
@@ -2083,7 +2083,7 @@ function checkArtifactsGroupCount(
 }
 
 /**
- * While the editor customizes the rail the stacked pair's icon paints its
+ * While the editor customizes the rail the stack's icon paints its
  * member count inside its own box; a click on the bottom member's row (it has
  * no icon of its own once stacked, so the row is its click target) rings the
  * GROUP's icon; Enter on the focused row toggles its selection once per press;
@@ -2107,7 +2107,7 @@ async function assertGroupIconAndKeys(page: Page): Promise<void> {
   await waitForFiniteAnimations(page);
   const violations = violationLog();
   const rail = await page.evaluate<RailGroupRead | null>(RAIL_GROUP_PROBE);
-  // The shipped rail stacks Bots with Artifacts and Browsers with Simulators.
+  // The shipped rail stacks Session summary, Bots and Artifacts, and Browsers with Simulators.
   // This case is about the group that holds Artifacts.
   checkArtifactsGroupCount(violations, rail);
 
@@ -2137,7 +2137,7 @@ async function assertGroupIconAndKeys(page: Page): Promise<void> {
       },
     )
     .toEqual({ selected: "1", pressed: "true" });
-  // The ring lands on the group icon: `railBots`, its top member. Where it
+  // The ring lands on the group icon: `railSummary`, its top member. Where it
   // is clamped inside the window is `selection-ring.test.ts`'s (`insideWindow`).
   await waitUntil(
     page,
@@ -2149,7 +2149,7 @@ async function assertGroupIconAndKeys(page: Page): Promise<void> {
     readonly region: Box;
   } | null>(`(() => {
     const ring = document.querySelector("[data-layout-selection-ring]");
-    const node = document.querySelector('[data-layout-region="railBots"]');
+    const node = document.querySelector('[data-layout-region="railSummary"]');
     if (ring === null || node === null) return null;
     const a = ring.getBoundingClientRect();
     const b = node.getBoundingClientRect();
@@ -2209,7 +2209,7 @@ async function assertGroupIconAndKeys(page: Page): Promise<void> {
     afterSpace.selected === "1",
     `Space grab and drop on the Artifacts row changed its selection to ${String(afterSpace.selected)}`,
   );
-  violations.assertNone("G3: the stacked pair's icon and its row's keys");
+  violations.assertNone("G3: the stack's icon and its row's keys");
 }
 
 /**

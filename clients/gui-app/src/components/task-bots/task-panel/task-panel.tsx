@@ -78,6 +78,8 @@ import { useNewTaskHandoff } from "@/stores/epics/use-new-task-handoff";
 import { UNKNOWN_HOST_PLACEHOLDER } from "@/lib/host/constants";
 import { useMaybeOpenEpicHandle } from "@/providers/use-open-epic-handle";
 import { useLeftPanelStore } from "@/stores/epics/left-panel-store";
+import { sessionStateOf } from "@/components/session-summary/session-state";
+import { SessionSummaryPanel } from "@/components/session-summary/session-summary-panel";
 import type { TaskBotSummary } from "./task-bots-model";
 import { TaskPanelBotsTab } from "./task-panel-bots-tab";
 import { TaskPanelScrollerContext } from "./task-rail-context";
@@ -282,7 +284,7 @@ function TaskPanelPanelContent(props: {
 }
 
 /**
- * One rail panel's body: the bots-era list for Bots, the
+ * One rail panel's body: the Session summary, the bots-era list for Bots, the
  * desktop column's tree for Artifacts, the phone's own lists for
  * Browsers and Comments, and every other panel's desktop body under its
  * header.
@@ -298,6 +300,16 @@ function TaskPanelPanelBody(props: {
   const { epicId, tabId, panelId, sessionHostId, bots, frontBotId } = props;
   const close = useTaskPanelDrawerClose() ?? keepOpen;
   switch (panelId) {
+    case "summary":
+      return (
+        <div className="min-h-0 overflow-y-auto pt-1.5">
+          <SessionSummaryPanel
+            epicId={epicId}
+            state={sessionStateOf(bots)}
+            beforeOpen={close}
+          />
+        </div>
+      );
     case "bots":
       return (
         <TaskPanelBotsTab

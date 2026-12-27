@@ -278,10 +278,10 @@ describe("the phone drawer's tab row", () => {
     expectShownPanel("sharing", "Sharing");
   });
 
-  it("opens a task with no chosen panel on the rail's first panel, with no Threads tab", () => {
+  it("opens a task with no chosen panel on the first panel past Session summary, with no Threads tab", () => {
     renderPanel(vi.fn());
 
-    expect(rowPanelIds()[0]).toBe("bots");
+    expect(rowPanelIds().slice(0, 2)).toEqual(["summary", "bots"]);
     expect(rowPanelIds()).not.toContain("threads");
     expect(screen.queryByRole("tab", { name: "Threads" })).toBeNull();
     expectShownPanel("bots", "Bots");
