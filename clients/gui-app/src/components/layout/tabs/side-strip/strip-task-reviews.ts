@@ -39,7 +39,10 @@ function finishedAgain(row: ToReviewRow, review: TaskReview): boolean {
   return review.at === null || row.at > review.at;
 }
 
-/** The finish to keep for a task in `row`'s state; `undefined` for none. */
+/**
+ * The finish to keep for a task in `row`'s state; `undefined` for none. One the
+ * person watched is seen already, but a failure still waits on them.
+ */
 function reviewAfter(
   row: StripTaskRow,
   review: TaskReview | undefined,
@@ -52,7 +55,7 @@ function reviewAfter(
     case "idle":
       return review;
     case "to-review":
-      if (watched) return review;
+      if (watched && row.outcome === "done") return review;
       return review === undefined || finishedAgain(row, review)
         ? { outcome: row.outcome, at: row.at, reviewed: false }
         : review;
@@ -62,7 +65,7 @@ function reviewAfter(
 /**
  * The finishes to keep, given what the strip's tasks are doing: an unread
  * finish is recorded, and a task that runs or asks again drops its own.
- * `watchedEpicId` is the task the person is looking at, whose finish they saw.
+ * `watchedEpicId` is the task the person is looking at.
  * Returns `reviews` itself when nothing changes.
  */
 export function settledReviews(
@@ -84,33 +87,55 @@ export function settledReviews(
   return changed ? Object.fromEntries([...next].slice(-MAX_REVIEWS)) : reviews;
 }
 
-/** An idle task whose finish is not reviewed is still To review. */
-function keptMember(
+/**
+ * A task's row as the By project view reads it: one agent's finish does not
+ * complete a task another still works in, and a failure outlasts being opened.
+ */
+function projectMember(
   member: StripTabMember,
   reviews: TaskReviews,
 ): StripTabMember {
   const { tab, row } = member;
-  if (tab.kind !== "epic" || row.section !== "idle") return member;
+  if (tab.kind !== "epic") return member;
+  if (row.section === "to-review") {
+    const { agents } = row;
+    return row.outcome === "done" && agents.turn + agents.background > 0
+      ? { tab, row: { section: "working", agents } }
+      : member;
+  }
   const review = reviews[tab.epicId];
-  if (review === undefined || review.reviewed) return member;
+  if (
+    row.section !== "idle" ||
+    review?.outcome !== "failed" ||
+    review.reviewed
+  ) {
+    return member;
+  }
   return {
     tab,
-    row: { section: "to-review", outcome: review.outcome, at: review.at },
+    row: {
+      section: "to-review",
+      outcome: "failed",
+      at: review.at,
+      agents: row.agents,
+    },
   };
 }
 
 /**
- * The sections with every finished task that is not reviewed in To review,
- * opened or not. Returns `sections` itself when that changes nothing.
+ * The sections as the By project view reads them (`projectMember`). Returns
+ * `sections` itself when that changes nothing.
  */
-export function withKeptReviews(
+export function projectSectionsOf(
   sections: ReadonlyArray<StripSectionGroup>,
   reviews: TaskReviews,
 ): ReadonlyArray<StripSectionGroup> {
   const entries = sections.flatMap((group) => group.entries);
   const kept = entries.map((entry): StripSectionEntry => {
     if (entry.kind !== "tabs") return entry;
-    const members = entry.members.map((member) => keptMember(member, reviews));
+    const members = entry.members.map((member) =>
+      projectMember(member, reviews),
+    );
     if (members.every((member, index) => member === entry.members[index])) {
       return entry;
     }
@@ -127,7 +152,7 @@ export function withKeptReviews(
     : regroupEntries(kept);
 }
 
-/** The open tasks in To review, by epic id. */
+/** The open tasks with an unseen finish or a failure, by epic id. */
 export function finishedTasksOf(
   sections: ReadonlyArray<StripSectionGroup>,
 ): ReadonlyMap<string, ToReviewRow> {

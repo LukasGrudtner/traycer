@@ -5,7 +5,7 @@ import { TaskCardRequests } from "@/components/session-summary/task-requests-sum
 import { displayTitle } from "@/lib/display-title";
 import { cn } from "@/lib/utils";
 import { SIDE_TAB_META_CLASS } from "./side-strip-tokens";
-import { StripElapsedTime } from "./strip-elapsed-time";
+import { StripElapsedTime, type StripElapsedWords } from "./strip-elapsed-time";
 import {
   NEEDS_YOU_VERB,
   type NeedsYouRow,
@@ -199,6 +199,15 @@ function ToReviewLine(props: {
   );
 }
 
+const WAITING_WORDS: StripElapsedWords = {
+  underAMinute: "Asked just now",
+  of: (elapsed) => `Waiting ${elapsed}`,
+};
+const FINISHED_WORDS: StripElapsedWords = {
+  underAMinute: "Just now",
+  of: (elapsed) => `${elapsed} ago`,
+};
+
 /**
  * A rail tile's card for a Needs you or To review task: the title, the task's
  * project, the person's requests in it, the second line its row would draw, and the wait or how long ago it
@@ -235,13 +244,12 @@ export function RailSectionCard(props: {
       {waiting ? <NeedsYouDetail row={row} /> : <ToReviewDetail row={row} />}
       {since === null ? null : (
         <div className="text-muted-foreground">
-          {waiting ? "Waiting " : null}
           <StripElapsedTime
             since={since}
             className="tabular-nums"
             testId="side-tab-hover-card-time"
+            words={waiting ? WAITING_WORDS : FINISHED_WORDS}
           />
-          {waiting ? null : " ago"}
         </div>
       )}
     </div>

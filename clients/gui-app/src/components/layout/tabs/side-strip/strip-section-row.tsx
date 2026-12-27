@@ -66,6 +66,63 @@ export function sectionStyleOf(
   }
 }
 
+/** A row's style in the By project view, whose mark says the state: one line. */
+export function projectRowStyleOf(row: StripTaskRow): SideRowSection {
+  switch (row.section) {
+    case "needs-you":
+    case "to-review":
+      return { title: "strong", detail: null };
+    case "working":
+      return { title: "normal", detail: null };
+    case "idle":
+      return { title: "muted", detail: null };
+  }
+}
+
+/**
+ * A row's trailing status in the By project view: when its task asked,
+ * finished or started, after a pending fork's glyph. The close takes its place.
+ */
+export function projectRowStatusOf(input: {
+  readonly tabId: string;
+  readonly indicator: NotificationIndicatorState;
+  readonly since: number | null;
+}): SideTabRowStatus | null {
+  const { since } = input;
+  const forkGlyph = pendingForkGlyph(input.tabId, input.indicator);
+  if (since === null && forkGlyph === null) return null;
+  return {
+    yieldsToClose: true,
+    node: (
+      <span className="flex min-w-5 items-center justify-end gap-1.5">
+        {forkGlyph}
+        {since === null ? null : (
+          <SectionTime since={since} needsYou={false} className={undefined} />
+        )}
+      </span>
+    ),
+  };
+}
+
+/** The glyph of a fork that waits on the person, `null` without one. */
+function pendingForkGlyph(
+  tabId: string,
+  indicator: NotificationIndicatorState,
+): ReactNode | null {
+  if (!indicator.pendingFork) return null;
+  return (
+    <SideTabStatusGlyph
+      tabId={tabId}
+      indicatorState={{
+        ...EMPTY_NOTIFICATION_INDICATOR_STATE,
+        pendingFork: true,
+      }}
+      activityStatus="idle"
+      titleGenerating={false}
+    />
+  );
+}
+
 /** The row when it is a two-line one (Needs you, To review), else `null`. */
 export function twoLineRowOf(
   row: StripTaskRow | null,
@@ -138,17 +195,7 @@ export function taskStatusOf(input: {
     />
   );
   if (input.half) return { yieldsToClose: true, node: glyph };
-  const forkGlyph = indicator.pendingFork ? (
-    <SideTabStatusGlyph
-      tabId={tabId}
-      indicatorState={{
-        ...EMPTY_NOTIFICATION_INDICATOR_STATE,
-        pendingFork: true,
-      }}
-      activityStatus="idle"
-      titleGenerating={false}
-    />
-  ) : null;
+  const forkGlyph = pendingForkGlyph(tabId, indicator);
   const twoLine = twoLineRowOf(row);
   if (twoLine !== null) {
     return twoLineStatusOf(
