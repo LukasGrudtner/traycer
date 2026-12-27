@@ -423,6 +423,16 @@ function sampleLiveAgent(
   };
 }
 
+/** The Session summary panel's last request; its time is stamped where it is drawn. */
+export const SAMPLE_LAST_REQUEST = {
+  chatId: SAMPLE_CHAT_ID,
+  hostId: SAMPLE_HOST_ID,
+  messageId: "sample-last-request",
+  text: "Keep the old sign-in page until the new one is tested",
+};
+
+export const SAMPLE_STARTED_WITH = "Plan the new onboarding flow";
+
 /** The Artifacts panel's rows; the first is the open, commented artifact. */
 export const SAMPLE_SIDEBAR_ARTIFACTS: ReadonlyArray<{
   readonly id: string;

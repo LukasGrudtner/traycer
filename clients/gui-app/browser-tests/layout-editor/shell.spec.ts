@@ -1783,7 +1783,7 @@ const SIDEBAR_PANELS =
   '[data-layout-inspector] [role="group"][aria-label="Sidebar panels"]';
 
 /**
- * G3: while the editor customizes the rail the stacked pair's icon paints its
+ * G3: while the editor customizes the rail the stack's icon paints its
  * member count inside its own box; a click on the bottom member's row (it has
  * no icon of its own once stacked, so the row is its click target) rings the
  * GROUP's icon; Enter on the focused row toggles its selection once per press;
@@ -1809,14 +1809,14 @@ async function assertGroupIconAndKeys(page: Page): Promise<void> {
   const rail = await page.evaluate<RailGroupRead | null>(RAIL_GROUP_PROBE);
   if (rail === null || rail.groups.length !== 1) {
     violations.add(
-      `${String(rail?.groups.length ?? 0)} groups on the rail, expected the one stacked pair`,
+      `${String(rail?.groups.length ?? 0)} groups on the rail, expected the one stack`,
     );
   } else {
     const group = rail.groups[0];
-    // The count is the pair's two members, painted on the icon's own box.
-    if (group.count === null || group.count.text !== "2") {
+    // The count is the stack's three members, painted on the icon's own box.
+    if (group.count === null || group.count.text !== "3") {
       violations.add(
-        `the group's count is ${group.count === null ? "missing" : `"${String(group.count.text)}"`}, expected "2"`,
+        `the group's count is ${group.count === null ? "missing" : `"${String(group.count.text)}"`}, expected "3"`,
       );
     } else if (group.button !== null) {
       const c = group.count.rect;
@@ -1858,7 +1858,7 @@ async function assertGroupIconAndKeys(page: Page): Promise<void> {
       },
     )
     .toEqual({ selected: "1", pressed: "true" });
-  // The ring lands on the group icon: `railAgents`, its top member. Where it
+  // The ring lands on the group icon: `railSummary`, its top member. Where it
   // is clamped inside the window is `selection-ring.test.ts`'s (`insideWindow`).
   await waitUntil(
     page,
@@ -1870,7 +1870,7 @@ async function assertGroupIconAndKeys(page: Page): Promise<void> {
     readonly region: Box;
   } | null>(`(() => {
     const ring = document.querySelector("[data-layout-selection-ring]");
-    const node = document.querySelector('[data-layout-region="railAgents"]');
+    const node = document.querySelector('[data-layout-region="railSummary"]');
     if (ring === null || node === null) return null;
     const a = ring.getBoundingClientRect();
     const b = node.getBoundingClientRect();
@@ -1930,7 +1930,7 @@ async function assertGroupIconAndKeys(page: Page): Promise<void> {
     afterSpace.selected === "1",
     `Space grab and drop on the Artifacts row changed its selection to ${String(afterSpace.selected)}`,
   );
-  violations.assertNone("G3: the stacked pair's icon and its row's keys");
+  violations.assertNone("G3: the stack's icon and its row's keys");
 }
 
 /**
@@ -2376,7 +2376,7 @@ test.describe("the shell with the panel loaded on the left", () => {
     await assertLiveAgents(page);
   });
 
-  test("the stacked pair's icon counts its members inside its own box, its bottom member's row rings that icon, and Enter and Space act once", async () => {
+  test("the stack's icon counts its members inside its own box, its bottom member's row rings that icon, and Enter and Space act once", async () => {
     await assertGroupIconAndKeys(getPage());
   });
 
@@ -2478,7 +2478,7 @@ test.describe("the shell with the panel loaded on the right", () => {
     await assertOverlays(page);
   });
 
-  test("the stacked pair's icon counts its members and its row rings that icon with the panel on the right", async () => {
+  test("the stack's icon counts its members and its row rings that icon with the panel on the right", async () => {
     const page = getPage();
     await assertGroupIconAndKeys(page);
   });

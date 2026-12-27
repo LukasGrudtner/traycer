@@ -370,7 +370,7 @@ describe("dragging a region on the canvas", () => {
  * alone, whatever dividers the user placed, and one member per pair.
  */
 /**
- * The nine panels with no link and no divider.
+ * Every panel, with no link and no divider.
  *
  * What most of these cases are about is the drag ENGINE's geometry, so they
  * use this flat list rather than the shipped rail's own stack - the "carries
@@ -383,19 +383,20 @@ const FLAT_RAIL: ReadonlyArray<RailEntry> = DEFAULT_RAIL.filter(
 
 describe("dragging in the sidebar rail", () => {
   it("moves a panel past its neighbour, placed by id", () => {
-    // Artifacts sits at 40..76 and Terminals at 80..116 (centre 98). A slot is
+    // Artifacts sits at 80..116 and Terminals at 120..156 (centre 138). A slot is
     // claimed when the leading edge passes the neighbour's centre (L-143).
     // The engine's grab point is the move that crosses the 6px activation
     // distance, which this helper sends at clientY:8, so a final clientY:40
     // travels 32 past that grab point - carrying Artifacts' bottom edge to
-    // 40 + 32 + 36 = 108, past Terminals' centre at 98 and short of Browsers'
-    // at 138.
+    // 80 + 32 + 36 = 148, past Terminals' centre at 138 and short of Browsers'
+    // at 178.
     setRail(FLAT_RAIL);
     const nodes = mountRail(FLAT_RAIL);
 
-    dragBy(nodes[1], { clientY: 40 });
+    dragBy(nodes[2], { clientY: 40 });
 
     expect(railOrder()).toEqual([
+      "summary",
       "chats",
       "terminals",
       "artifacts",
@@ -411,8 +412,7 @@ describe("dragging in the sidebar rail", () => {
   });
 
   it("carries a stacked pair whole and lands it beside a target's whole pair, never between (G3)", () => {
-    // Two joined pairs: the shipped Agents+Artifacts, and a second one made up
-    // for this case - Terminals+Browsers - so the DROP TARGET is a pair too.
+    // Two joined pairs: Agents+Artifacts and Terminals+Browsers, so the DROP TARGET is a pair too.
     // Neither bottom member (Artifacts, Browsers) draws a canvas node, so the
     // press only ever sees the two tops.
     const rail: ReadonlyArray<RailEntry> = [
@@ -422,13 +422,13 @@ describe("dragging in the sidebar rail", () => {
       { kind: "panel", id: "railTerminals" },
       { kind: "stack", id: "stack:railTerminals+railBrowsers" },
       { kind: "panel", id: "railBrowsers" },
-      ...FLAT_RAIL.slice(4),
+      ...FLAT_RAIL.slice(5),
     ];
     setRail(rail);
     const nodes = mountRail([
       { kind: "panel", id: "railAgents" },
       { kind: "panel", id: "railTerminals" },
-      ...FLAT_RAIL.slice(4),
+      ...FLAT_RAIL.slice(5),
     ]);
 
     dragBy(nodes[0], { clientY: 40 });
@@ -439,6 +439,7 @@ describe("dragging in the sidebar rail", () => {
     expect(
       useLayoutStore.getState().arrangement.rail.map((entry) => entry.id),
     ).toEqual([
+      "railSummary",
       "railTerminals",
       "stack:railTerminals+railBrowsers",
       "railBrowsers",
@@ -457,21 +458,22 @@ describe("dragging in the sidebar rail", () => {
 
   it("moves a DIVIDER, placed the same way a panel is", () => {
     // A divider the user added between Chats and Artifacts (which the drop
-    // pushes to 52..88, centre 70). The same clientY:40 (32px past the
-    // clientY:8 grab point) carries the divider's leading edge to 80, past
-    // Artifacts' centre and short of Files' at 110, so it settles right
+    // pushes to 92..128, centre 110). The same clientY:40 (32px past the
+    // clientY:8 grab point) carries the divider's leading edge to 120, past
+    // Artifacts' centre and short of Terminals' at 150, so it settles right
     // after Artifacts instead of before it.
     const entries: ReadonlyArray<RailEntry> = [
-      ...FLAT_RAIL.slice(0, 1),
+      ...FLAT_RAIL.slice(0, 2),
       { kind: "divider", id: railDividerId(1) },
-      ...FLAT_RAIL.slice(1),
+      ...FLAT_RAIL.slice(2),
     ];
     setRail(entries);
     const nodes = mountRail(entries);
 
-    dragBy(nodes[1], { clientY: 40 });
+    dragBy(nodes[2], { clientY: 40 });
 
     expect(railOrder()).toEqual([
+      "summary",
       "chats",
       "artifacts",
       railDividerId(1),

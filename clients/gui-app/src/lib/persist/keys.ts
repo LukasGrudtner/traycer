@@ -274,7 +274,7 @@ export const PERSIST_STORES = [
     kind: "scoped",
   },
 
-  // ── Static zustand stores (33) ───────────────────────────────────────────
+  // ── Static zustand stores (34) ───────────────────────────────────────────
   { camelName: "onboarding", leaf: "onboarding", kind: "static" },
   { camelName: "commandPalette", leaf: "command-palette", kind: "static" },
   { camelName: "composerDraft", leaf: "composer-drafts", kind: "static" },
@@ -330,6 +330,13 @@ export const PERSIST_STORES = [
     kind: "static",
   },
   { camelName: "leftPanel", leaf: "left-panel", kind: "static" },
+  // Per device, per signed-in person, per task: their last request and what
+  // the task started with (`last-request-store.ts`). Holds message text.
+  {
+    camelName: "taskLastRequests",
+    leaf: "task-last-requests",
+    kind: "static",
+  },
   { camelName: "commGraphPanel", leaf: "comm-graph-panel", kind: "static" },
   {
     camelName: "artifactVersionHistoryPanel",

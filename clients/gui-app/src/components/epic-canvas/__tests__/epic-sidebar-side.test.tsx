@@ -552,8 +552,9 @@ describe("<EpicLeftPanelStaticRail /> indicator mirror (S-06)", () => {
       </TooltipProvider>,
     );
 
-    // "chats" is the default active panel (DEFAULT_LEFT_PANEL_ID).
-    const activeButton = screen.getByTestId("epic-rail-chats");
+    // Agents is the default active panel (DEFAULT_LEFT_PANEL_ID); its stack's
+    // tile carries the top member's id.
+    const activeButton = screen.getByTestId("epic-rail-summary");
     const indicator = activeButton.querySelector(
       ".pointer-events-none.rounded-full.bg-primary",
     );

@@ -1,5 +1,6 @@
 import { getEpicSessionController } from "@/lib/registries/epic-session-controller";
 import { useComposerRunSettingsStore } from "@/stores/composer/composer-run-settings-store";
+import { useLastRequestStore } from "@/stores/session-summary/last-request-store";
 
 /** A Task delete's successes, by the scope each deletion had. */
 export interface DeletedEpicScopes {
@@ -53,4 +54,15 @@ export function clearDeletedEpicRunSettings(scopes: DeletedEpicScopes): void {
       scopes.deletingHostId,
     );
   }
+}
+
+/**
+ * Drop what this device kept of the person's requests in the deleted Tasks. A
+ * same-id Task another host still serves is dropped too, and is read again
+ * when one of its chats opens.
+ */
+export function forgetDeletedEpicRequests(scopes: DeletedEpicScopes): void {
+  useLastRequestStore
+    .getState()
+    .forgetTasks([...scopes.accountWideIds, ...scopes.hostScopedIds]);
 }

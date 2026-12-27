@@ -22,7 +22,7 @@ import type { RailRegionId } from "@/lib/layout/region-id";
 import { alwaysAvailable } from "@/lib/settings/settings-availability";
 
 /**
- * The sidebar rail's ten regions, which are ten because each icon is
+ * The sidebar rail's eleven regions, which are eleven because each icon is
  * hoverable, selectable and separately shown or hidden.
  *
  * Everything they say identically is said once in {@link railRegionBase}, and
@@ -62,6 +62,11 @@ function railRegionBase<K extends RailRegionId>(
     stateWord: railStateWord,
   };
 }
+
+export const RAIL_SUMMARY_REGION: LayoutRegion<"railSummary"> = {
+  id: "railSummary",
+  ...railRegionBase("railSummary", ["summary", "request", "recap"], null),
+};
 
 export const RAIL_AGENTS_REGION: LayoutRegion<"railAgents"> = {
   id: "railAgents",

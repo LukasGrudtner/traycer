@@ -14,6 +14,7 @@ import { SwitcherBrowsersList } from "@/components/epic-canvas/mobile/switcher-b
 import { SwitcherSimulatorsList } from "@/components/epic-canvas/mobile/switcher-simulators-list";
 import { SwitcherArtifactsList } from "@/components/epic-canvas/mobile/switcher-artifacts-list";
 import { SwitcherCommentsList } from "@/components/epic-canvas/mobile/switcher-comments-list";
+import { LiveSessionSummaryPanel } from "@/components/session-summary/session-summary-panel";
 import { selectMobileTile } from "@/components/epic-canvas/mobile/mobile-tile-selection";
 import { useEpicCanvas } from "@/stores/epics/canvas/store";
 import {
@@ -204,7 +205,7 @@ interface SwitcherCategoryBodyProps {
 
 /**
  * Content-region registry: the desktop chat tree for Agents, flat lists for the
- * other row-per-item categories; the shared comments panel for Comments;
+ * other row-per-item categories; the desktop panel for Session summary; the shared comments panel for Comments;
  * embedded desktop panel bodies for File tree, Git diff, Pull requests and
  * Sharing. The row categories call `onClose` on selection; the embeds rely on the sheet's active-tile watcher, and the
  * categories that open no tile - Sharing, and Comments, where expanding a thread
@@ -213,6 +214,8 @@ interface SwitcherCategoryBodyProps {
 function SwitcherCategoryBody(props: SwitcherCategoryBodyProps) {
   const { categoryId, epicId, tabId, onClose } = props;
   switch (categoryId) {
+    case "summary":
+      return <LiveSessionSummaryPanel epicId={epicId} beforeOpen={onClose} />;
     case "chats":
       return (
         <SwitcherAgentsList epicId={epicId} tabId={tabId} onClose={onClose} />
