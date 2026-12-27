@@ -23,11 +23,7 @@ export function TaskWorkspaceSummary(props: {
   const agentHostIds = useTaskAgentHostIds(props.epicId);
   const hostIds = agentHostIds.length === 0 ? [props.hostId] : agentHostIds;
   return hostIds.map((hostId) => (
-    <ComputerDirectories
-      key={hostId}
-      epicId={props.epicId}
-      hostId={hostId}
-    />
+    <ComputerDirectories key={hostId} epicId={props.epicId} hostId={hostId} />
   ));
 }
 
