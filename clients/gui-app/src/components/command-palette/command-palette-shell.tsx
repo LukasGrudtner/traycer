@@ -326,9 +326,16 @@ function GroupBlock(props: GroupBlockProps) {
             key={item.id}
             value={buildCmdkValue(item)}
             keywords={[...item.keywords]}
+            disabled={item.disabled === true}
             onSelect={() => onSelect(item)}
           >
             <span className="truncate">{item.label}</span>
+            {/* Why the row is off; one that is on needs no more than its label. */}
+            {item.disabled === true && item.description !== null ? (
+              <span className="min-w-0 truncate text-ui-xs text-muted-foreground">
+                {item.description}
+              </span>
+            ) : null}
             <PinToggle
               itemId={item.id}
               pinned={pinnedIdSet.has(item.id)}

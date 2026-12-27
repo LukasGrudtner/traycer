@@ -337,6 +337,8 @@ export function useTaskLifecycle(taskId: string): {
   readonly markable: boolean;
   /** Whether it can be changed right now. */
   readonly canChange: boolean;
+  /** Whether a change of this task is on its way, whichever control sent it. */
+  readonly pending: boolean;
 } {
   const organization = useOrganization();
   const localHome = useRegisteredEpicLocalHome(taskId);
@@ -352,5 +354,6 @@ export function useTaskLifecycle(taskId: string): {
     ),
     markable,
     canChange: markable && canChangeLabels(organization) && !pending,
+    pending,
   };
 }

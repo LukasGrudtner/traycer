@@ -32,6 +32,7 @@ import { WindowHostModalHost } from "@/components/layout/dialogs/window-host-mod
 import { LocalStoreRepairDialogHost } from "@/components/local-store/local-store-repair-dialog-host";
 import { TabNavigationRouteBridge } from "@/components/layout/bridges/tab-navigation-route-bridge";
 import { TrayOpenEpicBridge } from "@/components/layout/bridges/tray-open-epic-bridge";
+import { TaskLifecycleCommandHost } from "@/components/command-palette/task-lifecycle-command-host";
 import { ProviderProfileAddFlowHost } from "@/components/providers/provider-profile-add-flow-host";
 import { EpicAccessCoordinator } from "@/providers/epic-access-coordinator";
 import { TeamRemovalTileCloser } from "@/providers/team-removal-tile-closer";
@@ -181,6 +182,7 @@ export function RootComponent() {
               <SweepReviewDialogHost />
               <ProjectDialogHost />
               <ProjectNewTaskHost />
+              <TaskLifecycleCommandHost />
               {/* The Sync profiles dialog of a build without environments
                   (`unreleased-features.ts`). Here rather than in Settings:
                   Providers settings drops its body while a deep link moves

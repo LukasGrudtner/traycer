@@ -158,6 +158,8 @@ const testState = vi.hoisted(() => ({
    * rendered at all - so only a case that stages a supported one sees it.
    */
   organization: null as StagedOrganization | null,
+  /** What a row's Reopen and the window it is in did, in order. */
+  reopenSteps: [] as string[],
   /** What a row's organization chip opens, so a case reads the `canEdit` it asked for. */
   openOrganizationDialog: vi.fn<(dialog: OrganizationDialog) => void>(),
 }));
@@ -171,6 +173,21 @@ vi.mock(
     useOrganization: () => testState.organization,
   }),
 );
+
+// Reopening goes to the host, which this suite does not mount. Every task here
+// is closed, so its menu offers Reopen.
+vi.mock("@/hooks/tasks/use-task-close", () => ({
+  useTaskClose: (taskId: string) => ({
+    state: "done",
+    markable: true,
+    canChange: true,
+    pending: false,
+    requestClose: () => undefined,
+    reopen: () => {
+      testState.reopenSteps.push(`reopen ${taskId}`);
+    },
+  }),
+}));
 
 // The desktop scope bar names the host through the directory, which needs a
 // runtime provider this fixture does not mount.
@@ -404,6 +421,20 @@ function renderPanelWithOpenItem(
   initialEntry: string,
   onOpenItem: ((item: HistoryItem) => void) | null,
 ) {
+  return renderPanelWithCallbacks(variant, initialEntry, {
+    onOpenItem,
+    onSelectEpic: null,
+  });
+}
+
+function renderPanelWithCallbacks(
+  variant: EpicsListPanelVariant,
+  initialEntry: string,
+  callbacks: {
+    readonly onOpenItem: ((item: HistoryItem) => void) | null;
+    readonly onSelectEpic: ((epicId: string) => void) | null;
+  },
+) {
   const rootRoute = createRootRoute({
     component: () => <RootOutlet />,
   });
@@ -416,8 +447,8 @@ function renderPanelWithOpenItem(
         onScopeSpy={null}
         variant={variant}
         className={undefined}
-        onSelectEpic={null}
-        onOpenItem={onOpenItem}
+        onSelectEpic={callbacks.onSelectEpic}
+        onOpenItem={callbacks.onOpenItem}
         routeSearch={null}
         historyNowMs={null}
         autoFocusSearch={false}
@@ -578,6 +609,7 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
     testState.backfillTasks = new Map<string, ListTaskLight>();
     testState.backfillIdCalls = [];
     testState.organization = null;
+    testState.reopenSteps = [];
     testState.openOrganizationDialog.mockReset();
     tabNavigationMocks.activateTabIntent.mockReset();
     __resetTabNavigationControllerForTesting();
@@ -589,6 +621,40 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
     useAuthStore.setState({ status: "signed-in" });
     queryClient.clear();
   });
+
+  it.each([
+    { layout: "phone", width: MOBILE_VIEWPORT_WIDTH },
+    { layout: "desktop", width: DESKTOP_VIEWPORT_WIDTH },
+  ])(
+    "closes the window it is in before a $layout row's Reopen, as opening the row does",
+    async ({ layout, width }) => {
+      setViewportWidth(width);
+      testState.organization = supportedOrganization([]);
+      renderPanelWithCallbacks("page", "/", {
+        onOpenItem: null,
+        onSelectEpic: (epicId) => {
+          testState.reopenSteps.push(`close window for ${epicId}`);
+        },
+      });
+      if (layout === "phone")
+        await userEvent.click(
+          await screen.findByRole("button", { name: /^Organize / }),
+        );
+      else
+        fireEvent.contextMenu(
+          await screen.findByRole("link", { name: /^Open task / }),
+        );
+
+      await userEvent.click(
+        await screen.findByRole("menuitem", { name: "Reopen" }),
+      );
+
+      expect(testState.reopenSteps).toEqual([
+        "close window for epic-from-history",
+        "reopen epic-from-history",
+      ]);
+    },
+  );
 
   afterEach(() => {
     cleanup();
@@ -2026,7 +2092,7 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
     });
   });
 
-  it("offers Project from the row's menu before the host has answered", async () => {
+  it("offers only Reopen and Project from the row's menu before the host has answered", async () => {
     testState.organization = {
       ...supportedOrganization([]),
       supported: false,
@@ -2043,6 +2109,6 @@ describe("<MobileHistoryList /> (via <EpicsListPanel /> at a mobile viewport)", 
 
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent),
-    ).toEqual(["Project"]);
+    ).toEqual(["Reopen", "Project"]);
   });
 });

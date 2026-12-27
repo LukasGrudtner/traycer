@@ -10,6 +10,23 @@ import {
 } from "@/hooks/organization/use-task-lifecycle";
 import { openEpicFromList } from "@/lib/commands/actions/open-epic-from-list";
 
+export interface TaskClose {
+  readonly state: TaskLifecycle;
+  /**
+   * False where this task cannot be closed at all: no organization, a host
+   * without it, or a task still local to this computer.
+   */
+  readonly markable: boolean;
+  /** Whether it can be changed right now. While it can't, both calls do nothing. */
+  readonly canChange: boolean;
+  /** Whether a change of this task is on its way, whichever control sent it. */
+  readonly pending: boolean;
+  /** Closes the task, then its tabs in this window. */
+  readonly requestClose: (intent: TaskCloseIntent) => void;
+  /** Opens the task again, then shows its tab. */
+  readonly reopen: () => void;
+}
+
 /**
  * Closing and reopening one task, for every control that offers it.
  *
@@ -20,24 +37,8 @@ import { openEpicFromList } from "@/lib/commands/actions/open-epic-from-list";
  *
  * It doesn't know whether the person may edit the task: the control checks.
  */
-export function useTaskClose(
-  taskId: string,
-  title: string,
-): {
-  readonly state: TaskLifecycle;
-  /**
-   * False where this task cannot be closed at all: no organization, a host
-   * without it, or a task still local to this computer.
-   */
-  readonly markable: boolean;
-  /** Whether it can be changed right now. While it can't, both calls do nothing. */
-  readonly canChange: boolean;
-  /** Closes the task, then its tabs in this window. */
-  readonly requestClose: (intent: TaskCloseIntent) => void;
-  /** Opens the task again, then shows its tab. */
-  readonly reopen: () => void;
-} {
-  const { state, markable, canChange } = useTaskLifecycle(taskId);
+export function useTaskClose(taskId: string, title: string): TaskClose {
+  const { state, markable, canChange, pending } = useTaskLifecycle(taskId);
   const setTaskLifecycle = useSetTaskLifecycle();
   const closeTaskTabs = useCloseTaskTabs();
   const navigate = useNavigate();
@@ -75,5 +76,5 @@ export function useTaskClose(
     title,
   ]);
 
-  return { state, markable, canChange, requestClose, reopen };
+  return { state, markable, canChange, pending, requestClose, reopen };
 }

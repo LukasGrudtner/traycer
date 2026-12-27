@@ -751,6 +751,7 @@ describe("useTaskLifecycle", () => {
       state: "done",
       markable: hostSupport,
       canChange: false,
+      pending: false,
     });
   });
 
@@ -764,6 +765,7 @@ describe("useTaskLifecycle", () => {
       state: "open",
       markable: false,
       canChange: false,
+      pending: false,
     });
 
     act(() => {
@@ -775,6 +777,7 @@ describe("useTaskLifecycle", () => {
         state: "open",
         markable: true,
         canChange: true,
+        pending: false,
       });
     });
   });

@@ -202,6 +202,7 @@ function EpicOrganizationMenu(props: {
         task?.epic?.light?.createdBy === organization.userId ||
         isEditableRole(task?.epic?.permission?.role ?? null)
       }
+      onReopen={null}
       onEditGroup={(anchorId) =>
         useGroupEditorStore.getState().request(anchorId)
       }

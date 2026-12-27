@@ -8,7 +8,8 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LabelDefinition } from "@traycer/protocol/host/organization/schemas";
 import { TabNavigationRouteBridge } from "@/components/layout/bridges/tab-navigation-route-bridge";
 import type { BatchDeleteEpicVariables } from "@/hooks/epic/use-epic-batch-delete-mutation";
@@ -24,6 +25,7 @@ import { epicMutationKeys } from "@/lib/query-keys";
 import { getOpenEpicRegistry } from "@/lib/registries/epic-session-registry";
 import { epicPathname } from "@/lib/routes";
 import { __resetTabNavigationControllerForTesting } from "@/lib/tab-navigation";
+import { useTabRecoveryHistory } from "@/lib/tab-recovery/history";
 import {
   __resetTabSyncCoordinatorForTesting,
   installTabSyncCoordinator,
@@ -84,6 +86,40 @@ async function openOtherTab(): Promise<void> {
   const id = useEpicCanvasStore.getState().openEpicTab("other", "Other");
   showTabs([{ kind: "epic", id }]);
   await goTo(epicPathname({ epicId: "other", tabId: id }));
+}
+
+/** One tab on "task", behind one on another task. Returns the task's tab. */
+async function openTaskTab(): Promise<string> {
+  const canvas = useEpicCanvasStore.getState();
+  const other = canvas.openEpicTab("other", "Other");
+  const task = canvas.openEpicTab("task", "Alpha");
+  showTabs([other, task].map((id) => ({ kind: "epic", id })));
+  await goTo(epicPathname({ epicId: "other", tabId: other }));
+  return task;
+}
+
+/** Opens "task" as one still local to this computer, and returns its session. */
+function openLocalTask() {
+  const { store } = getOpenEpicRegistry().acquireMounted("task", () =>
+    openStoreForTest({
+      epicId: "task",
+      userId: null,
+      factories: {
+        streamClientFactory: () => ({
+          applyUpdate: () => undefined,
+          awareness: () => undefined,
+          applyArtifactRoomUpdate: () => undefined,
+          artifactRoomAwareness: () => undefined,
+          retryMigration: () => undefined,
+          close: () => undefined,
+        }),
+        laneSelection: null,
+      },
+      writeCommand: null,
+    }),
+  );
+  store.setState({ durabilityStatus: "local" });
+  return store;
 }
 
 /** The tasks of the open tabs, in the strip's order. */
@@ -153,11 +189,13 @@ beforeEach(() => {
     stripOrder: [],
     systemTabs: { history: null, settings: null },
   });
+  useTabRecoveryHistory.setState({ entries: [], ready: true });
   router = newRouter();
 });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   getOpenEpicRegistry().disposeAll();
 });
 
@@ -229,6 +267,95 @@ describe("useTaskClose", () => {
         expect(openTasks()).toEqual(["other"]);
         expect(router.state.location.pathname).toMatch(/^\/epics\/other\//);
       });
+    });
+  });
+
+  describe("the tabs it closes", () => {
+    it("records a task's only tab as a single close, once, however often it is asked", async () => {
+      const host = account([]);
+      await openTaskTab();
+      const accept = holdAnswer(host);
+      const { result } = renderClose(host, "Alpha");
+      act(() => {
+        result.current.requestClose("done");
+      });
+      await untilSent(host);
+      await waitFor(() => {
+        expect(result.current).toMatchObject({
+          pending: true,
+          canChange: false,
+        });
+      });
+
+      act(() => {
+        result.current.requestClose("dismissed");
+      });
+      await accept();
+
+      await waitFor(() => {
+        expect(openTasks()).toEqual(["other"]);
+      });
+      await settle();
+      expect(host.state.sent).toHaveLength(1);
+      expect(heldLabels(host)).toEqual(["l-done"]);
+      // A single close comes back in front when the tab is reopened.
+      expect(useTabRecoveryHistory.getState().entries).toMatchObject([
+        { bulk: false },
+      ]);
+      expect(result.current.pending).toBe(false);
+    });
+
+    it.each([
+      { where: "one of them on screen", onScreen: true },
+      { where: "neither on screen", onScreen: false },
+    ])(
+      "closes two tabs as one reopen entry, with $where",
+      async ({ onScreen }) => {
+        const host = account([]);
+        const first = await openTaskTabs();
+        if (onScreen)
+          await goTo(epicPathname({ epicId: "task", tabId: first }));
+        const before = router.state.location.pathname;
+        const { result } = renderClose(host, "Alpha");
+
+        act(() => {
+          result.current.requestClose("done");
+        });
+
+        await waitFor(() => {
+          expect(openTasks()).toEqual(["other"]);
+        });
+        await settle();
+        expect(
+          useTabRecoveryHistory.getState().entries.map(({ items }) => items),
+        ).toEqual([[expect.anything(), expect.anything()]]);
+        // Focus moves only off a tab that was on screen.
+        const after = router.state.location.pathname;
+        if (onScreen) expect(after).toMatch(/^\/epics\/other\//);
+        else expect(after).toBe(before);
+      },
+    );
+
+    it("keeps one with unsynced edits open and says so, and still closes the task", async () => {
+      const host = account([]);
+      await openTaskTab();
+      vi.spyOn(getOpenEpicRegistry(), "hasUnsyncedEdits").mockImplementation(
+        (taskId) => taskId === "task",
+      );
+      const warning = vi.spyOn(toast, "warning");
+      const { result } = renderClose(host, "Alpha");
+
+      act(() => {
+        result.current.requestClose("done");
+      });
+
+      await waitFor(() => {
+        expect(warning.mock.calls.map(([text]) => text)).toEqual([
+          'Kept "Alpha" open with unsynced edits',
+        ]);
+      });
+      expect(openTasks()).toEqual(["other", "task"]);
+      expect(heldLabels(host)).toEqual(["l-done"]);
     });
   });
 
@@ -372,26 +499,7 @@ describe("useTaskClose", () => {
   });
 
   it("does nothing for a task still local to this computer", async () => {
-    getOpenEpicRegistry()
-      .acquireMounted("task", () =>
-        openStoreForTest({
-          epicId: "task",
-          userId: null,
-          factories: {
-            streamClientFactory: () => ({
-              applyUpdate: () => undefined,
-              awareness: () => undefined,
-              applyArtifactRoomUpdate: () => undefined,
-              artifactRoomAwareness: () => undefined,
-              retryMigration: () => undefined,
-              close: () => undefined,
-            }),
-            laneSelection: null,
-          },
-          writeCommand: null,
-        }),
-      )
-      .store.setState({ durabilityStatus: "local" });
+    openLocalTask();
     const host = account([DONE]);
     await openOtherTab();
     const { result } = renderClose(host, "Alpha");
@@ -405,5 +513,26 @@ describe("useTaskClose", () => {
 
     expect(host.state.sent).toEqual([]);
     expect(openTasks()).toEqual(["other"]);
+  });
+
+  it("closes a task once it is no longer local to this computer", async () => {
+    const session = openLocalTask();
+    const host = account([]);
+    const { result } = renderClose(host, "Alpha");
+    expect(result.current.markable).toBe(false);
+
+    act(() => {
+      session.setState({ durabilityStatus: null });
+    });
+    await waitFor(() => {
+      expect(result.current).toMatchObject({ markable: true, canChange: true });
+    });
+    act(() => {
+      result.current.requestClose("done");
+    });
+
+    await waitFor(() => {
+      expect(heldLabels(host)).toEqual(["l-done"]);
+    });
   });
 });
