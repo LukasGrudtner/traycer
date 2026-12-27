@@ -10,10 +10,8 @@ import {
   type ProjectPickedFields,
 } from "@/lib/projects/landing-project-binding";
 import type { JsonContent } from "@traycer/protocol/common/registry";
-import {
-  buildProjectContextBlock,
-  splitProjectContext,
-} from "@/lib/projects/project-context-block";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import { projectContextNameIn } from "@/lib/composer/added-blocks";
 import {
   projectFolderKey,
   type Project,
@@ -449,7 +447,7 @@ export function bindReturnedDraftToTaskProject(
   taskId: string,
   sent: JsonContent,
 ): void {
-  if (draftId === null || splitProjectContext(sent) === null) return;
+  if (draftId === null || projectContextNameIn(sent) === null) return;
   const project = selectActiveTaskProject(useProjectsStore.getState(), taskId);
   const binding = currentBinding(draftId);
   // A project the draft already has is the person's.

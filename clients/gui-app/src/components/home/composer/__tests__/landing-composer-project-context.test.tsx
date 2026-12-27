@@ -23,10 +23,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
-import {
-  buildProjectContextBlock,
-  withProjectContext,
-} from "@/lib/projects/project-context-block";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
 import type { Project, ProjectFolder } from "@/lib/projects/project-model";
 import { useInitialChatHandoffStore } from "@/stores/epics/initial-chat-handoff-store";
 import {
@@ -91,7 +89,7 @@ describe("the project context on a new task", () => {
 
     const sent = await sendMessage(message);
 
-    expect(sent).toEqual(withProjectContext(message, blockOf(PROJECT_A)));
+    expect(sent).toEqual(withAddedBlocks(message, [blockOf(PROJECT_A)]));
     expect(
       Object.values(useInitialChatHandoffStore.getState().handoffs).map(
         (handoff) => handoff.content,
@@ -101,10 +99,10 @@ describe("the project context on a new task", () => {
 
   it("adds its block beside one the person pasted, which is sent as typed", async () => {
     projectDraft("project-a");
-    const pasted = withProjectContext(doc(["ship it"]), blockOf(PROJECT_B));
+    const pasted = withAddedBlocks(doc(["ship it"]), [blockOf(PROJECT_B)]);
 
     expect(await sendMessage(pasted)).toEqual(
-      withProjectContext(pasted, blockOf(PROJECT_A)),
+      withAddedBlocks(pasted, [blockOf(PROJECT_A)]),
     );
   });
 
@@ -150,7 +148,7 @@ describe("the project context on a new task", () => {
     expect(screen.getByTestId(CHIP)).toBeDefined();
     const message = doc(["ship it"]);
     expect(await sendMessage(message)).toEqual(
-      withProjectContext(message, blockOf(PROJECT_B)),
+      withAddedBlocks(message, [blockOf(PROJECT_B)]),
     );
   });
 

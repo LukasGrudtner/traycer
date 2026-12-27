@@ -4,7 +4,7 @@ import {
 } from "@/hooks/organization/organization-context";
 import { batchHeaderTabRecovery } from "@/lib/tab-recovery/history";
 import { useCallback, useMemo, type ReactNode } from "react";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { navigateToTabIntent } from "@/lib/tab-navigation";
 import { readTabStripLayout } from "@/stores/tabs/store";
@@ -15,6 +15,7 @@ import {
 } from "@/stores/tabs/layout";
 import { getHeaderTabs } from "@/stores/tabs/use-header-tabs";
 import {
+  tabEpicId,
   tabMatchesPath,
   tabResolveIntent,
   tabRequiresCloseConfirm,
@@ -37,18 +38,12 @@ export interface CloseTabFlow {
   readonly unsyncedDialog: ReactNode;
 }
 
-export function useCloseTabFlow(): CloseTabFlow {
-  const navigate = useNavigate();
-  const organization = useOrganization();
+/** One confirmed close, and the focus it hands on. */
+function useFinalizeCloseTab(): (tab: HeaderTab) => void {
   const closeTab = useTabCloseCommand();
   const picker = useNeighborTabPicker();
-  const dialog = useUnsyncedCloseDialog();
   const windowsBridge = useWindowsBridge();
-  const activePathname = useRouterState({
-    select: (s) => s.location.pathname,
-  });
-
-  const finalizeCloseTab = useCallback(
+  return useCallback(
     (tab: HeaderTab) => {
       if (windowsBridge !== null && isOnlyBlankStartPage(tab)) {
         void windowsBridge.requestClose(windowsBridge.windowId);
@@ -65,6 +60,116 @@ export function useCloseTabFlow(): CloseTabFlow {
     },
     [closeTab, picker, windowsBridge],
   );
+}
+
+/**
+ * Closes tabs asking nothing: a tab with unsynced edits stays open unless
+ * `confirmed` names it. `last` is closed after the rest, as a single close is,
+ * so focus moves to a tab that is staying. `oneEntry` records them all as one
+ * reopen, which restores them without bringing any to the front.
+ */
+function useCloseTabSet(
+  finalizeCloseTab: (tab: HeaderTab) => void,
+): (
+  members: readonly HeaderTab[],
+  last: HeaderTab | undefined,
+  confirmed: ReadonlySet<string>,
+  oneEntry: boolean,
+) => void {
+  const organization = useOrganization();
+  const closeTab = useTabCloseCommand();
+  return useCallback(
+    (members, last, confirmed, oneEntry) => {
+      const first = splitByUnsyncedEdits(members, confirmed);
+      // Closing a task's last tab takes it out of the group, so closing the
+      // whole group empties it - of everything but the tabs held back.
+      const ungrouped = tasksUngroupedByClose(first.closing, organization);
+      const commit = (): void => {
+        // Asked again after the awaited ungroup, for the reason the single
+        // and the other bulk path share: edits made while that request was
+        // out must hold their tab back too.
+        //
+        // The tab on screen is in that too, but only when it was CLEAN at the
+        // gesture - a dirty one was prompted and the user chose to discard,
+        // and refusing that close would override an answer they gave. A
+        // clean one was never asked, so edits it gained while the ungroup
+        // was out are nobody's decision to discard.
+        const { closing, held } = splitByUnsyncedEdits(
+          first.closing,
+          confirmed,
+        );
+        const close = (): void => {
+          for (const tab of closing) {
+            if (tab === last) continue;
+            closeTab(tab);
+          }
+          if (
+            last !== undefined &&
+            closing.includes(last) &&
+            getHeaderTabs().some((tab) => tabRefKey(tab) === tabRefKey(last))
+          ) {
+            // Capture the neighbor after the other members are gone.
+            finalizeCloseTab(last);
+          }
+        };
+        // Do not keep a global batch open while the dialog waits: unrelated
+        // closes must stay separate. Only confirmed closes run here.
+        if (oneEntry) batchHeaderTabRecovery(close, readTabStripLayout());
+        else close();
+        warnAboutHeldTabs(first.held, false);
+        warnAboutHeldTabs(held, ungrouped.length > 0);
+      };
+      if (ungrouped.length === 0) {
+        commit();
+        return;
+      }
+      void removeTasksFromGroups(organization, ungrouped)
+        .then(commit)
+        .catch(() => undefined);
+    },
+    [closeTab, finalizeCloseTab, organization],
+  );
+}
+
+/**
+ * Closes every tab this window has open on a task, without a prompt, so it
+ * needs no dialog mounted.
+ */
+export function useCloseTaskTabs(): (taskId: string) => void {
+  const router = useRouter();
+  const closeTabSet = useCloseTabSet(useFinalizeCloseTab());
+  return useCallback(
+    (taskId: string) => {
+      const members = getHeaderTabs().filter(
+        (tab) => tabEpicId(tab) === taskId,
+      );
+      // Read now, not at render: the person may have moved on since.
+      const pathname = router.state.location.pathname;
+      // A task's only tab closes as a single close does, on screen or not.
+      const only = members.length === 1;
+      closeTabSet(
+        members,
+        only
+          ? members[0]
+          : members.find((tab) => tabMatchesPath(tab, pathname)),
+        new Set(),
+        !only,
+      );
+    },
+    [closeTabSet, router],
+  );
+}
+
+export function useCloseTabFlow(): CloseTabFlow {
+  const navigate = useNavigate();
+  const organization = useOrganization();
+  const closeTab = useTabCloseCommand();
+  const dialog = useUnsyncedCloseDialog();
+  const finalizeCloseTab = useFinalizeCloseTab();
+  const closeTabSet = useCloseTabSet(finalizeCloseTab);
+  const activePathname = useRouterState({
+    select: (s) => s.location.pathname,
+  });
 
   const requestCloseTab = useCallback(
     (tab: HeaderTab) => {
@@ -174,59 +279,12 @@ export function useCloseTabFlow(): CloseTabFlow {
         active !== undefined && tabRequiresCloseConfirm(active)
           ? new Set([tabRefKey(active)])
           : new Set<string>();
-      const finalize = () => {
-        const first = splitByUnsyncedEdits(members, confirmed);
-        // Closing a task's last tab takes it out of the group, so closing the
-        // whole group empties it - of everything but the tabs held back.
-        const ungrouped = tasksUngroupedByClose(first.closing, organization);
-        const commit = (): void => {
-          // Asked again after the awaited ungroup, for the reason the single
-          // and the other bulk path share: edits made while that request was
-          // out must hold their tab back too.
-          //
-          // The active tab is in that too, but only when it was CLEAN at the
-          // gesture - a dirty one was prompted and the user chose to discard,
-          // and refusing that close would override an answer they gave. A
-          // clean one was never asked, so edits it gained while the ungroup
-          // was out are nobody's decision to discard.
-          const { closing, held } = splitByUnsyncedEdits(
-            first.closing,
-            confirmed,
-          );
-          // Do not keep a global batch open while the dialog waits: unrelated
-          // closes must stay separate. Only confirmed group closes run here.
-          batchHeaderTabRecovery(() => {
-            for (const tab of closing) {
-              if (tab === active) continue;
-              closeTab(tab);
-            }
-            if (
-              active !== undefined &&
-              closing.includes(active) &&
-              getHeaderTabs().some(
-                (tab) => tabRefKey(tab) === tabRefKey(active),
-              )
-            ) {
-              // Capture the neighbor after the other group members are gone.
-              finalizeCloseTab(active);
-            }
-          }, readTabStripLayout());
-          warnAboutHeldTabs(first.held, false);
-          warnAboutHeldTabs(held, ungrouped.length > 0);
-        };
-        if (ungrouped.length === 0) {
-          commit();
-          return;
-        }
-        void removeTasksFromGroups(organization, ungrouped)
-          .then(commit)
-          .catch(() => undefined);
-      };
+      const finalize = () => closeTabSet(members, active, confirmed, true);
       if (active !== undefined && dialog.promptOrConfirm(active, finalize))
         return;
       finalize();
     },
-    [activePathname, closeTab, dialog, finalizeCloseTab, organization],
+    [activePathname, closeTabSet, dialog],
   );
 
   const closeActiveTab = useCallback(() => {

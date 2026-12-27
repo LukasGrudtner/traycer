@@ -14,10 +14,10 @@ import {
 } from "@/components/epic-canvas/renderers/chat-tile-session-state";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import type { ChatActions } from "@/hooks/chats/use-chat-actions";
-import {
-  buildProjectContextBlock,
-  withProjectContext,
-} from "@/lib/projects/project-context-block";
+import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
+import { CARRIED_BLOCKS } from "@/lib/projects/__tests__/project-context-fixtures";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock, MockInstance } from "vitest";
@@ -352,14 +352,18 @@ const AGENT_CONTENT: JsonContent = {
 };
 
 /** A first message as sent from a task in a project. */
-const SENT_IN_PROJECT = withProjectContext(
+const SENT_IN_PROJECT = withAddedBlocks(
   {
     type: "doc",
     content: [
       { type: "paragraph", content: [{ type: "text", text: "ship it" }] },
     ],
   },
-  buildProjectContextBlock(projectFixture({ instructions: "Keep it short." })),
+  [
+    buildProjectContextBlock(
+      projectFixture({ instructions: "Keep it short." }),
+    ),
+  ],
 );
 
 const STRUCTURED_USER_CONTENT: JsonContent = {
@@ -2471,42 +2475,91 @@ describe("<UserMessageBody /> a message sent in a project", () => {
   });
 });
 
+describe("<UserMessageBody /> the blocks added to a message", () => {
+  afterEach(cleanup);
+
+  it.each([
+    {
+      carrying: "both added blocks",
+      blocks: [
+        buildProjectContextBlock(projectFixture({ instructions: "Short." })),
+        buildTaskInstructionsBlock(true),
+      ],
+      rows: ["Project context: Project A", "Task instructions"],
+    },
+    {
+      carrying: "the instruction block alone",
+      blocks: [buildTaskInstructionsBlock(true)],
+      rows: ["Task instructions"],
+    },
+  ])(
+    "shows one closed row for each above the typed text, carrying $carrying",
+    ({ blocks, rows }) => {
+      render(
+        <UserMessageBody
+          actions={null}
+          message={{
+            ...plainUserMessage("unused"),
+            structuredContent: withAddedBlocks(STRUCTURED_USER_CONTENT, blocks),
+          }}
+        />,
+      );
+
+      const closed = screen.getAllByRole("button", { expanded: false });
+      expect(
+        closed
+          .map((row) => row.textContent)
+          .filter((text) => rows.includes(text)),
+      ).toEqual(rows);
+      expect(screen.queryByText(/Added by Traycer/)).toBeNull();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Task instructions" }),
+      );
+
+      expect(screen.getByText(/Added by Traycer/)).not.toBeNull();
+    },
+  );
+});
+
 describe("<UserMessageBody /> copying a message sent in a project", () => {
   afterEach(cleanup);
 
-  it("copies what the person wrote, plain and rich, without the project context", async () => {
-    const clipboard = installRichClipboardMock();
-    try {
-      render(
-        <TooltipProvider>
-          <UserMessageBody
-            actions={null}
-            message={{
-              ...plainUserMessage("unused"),
-              structuredContent: withProjectContext(
-                STRUCTURED_USER_CONTENT,
-                buildProjectContextBlock(
-                  projectFixture({ instructions: "Keep it short." }),
-                ),
-              ),
-            }}
-          />
-        </TooltipProvider>,
-      );
+  it.each(CARRIED_BLOCKS)(
+    "copies what the person wrote alone, carrying $carrying",
+    async ({ carry }) => {
+      const clipboard = installRichClipboardMock();
+      try {
+        render(
+          <TooltipProvider>
+            <UserMessageBody
+              actions={null}
+              message={{
+                ...plainUserMessage("unused"),
+                structuredContent: carry(STRUCTURED_USER_CONTENT),
+              }}
+            />
+          </TooltipProvider>,
+        );
 
-      fireEvent.click(screen.getByLabelText("Copy message"));
+        fireEvent.click(screen.getByLabelText("Copy message"));
 
-      await waitFor(() => {
-        expect(clipboard.write).toHaveBeenCalledTimes(1);
-      });
-      const payload = clipboard.payloads[0];
-      const html = await payload["text/html"].text();
-      expect(parseComposerClipboardHtml(html)).toEqual(STRUCTURED_USER_CONTENT);
-      expect(await payload["text/plain"].text()).not.toContain("Keep it short");
-    } finally {
-      clipboard.restore();
-    }
-  });
+        await waitFor(() => {
+          expect(clipboard.write).toHaveBeenCalledTimes(1);
+        });
+        const payload = clipboard.payloads[0];
+        const html = await payload["text/html"].text();
+        expect(parseComposerClipboardHtml(html)).toEqual(
+          STRUCTURED_USER_CONTENT,
+        );
+        expect(await payload["text/plain"].text()).not.toContain(
+          "Added by Traycer",
+        );
+      } finally {
+        clipboard.restore();
+      }
+    },
+  );
 });
 
 describe("editing a message sent in a project", () => {
@@ -2628,7 +2681,7 @@ describe("editing a message sent in a project", () => {
   afterEach(cleanup);
 
   it("opens on the typed text, with the context as a chip", async () => {
-    await openEditor(withProjectContext(TYPED, sentBlock));
+    await openEditor(withAddedBlocks(TYPED, [sentBlock]));
 
     expect(screen.getByTestId("project-context-chip")).not.toBeNull();
     expect(screen.getByText("ship it")).not.toBeNull();
@@ -2636,14 +2689,14 @@ describe("editing a message sent in a project", () => {
   });
 
   it("saves the project as it is now, not the block that was sent", async () => {
-    await openEditor(withProjectContext(TYPED, sentBlock));
+    await openEditor(withAddedBlocks(TYPED, [sentBlock]));
     const changed = { ...filedProject, instructions: "New rule." };
     act(() => {
       useProjectsStore.setState({ projects: [changed] });
     });
 
     expect(await save()).toEqual(
-      withProjectContext(TYPED, buildProjectContextBlock(changed)),
+      withAddedBlocks(TYPED, [buildProjectContextBlock(changed)]),
     );
   });
 
@@ -2668,7 +2721,7 @@ describe("editing a message sent in a project", () => {
         useProjectsStore.getState().deleteProject({ projectId: "project-a" }),
     ],
   ])("saves only the typed text once %s", async (_name, change) => {
-    await openEditor(withProjectContext(TYPED, sentBlock));
+    await openEditor(withAddedBlocks(TYPED, [sentBlock]));
     act(() => {
       change();
     });
@@ -2677,7 +2730,7 @@ describe("editing a message sent in a project", () => {
   });
 
   it("saves only the typed text once the chip is removed", async () => {
-    await openEditor(withProjectContext(TYPED, sentBlock));
+    await openEditor(withAddedBlocks(TYPED, [sentBlock]));
 
     fireEvent.click(
       screen.getByRole("button", { name: "Leave out project context" }),
@@ -2686,6 +2739,27 @@ describe("editing a message sent in a project", () => {
     expect(screen.queryByTestId("project-context-chip")).toBeNull();
     expect(await save()).toEqual(TYPED);
   });
+
+  const OLD_INSTRUCTIONS =
+    "<task-instructions>\nAdded by Traycer to every new task.\n\nAs an earlier build worded it.\n</task-instructions>";
+
+  it.each([
+    { carrying: "both added blocks", block: sentBlock },
+    { carrying: "the instruction block alone", block: null },
+  ])(
+    "puts the instruction block back as it was sent, carrying $carrying",
+    async ({ block }) => {
+      await openEditor(withAddedBlocks(TYPED, [block, OLD_INSTRUCTIONS]));
+
+      expect(screen.queryByText(/earlier build/)).toBeNull();
+      expect(screen.queryAllByTestId("project-context-chip")).toHaveLength(
+        block === null ? 0 : 1,
+      );
+      expect(await save()).toEqual(
+        withAddedBlocks(TYPED, [block, OLD_INSTRUCTIONS]),
+      );
+    },
+  );
 
   it("adds no context to a message that carried none", async () => {
     await openEditor(TYPED);

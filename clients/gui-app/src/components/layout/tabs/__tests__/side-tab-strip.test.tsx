@@ -69,6 +69,7 @@ import type {
 import type { HostNotificationEntryV23 } from "@traycer/protocol/host/notifications/contracts";
 import {
   __resetAgentActivityStoreForTests,
+  __setAgentActivityPlaneAnsweringForTests,
   __setAgentActivityStateForTests,
 } from "@/stores/agent-activity-store";
 import {
@@ -94,6 +95,7 @@ import {
   useLayoutStore,
 } from "@/stores/layout/layout-store";
 import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
+import { useTaskActivityTimesStore } from "@/stores/layout/task-activity-times-store";
 import { useTaskReviewsStore } from "@/stores/layout/task-reviews-store";
 import { NOTHING_PICKED } from "@/lib/projects/landing-project-binding";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
@@ -180,6 +182,19 @@ vi.mock(
 );
 
 // Motion is off in jsdom (no pane visibility); the easing case turns it on.
+// When the account says each task was last active; no host is mounted to ask.
+const accountTimes = vi.hoisted(
+  (): { tasksById: ReadonlyMap<string, unknown> } => ({
+    tasksById: new Map(),
+  }),
+);
+vi.mock("@/hooks/epic/use-epic-get-task-contexts-query", () => ({
+  useEpicGetTaskContexts: () => ({
+    tasksById: accountTimes.tasksById,
+    localHomedTaskIds: new Set(),
+  }),
+}));
+
 const motion = vi.hoisted((): { enabled: boolean } => ({ enabled: false }));
 vi.mock("@/lib/animation/use-motion-enabled", async (importOriginal) => {
   const actual =
@@ -4179,9 +4194,10 @@ describe("<SideTabStrip />", () => {
       useSideTabStripStore.setState({
         foldedProjectIds: [],
         noProjectFolded: false,
-        openIdleGroupKeys: [],
       });
       useTaskReviewsStore.setState({ reviews: {} });
+      useTaskActivityTimesStore.setState({ times: {} });
+      accountTimes.tasksById = new Map();
       useAppLocalNotificationsStore.getState().deactivateIdentity();
       __resetAgentActivityStoreForTests();
     }
@@ -4189,16 +4205,6 @@ describe("<SideTabStrip />", () => {
     beforeEach(() => {
       resetProjectStores();
       setSideStripView("project");
-      // Most of these tasks are idle: their "N idle" lines are open, so every
-      // row is drawn.
-      useSideTabStripStore.setState({
-        openIdleGroupKeys: [
-          "project:web",
-          "project:api",
-          "project:old",
-          "no-project",
-        ],
-      });
     });
     afterEach(resetProjectStores);
 
@@ -4921,7 +4927,6 @@ describe("<SideTabStrip />", () => {
       async function renderWeb(
         epics: SurfaceNotificationIndicators["epics"],
       ): Promise<void> {
-        useSideTabStripStore.setState({ openIdleGroupKeys: [] });
         openEpicTabs(TITLES);
         useProjectsStore.setState({
           projects: [
@@ -4963,30 +4968,120 @@ describe("<SideTabStrip />", () => {
         );
       }
 
-      it("lists the ones that need the person first, then finished, working and the active idle one, tallies them, and folds the other idle ones", async () => {
+      const LABELS_AND_TABS =
+        '[data-testid^="side-strip-state-"], [role="tab"]';
+
+      function accountSays(times: Readonly<Record<string, number>>): void {
+        accountTimes.tasksById = new Map(
+          Object.entries(times).map(([id, recentAt]) => [id, { recentAt }]),
+        );
+      }
+
+      /** Every machine answers: Beta works, and so do `turns`. */
+      function run(...turns: ReadonlyArray<string>): void {
+        act(() => {
+          __setAgentActivityStateForTests(
+            Object.fromEntries(
+              ["e-beta", ...turns].map((id) => [
+                id,
+                { working: [id], turn: [id] },
+              ]),
+            ),
+            "cloud",
+            "connected",
+          );
+          __setAgentActivityPlaneAnsweringForTests();
+        });
+      }
+
+      it("lists every task under Needs you, Done, Running and Idle, and tallies them", async () => {
         await renderWeb({ "e-delta": WAITING, "e-gamma": DONE });
 
-        expect(inList('[role="tab"]')).toEqual([
+        expect(inList(LABELS_AND_TABS)).toEqual([
+          "side-strip-state-needs-you",
           "tab-epic-e-delta",
+          "side-strip-state-to-review",
           "tab-epic-e-gamma",
+          "side-strip-state-working",
           "tab-epic-e-beta",
+          "side-strip-state-idle",
           "tab-epic-e-alpha",
+          "tab-epic-e-echo",
         ]);
+        expect(
+          ["needs-you", "to-review", "working", "idle"].map(
+            (state) =>
+              screen.getByTestId(`side-strip-state-${state}`).textContent,
+          ),
+        ).toEqual(["Needs you", "Done", "Running", "Idle"]);
         expect(
           within(screen.getByTestId("side-strip-project-header-web")).getByRole(
             "img",
             { name: "1 needs you, 1 done, 1 working" },
           ),
         ).toBeDefined();
-        expect(screen.getByTestId("tab-epic-e-gamma").textContent).toContain(
-          "Done",
-        );
+      });
 
-        fireEvent.click(screen.getByRole("button", { name: "1 idle" }));
+      it("lists the most recently active first, by the account's times", async () => {
+        accountSays({ "e-alpha": 1, "e-gamma": 3, "e-delta": 4, "e-echo": 2 });
+        await renderWeb({});
 
-        expect(inList('[role="tab"]').slice(-2)).toEqual([
-          "tab-epic-e-alpha",
+        expect(inList('[role="tab"]')).toEqual([
+          "tab-epic-e-beta",
+          "tab-epic-e-delta",
+          "tab-epic-e-gamma",
           "tab-epic-e-echo",
+          "tab-epic-e-alpha",
+        ]);
+      });
+
+      it("puts a task that starts or stops here above the ones the account knows of", async () => {
+        accountSays({
+          "e-alpha": 4,
+          "e-beta": 5,
+          "e-gamma": 3,
+          "e-delta": 2,
+          "e-echo": 1,
+        });
+        await renderWeb({});
+        run();
+
+        run("e-echo");
+        expect(inList('[role="tab"]').slice(0, 2)).toEqual([
+          "tab-epic-e-echo",
+          "tab-epic-e-beta",
+        ]);
+
+        run();
+        expect(inList(LABELS_AND_TABS).slice(2)).toEqual([
+          "side-strip-state-idle",
+          "tab-epic-e-echo",
+          "tab-epic-e-alpha",
+          "tab-epic-e-gamma",
+          "tab-epic-e-delta",
+        ]);
+      });
+
+      it("keeps a task that starts under the pointer in its place until the pointer leaves", async () => {
+        accountSays({
+          "e-alpha": 4,
+          "e-beta": 5,
+          "e-gamma": 3,
+          "e-delta": 2,
+          "e-echo": 1,
+        });
+        await renderWeb({});
+        run();
+        const before = inList(LABELS_AND_TABS);
+
+        fireEvent.pointerOver(screen.getByTestId("tab-epic-e-delta"));
+        run("e-delta");
+        expect(inList(LABELS_AND_TABS)).toEqual(before);
+
+        fireEvent.pointerLeave(screen.getByTestId("header-tab-strip-scroll"));
+        expect(inList('[role="tab"]').slice(0, 2)).toEqual([
+          "tab-epic-e-delta",
+          "tab-epic-e-beta",
         ]);
       });
 
@@ -5003,10 +5098,10 @@ describe("<SideTabStrip />", () => {
           within(gamma).getByRole("button", { name: "Mark Gamma reviewed" }),
         );
 
-        expect(screen.queryByTestId("tab-epic-e-gamma")).toBeNull();
+        expect(gamma.textContent).not.toContain("Failed");
+        expect(screen.queryByTestId("side-strip-state-to-review")).toBeNull();
         // Marking it opened nothing.
         expect(activeTab()).toBe("tab-epic-e-alpha");
-        expect(screen.getByRole("button", { name: "3 idle" })).toBeDefined();
       });
 
       it("marks the notification of an unread finish read with its Mark reviewed", async () => {
@@ -5035,7 +5130,7 @@ describe("<SideTabStrip />", () => {
         expect(
           useAppLocalNotificationsStore.getState().byId.failure.readAt,
         ).not.toBeNull();
-        expect(screen.queryByTestId("tab-epic-e-gamma")).toBeNull();
+        expect(screen.queryByTestId("side-strip-state-to-review")).toBeNull();
       });
 
       it("drops a kept outcome when the task runs again", async () => {

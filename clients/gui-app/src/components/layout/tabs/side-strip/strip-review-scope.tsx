@@ -23,18 +23,21 @@ import {
   withKeptReviews,
 } from "./strip-task-reviews";
 import type { ToReviewRow } from "./strip-sections";
+import { useRecordTaskActivity } from "./use-record-task-activity";
 
 /**
  * The By project view's sections: a finished task stays in To review after it
  * is opened, until the person marks it reviewed or it runs again. Records the
- * finishes and gives the rows their "Mark reviewed". Mount it under the strip's
- * `StripSectionsScope`, whose own sections the counts outside the list keep.
+ * finishes and when each task was last active, and gives the rows their "Mark
+ * reviewed". Mount it under the strip's `StripSectionsScope`, whose own sections
+ * the counts outside the list keep.
  */
 export function StripReviewScope(props: {
   readonly children: ReactNode;
 }): ReactNode {
   const unread = use(StripSectionsContext);
   const reviews = useTaskReviewsStore((state) => state.reviews);
+  useRecordTaskActivity(unread);
   const sections = useMemo(
     () => withKeptReviews(unread, reviews),
     [unread, reviews],

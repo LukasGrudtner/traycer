@@ -13,10 +13,10 @@ import { useMotionEnabled } from "@/lib/animation/use-motion-enabled";
 import type { Project } from "@/lib/projects/project-model";
 import { cn } from "@/lib/utils";
 import {
-  projectGroupKey,
   useSideTabStripStore,
   type SideTabStripState,
 } from "@/stores/layout/side-tab-strip-store";
+import { useTaskActivityTimesStore } from "@/stores/layout/task-activity-times-store";
 import { useTabVisualOrderStore } from "@/stores/tabs/tab-visual-order-store";
 import type { TabStripController } from "../tab-strip-controller";
 import { revealSelectedMember } from "../use-strip-scroller";
@@ -29,8 +29,6 @@ import type { SideStripHandlers } from "./side-strip-item-input";
 import { SideStripItem } from "./side-strip-item";
 import {
   SIDE_STRIP_CURRENT_PROJECT_CLASS,
-  SIDE_STRIP_IDLE_FOLD_CLASS,
-  SIDE_STRIP_NESTED_ROW_CLASS,
   SIDE_STRIP_PROJECT_CHEVRON_SLOT_CLASS,
   SIDE_STRIP_PROJECT_GROUP_CLASS,
   SIDE_STRIP_PROJECT_HEADER_CLASS,
@@ -46,17 +44,23 @@ import {
 } from "./strip-project-groups";
 import type { StripItemTabs } from "./strip-item-tabs";
 import {
-  byUrgency,
+  byStateAndRecency,
   entriesByItemOf,
-  idleFoldOf,
+  recencyByItemOf,
+  stateRunsOf,
   stateTallyOf,
   type StripEntriesByItem,
   type StripStateTally,
 } from "./strip-project-states";
 import { StripRowIndentContext } from "./strip-row-indent";
 import { StripRowMotion } from "./strip-row-motion";
-import { holdInPlace, useStripSectionHolds } from "./strip-section-hold";
+import {
+  holdInPlace,
+  useHeldRecency,
+  useStripSectionHolds,
+} from "./strip-section-hold";
 import { StripSectionsContext } from "./strip-sections-context";
+import { StripStateLabel } from "./strip-state-label";
 import { StripStateTallyMarks } from "./strip-state-tally";
 import { useSideFixedRowsDrawn } from "./use-side-fixed-rows-drawn";
 import { useStripProjectGroups } from "./use-strip-project-groups";
@@ -71,9 +75,9 @@ import { useStripProjectGroups } from "./use-strip-project-groups";
  * it, as a collapsed label's tabs do in Tabs only.
  *
  * In a group the tasks that need the person come first, then the finished, the
- * working and the idle, which fold to a count, and a task that changes state
- * moves there as it does in the Activity view: not from under the pointer. Each
- * header tallies its tasks' states.
+ * running and the idle, each under its label with the most recent first, and a
+ * task that changes state moves there as it does in the Activity view: not from
+ * under the pointer. Each header tallies its tasks' states.
  *
  * A header folds its rows away, and the group that holds the active tab is
  * marked. A tab that becomes active, or moves to another group while active,
@@ -97,9 +101,14 @@ export function SideStripProjectRows(props: {
     () => entriesByItemOf(holdInPlace(sections, holds)),
     [sections, holds],
   );
+  const times = useTaskActivityTimesStore((state) => state.times);
+  const recency = useHeldRecency(
+    useMemo(() => recencyByItemOf(entries, times), [entries, times]),
+    holds,
+  );
   const groups = useMemo(
-    () => byUrgency(unsorted, entries),
-    [unsorted, entries],
+    () => byStateAndRecency(unsorted, entries, recency),
+    [unsorted, entries, recency],
   );
   const placements = useMemo(
     () => new Map([...entries].map(([id, entry]) => [id, entry.section])),
@@ -222,8 +231,9 @@ function storeFold(group: HeadedProjectGroup, folded: boolean): void {
 }
 
 function keyOf(group: StripProjectGroup): string {
-  if (group.kind === "other") return group.kind;
-  return projectGroupKey(group.kind === "project" ? group.project.id : null);
+  return group.kind === "project"
+    ? `${group.kind}:${group.project.id}`
+    : group.kind;
 }
 
 /** A project's run, or the tasks in none under their own header. */
@@ -318,19 +328,15 @@ function ProjectGroupRun(
   );
 }
 
-/** A group's rows, its idle tasks behind their "N idle" line. */
+/** A group's rows, its tasks under a label for each state. */
 function ProjectGroupItems(
   props: ProjectGroupProps & {
-    /** Under a header, where the "N idle" line starts too. */
+    /** Under a header, where the labels start too. */
     readonly indented: boolean;
   },
 ): ReactNode {
   const { group, variant, memberOffsets, entries, controller, handlers } =
     props;
-  const groupKey = keyOf(group);
-  const idleOpen = useSideTabStripStore((state) =>
-    state.openIdleGroupKeys.includes(groupKey),
-  );
   // The tabs that are not tasks have no states.
   const states = group.kind === "other" ? null : entries;
   const row = (item: StripItemTabs): ReactNode => {
@@ -353,58 +359,21 @@ function ProjectGroupItems(
       />
     );
   };
-  // The rail draws every tile.
+  // The rail has no room for a label.
   if (states === null || variant === "collapsed") return group.items.map(row);
-  const { shown, idle } = idleFoldOf(
-    group.items,
-    states,
-    idleOpen ? null : { activeItemId: controller.activeItemId },
-  );
-  return (
-    <>
-      {shown.map(row)}
-      {idle.length === 0 ? null : (
-        <IdleFoldLine
-          count={idle.length}
-          open={idleOpen}
-          indented={props.indented}
-          onToggle={() => {
-            useSideTabStripStore
-              .getState()
-              .setIdleGroupOpen(groupKey, !idleOpen);
-          }}
-        />
-      )}
-      {idleOpen ? idle.map(row) : null}
-    </>
-  );
-}
-
-/** "N idle", which opens and closes the group's idle tasks under it. */
-function IdleFoldLine(props: {
-  readonly count: number;
-  readonly open: boolean;
-  readonly indented: boolean;
-  readonly onToggle: () => void;
-}): ReactNode {
-  return (
-    <button
-      type="button"
-      data-testid="side-strip-idle-fold"
-      aria-expanded={props.open}
-      onClick={props.onToggle}
-      className={cn(
-        SIDE_STRIP_IDLE_FOLD_CLASS,
-        props.indented ? SIDE_STRIP_NESTED_ROW_CLASS : "ps-2",
-      )}
-    >
-      <ChevronRight
-        aria-hidden
-        className={cn("size-3 shrink-0", props.open && "rotate-90")}
-      />
-      {props.count} idle
-    </button>
-  );
+  // One list, so a row that changes state moves and keeps what is open in it.
+  return stateRunsOf(group.items, states).flatMap(({ section, items }) => [
+    ...(section === null
+      ? []
+      : [
+          <StripStateLabel
+            key={`state:${section}`}
+            section={section}
+            indented={props.indented}
+          />,
+        ]),
+    ...items.map(row),
+  ]);
 }
 
 /** A group's header, which is not a tab: the arrows pass it. */

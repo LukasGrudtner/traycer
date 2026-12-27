@@ -1,6 +1,6 @@
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { extractPlainTextFromComposerJSONContent } from "@/lib/composer/tiptap-json-content";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import { splitAddedBlocks } from "@/lib/composer/added-blocks";
 import {
   MINIMAP_TRACK_END_HIT_PADDING,
   MINIMAP_TRACK_ITEM_SPACING,
@@ -319,7 +319,7 @@ function isHumanUserRow(row: TranscriptListRow): boolean {
   );
 }
 
-/** What the person wrote, without a first message's project context. */
+/** What the person wrote, without the blocks added to their message. */
 function writtenText(message: {
   readonly content: string;
   readonly structuredContent: JsonContent | null;
@@ -327,8 +327,8 @@ function writtenText(message: {
   const split =
     message.structuredContent === null
       ? null
-      : splitProjectContext(message.structuredContent);
-  return split === null
+      : splitAddedBlocks(message.structuredContent);
+  return split === null || split.blocks.length === 0
     ? message.content
     : extractPlainTextFromComposerJSONContent(split.rest);
 }

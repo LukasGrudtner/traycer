@@ -932,6 +932,17 @@ export function useRegisteredEpicPermissionRole(
  * off while the comment-room gate still shows the epic as available.
  */
 export function useRegisteredEpicLocalHome(epicId: string | null): boolean {
+  return useEpicLocalHome(epicId, false);
+}
+
+/**
+ * {@link useRegisteredEpicLocalHome} for a surface that knows something of a
+ * task with no open session: `withoutSession` answers for that case.
+ */
+export function useEpicLocalHome(
+  epicId: string | null,
+  withoutSession: boolean,
+): boolean {
   const registry = getOpenEpicRegistry();
   const handle = useSyncExternalStore(
     (listener) => registry.subscribe(listener),
@@ -940,7 +951,7 @@ export function useRegisteredEpicLocalHome(epicId: string | null): boolean {
   );
   return useSyncExternalStore(
     (listener) => handle?.store.subscribe(listener) ?? noopSubscribe,
-    () => isLocalHomedEpicHandle(handle),
+    () => (handle === null ? withoutSession : isLocalHomedEpicHandle(handle)),
     () => false,
   );
 }

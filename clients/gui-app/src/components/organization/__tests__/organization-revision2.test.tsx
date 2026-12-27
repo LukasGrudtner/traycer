@@ -55,6 +55,7 @@ const state = vi.hoisted(() => {
     Promise.resolve(),
   );
   const organization = {
+    client: { getActiveHostId: () => null },
     supported: true,
     hostSupport: true as boolean | null,
     userId: "user-1",
@@ -370,7 +371,8 @@ describe("organization Revision 2", () => {
     const launcher = screen.getByRole("button", { name: "Organize Task" });
     launcher.focus();
     await user.keyboard("{Enter}");
-    // Past Labels and Project.
+    // Past Mark as done, Labels and Project.
+    await user.keyboard("{ArrowDown}");
     await user.keyboard("{ArrowDown}");
     await user.keyboard("{ArrowDown}");
     await user.keyboard("{ArrowRight}");
@@ -407,6 +409,7 @@ describe("organization Revision 2", () => {
             taskId="task-1"
             canEdit
             title="Task"
+            localHomed={false}
             onEditGroup={null}
           />
         </ContextMenuContent>
@@ -943,6 +946,7 @@ describe("TaskOrganizationMenu while the host connection is not ready", () => {
             taskId="task-1"
             canEdit
             title="Task"
+            localHomed={false}
             onEditGroup={null}
           />
         </ContextMenuContent>

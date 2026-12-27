@@ -135,7 +135,11 @@ import { useStableValue } from "@/hooks/ui/use-stable-value";
 import { withholdUnpaintedRows } from "@/components/chat/chat-special-segment";
 import { foldBackgroundEventRows } from "@/stores/chats/background-event-fold";
 import type { ChatMessageActions } from "@/components/chat/chat-message";
-import type { NextStepActionHandler } from "@/components/chat/segments/next-steps-action-group";
+import type {
+  NextStepActionHandler,
+  NextStepTaskMark,
+} from "@/components/chat/segments/next-steps-action-group";
+import { useTaskDone } from "@/hooks/organization/use-task-done";
 import type {
   ChatComposerSideChatInput,
   ChatComposerSubmitInput,
@@ -491,6 +495,26 @@ export function ChatTile(props: ChatTileProps) {
  * needs from above the handle branch. See `ChatLoadWait` for why it lives
  * here and not in the body.
  */
+/** Marking the chat's task, `null` where it cannot be marked at all. */
+function useNextStepTaskMark(epicId: string): NextStepTaskMark | null {
+  const { done, markable, canChange, setDone } = useTaskDone(epicId);
+  // Labelling a task takes the same role as in its menu.
+  const canEdit = isEditableRole(useEpicPermissionRole());
+  return useMemo(
+    () =>
+      markable
+        ? {
+            done,
+            canChange: canChange && canEdit,
+            markDone: () => {
+              void setDone(true);
+            },
+          }
+        : null,
+    [markable, done, canChange, canEdit, setDone],
+  );
+}
+
 /**
  * Whether this viewer's epic role can create agents - the gate the dead-tile
  * banner draws Clone agent on. The live tile reads it once, into its
@@ -3736,12 +3760,14 @@ function useChatTileSessionViewModel(
       submitThroughRebindGate,
     ],
   );
+  const taskMark = useNextStepTaskMark(currentEpicId);
   const nextStepActions = useMemo(
     () => ({
       canSend: canSendNextStep,
       onSend: sendNextStep,
+      taskMark,
     }),
-    [canSendNextStep, sendNextStep],
+    [canSendNextStep, sendNextStep, taskMark],
   );
   // Implement-plan is a submit like any next-step, so it takes the SAME
   // eligibility rule at every point: the button (`canSend` below), this click

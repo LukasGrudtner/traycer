@@ -6,7 +6,8 @@ import {
 } from "@testing-library/react";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { useProjectsStore } from "@/stores/projects/projects-store";
-import { withProjectContext } from "@/lib/projects/project-context-block";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { ChatMessageDelivery } from "@traycer/protocol/host/agent/gui/message-delivery";
@@ -285,7 +286,10 @@ describe("useChatMessageDeliveryRestoreDriver: merges with the composer draft", 
     );
   });
 
-  it("merges around a project context block that trails the restored command", () => {
+  it.each([
+    { carrying: "both added blocks", context: true },
+    { carrying: "the instruction block alone", context: false },
+  ])("merges around $carrying trailing the restored command", ({ context }) => {
     const harness = createHarness();
     handles.push(harness.handle);
     const callbacks = harness.callbacks();
@@ -296,10 +300,12 @@ describe("useChatMessageDeliveryRestoreDriver: merges with the composer draft", 
       .replaceDraft(CHAT_ID, typedDraft("my typed draft"), null);
     emitSnapshot(callbacks, {
       messageDelivery: withdrawnDelivery("message-1", 1, {
-        restore: withProjectContext(
-          command,
-          "<project-context>\nIntro.\n\n# Project: Project A\n</project-context>",
-        ),
+        restore: withAddedBlocks(command, [
+          context
+            ? "<project-context>\nIntro.\n\n# Project: Project A\n</project-context>"
+            : null,
+          buildTaskInstructionsBlock(true),
+        ]),
       }),
     });
 
@@ -312,7 +318,7 @@ describe("useChatMessageDeliveryRestoreDriver: merges with the composer draft", 
     );
     expect(
       useComposerDraftStore.getState().drafts[CHAT_ID]?.projectContextProjectId,
-    ).toBe("project-a");
+    ).toBe(context ? "project-a" : null);
   });
 
   it("keeps an attachment-only draft after the restored prompt - an image cannot be retyped", () => {

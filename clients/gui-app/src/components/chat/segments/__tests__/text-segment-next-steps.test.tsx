@@ -197,7 +197,7 @@ describe("TextSegment next steps rendering", () => {
         findUnitId={null}
         markdown={COMPLETE_BLOCK}
         isStreaming={false}
-        nextStepActions={{ canSend: true, onSend: () => true }}
+        nextStepActions={{ canSend: true, onSend: () => true, taskMark: null }}
       />,
     );
 
@@ -239,7 +239,7 @@ describe("TextSegment next steps rendering", () => {
           "\n",
         )}
         isStreaming={false}
-        nextStepActions={{ canSend: true, onSend: () => true }}
+        nextStepActions={{ canSend: true, onSend: () => true, taskMark: null }}
       />,
     );
 
@@ -265,7 +265,7 @@ describe("TextSegment next steps rendering", () => {
         findUnitId={null}
         markdown={COMPLETE_BLOCK.replace("\n</TRAYCER_NEXT_STEPS>", "")}
         isStreaming
-        nextStepActions={{ canSend: true, onSend: () => true }}
+        nextStepActions={{ canSend: true, onSend: () => true, taskMark: null }}
       />,
     );
 
@@ -282,7 +282,7 @@ describe("TextSegment next steps rendering", () => {
         findUnitId={null}
         markdown={COMPLETE_BLOCK}
         isStreaming={false}
-        nextStepActions={{ canSend: true, onSend }}
+        nextStepActions={{ canSend: true, onSend, taskMark: null }}
       />,
     );
 
@@ -320,7 +320,7 @@ describe("TextSegment next steps rendering", () => {
         findUnitId={null}
         markdown={COMPLETE_BLOCK}
         isStreaming={false}
-        nextStepActions={{ canSend: true, onSend }}
+        nextStepActions={{ canSend: true, onSend, taskMark: null }}
       />,
     );
 
@@ -348,7 +348,7 @@ describe("TextSegment next steps rendering", () => {
           "</TRAYCER_NEXT_STEPS>",
         ].join("\n")}
         isStreaming={false}
-        nextStepActions={{ canSend: true, onSend: () => true }}
+        nextStepActions={{ canSend: true, onSend: () => true, taskMark: null }}
       />,
     );
 
@@ -363,7 +363,7 @@ describe("TextSegment next steps rendering", () => {
         findUnitId={null}
         markdown={COMPLETE_BLOCK}
         isStreaming={false}
-        nextStepActions={{ canSend: true, onSend: () => true }}
+        nextStepActions={{ canSend: true, onSend: () => true, taskMark: null }}
       />,
     );
 
@@ -380,7 +380,7 @@ describe("TextSegment next steps rendering", () => {
         findUnitId={null}
         markdown="<TRAYCER_NEXT_STEPS"
         isStreaming
-        nextStepActions={{ canSend: true, onSend: () => true }}
+        nextStepActions={{ canSend: true, onSend: () => true, taskMark: null }}
       />,
     );
 
