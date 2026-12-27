@@ -4,11 +4,11 @@
  */
 import { describe, expect, it } from "vitest";
 import type { TaskReview } from "@/stores/layout/task-reviews-store";
-import type { StripTaskRow } from "../strip-sections";
+import type { StripSectionGroup, StripTaskRow } from "../strip-sections";
 import {
   finishedTasksOf,
+  projectSectionsOf,
   settledReviews,
-  withKeptReviews,
 } from "../strip-task-reviews";
 import {
   finished,
@@ -20,6 +20,7 @@ import {
 
 const KEPT: TaskReview = { outcome: "done", at: 10, reviewed: false };
 const REVIEWED: TaskReview = { ...KEPT, reviewed: true };
+const FAILED: TaskReview = { outcome: "failed", at: 10, reviewed: false };
 
 describe("settledReviews", () => {
   interface Case {
@@ -82,6 +83,12 @@ describe("settledReviews", () => {
     ).toEqual({ b: { outcome: "done", at: 1, reviewed: false } });
   });
 
+  it("records a failure the person watched, which still waits on them", () => {
+    expect(
+      settledReviews({}, sectionsOf([{ a: finished("failed", 10) }]), "a"),
+    ).toEqual({ a: FAILED });
+  });
+
   it("keeps a finish of a task with no open tab", () => {
     expect(
       settledReviews({ closed: KEPT }, sectionsOf([{ a: WORKING }]), null),
@@ -89,31 +96,49 @@ describe("settledReviews", () => {
   });
 });
 
-describe("withKeptReviews", () => {
-  it("puts the read task of an unreviewed finish back in To review, and a split by its more urgent half", () => {
-    const sections = sectionsOf([
-      { a: WORKING, b: IDLE },
-      { c: IDLE },
-      { d: IDLE },
+describe("projectSectionsOf", () => {
+  function shownOf(sections: ReadonlyArray<StripSectionGroup>) {
+    return sections.map((group) => [
+      group.section,
+      group.entries.map((entry) => entry.kind === "tabs" && entry.itemId),
     ]);
+  }
 
-    const kept = withKeptReviews(sections, { b: KEPT, c: KEPT, d: REVIEWED });
+  it("keeps an opened failure until it is reviewed, and an opened done not at all", () => {
+    const shown = projectSectionsOf(
+      sectionsOf([{ a: WORKING, b: IDLE }, { c: IDLE }, { d: IDLE }]),
+      { b: FAILED, c: KEPT, d: { ...FAILED, reviewed: true } },
+    );
 
-    expect(
-      kept.map((group) => [
-        group.section,
-        group.entries.map((entry) => entry.kind === "tabs" && entry.itemId),
-      ]),
-    ).toEqual([
-      ["to-review", ["a+b", "c"]],
-      ["idle", ["d"]],
+    expect(shownOf(shown)).toEqual([
+      ["to-review", ["a+b"]],
+      ["idle", ["c", "d"]],
     ]);
-    expect([...finishedTasksOf(kept).keys()]).toEqual(["b", "c"]);
+    expect([...finishedTasksOf(shown).keys()]).toEqual(["b"]);
   });
 
-  it("returns the sections themselves with nothing to keep", () => {
+  it.each([
+    { outcome: "done", section: "working" },
+    { outcome: "failed", section: "to-review" },
+  ] as const)(
+    "shows a $outcome task whose other work goes on as $section",
+    ({ outcome, section }) => {
+      const row: StripTaskRow = {
+        section: "to-review",
+        outcome,
+        at: 10,
+        agents: { turn: 0, background: 1, coverage: "covered" },
+      };
+
+      expect(shownOf(projectSectionsOf(sectionsOf([{ a: row }]), {}))).toEqual([
+        [section, ["a"]],
+      ]);
+    },
+  );
+
+  it("returns the sections themselves with nothing to change", () => {
     const sections = sectionsOf([{ a: WORKING }, { b: IDLE }]);
 
-    expect(withKeptReviews(sections, { a: KEPT, b: REVIEWED })).toBe(sections);
+    expect(projectSectionsOf(sections, { a: FAILED, b: KEPT })).toBe(sections);
   });
 });

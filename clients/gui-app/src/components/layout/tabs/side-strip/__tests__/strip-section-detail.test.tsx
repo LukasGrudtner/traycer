@@ -4,6 +4,7 @@ import {
   PairNeedsYouDetail,
   PairToReviewDetail,
 } from "../strip-section-detail";
+import { NO_LIVE_AGENTS } from "../side-tab-live-agents";
 import type { NeedsYouRow, ToReviewRow } from "../strip-sections";
 
 const MINUTE_MS = 60_000;
@@ -35,6 +36,7 @@ function toReview(
     section: "to-review",
     outcome,
     at: Date.now() - minutesAgo * MINUTE_MS,
+    agents: NO_LIVE_AGENTS,
   };
 }
 

@@ -44,11 +44,11 @@ function shownAfterGlyph(since: number): ReadonlyArray<string | null> {
 
 describe("StripAgentRow's elapsed time", () => {
   it.each([
-    ["under a minute", 30_000, "<1m"],
+    ["under a minute", 30_000, "now"],
     ["minutes", 12 * MINUTE_MS, "12m"],
-    ["hours and minutes", 2 * HOUR_MS + 5 * MINUTE_MS, "2h 5m"],
+    ["hours, the minutes dropped", 2 * HOUR_MS + 59 * MINUTE_MS, "2h"],
     ["a day, not 24 hours", 24 * HOUR_MS, "1d"],
-    ["days, the minutes dropped", 3 * 24 * HOUR_MS + 5 * HOUR_MS, "3d"],
+    ["days, the hours dropped", 3 * 24 * HOUR_MS + 5 * HOUR_MS, "3d"],
   ])("reads %s as %s", (_name, elapsedMs, expected) => {
     expect(shownAfterGlyph(NOW - elapsedMs)).toEqual(["Runs", expected]);
   });

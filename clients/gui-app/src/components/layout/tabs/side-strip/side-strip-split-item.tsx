@@ -53,6 +53,7 @@ import {
   SIDE_SPLIT_HALF_EMPTY_CLASS,
 } from "./side-strip-tokens";
 import { StripAgentGroup } from "./strip-agent-group";
+import { StripReviewContext } from "./strip-review-context";
 import { PairNeedsYouDetail, PairToReviewDetail } from "./strip-section-detail";
 import { needsYouLineOf } from "./strip-section-row";
 import {
@@ -74,8 +75,8 @@ import { NO_LIVE_AGENTS } from "./side-tab-live-agents";
 /**
  * A split pair: one reorder frame (the split's drop slot, never a merge target)
  * around one row of the split icon and two halves, each a tab of its own. The
- * icon is the top bar's split actions button. In the Activity and By project
- * views the row draws its halves' Needs you or To review line. In the Activity
+ * icon is the top bar's split actions button. In the Activity view the row draws
+ * its halves' Needs you or To review line. In the Activity
  * view each half's agents follow it, the left half's first, under a caption naming that half when
  * both halves list agents.
  */
@@ -175,6 +176,8 @@ export function SideSplitItem(
   };
   const quickActionsTab = memberTab(item.left) ?? memberTab(item.right);
   const expanded = props.variant === "expanded";
+  // In the By project view each half's mark says its state.
+  const marked = use(StripReviewContext) !== null;
   const halves = [
     { row: leftSection, group: leftGroup },
     { row: rightSection, group: rightGroup },
@@ -227,7 +230,7 @@ export function SideSplitItem(
         left={member("left")}
         right={member("right")}
         detail={
-          expanded ? (
+          expanded && !marked ? (
             <PairDetail needsYou={needsYou} toReview={toReview} />
           ) : null
         }
@@ -265,7 +268,7 @@ export function SideSplitItem(
 }
 
 /**
- * The pair's second line in the Activity and By project views: its Needs you line while a half
+ * The pair's second line in the Activity view: its Needs you line while a half
  * needs the person, else its To review line while a half is unread, else none.
  */
 function PairDetail(props: {
@@ -449,7 +452,7 @@ function SideFillableMember(
       hoverCardBody={label}
       hoverCardOnOverflow={false}
       leaderBadge={null}
-      review={null}
+      mark={null}
       close={null}
       dropIndicator={props.dropIndicator}
       pairPreview={null}

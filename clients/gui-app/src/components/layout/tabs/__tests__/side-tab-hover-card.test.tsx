@@ -143,7 +143,12 @@ describe("RailSectionCard", () => {
       <RailSectionCard
         title="Fix login"
         projectTaskId="epic-filed"
-        row={{ section: "to-review", outcome: "done", at: null }}
+        row={{
+          section: "to-review",
+          outcome: "done",
+          at: null,
+          agents: NO_LIVE_AGENTS,
+        }}
       />,
     );
 
