@@ -45,6 +45,12 @@ interface ResolvedFolder {
   readonly summary: WorktreeWorkspaceSummaryV14;
 }
 
+interface SourceInput extends ResolvedFolder {
+  readonly client: HostClient<HostRpcRegistry>;
+  readonly computer: string;
+  readonly project: Project;
+}
+
 interface Failed {
   readonly kind: "failed";
   readonly reason: string;
@@ -103,7 +109,13 @@ export async function taskStartFolders(input: {
       entries.push({ kind: "local", ...base });
       continue;
     }
-    const start = sourceBranch(project, { folder, summary });
+    const start = await sourceBranch({
+      client: input.client,
+      computer,
+      project,
+      folder,
+      summary,
+    });
     if (start.kind === "failed") return start;
     const name =
       asked ??
@@ -188,21 +200,54 @@ async function readFolders(
 }
 
 /** The branch a Git folder's new worktree starts from. */
-function sourceBranch(
-  project: Project,
-  { folder, summary }: ResolvedFolder,
-): { readonly kind: "source"; readonly source: string } | Failed {
-  const saved = projectSource(project, folder.hostId, folder.workspacePath);
-  const source = saved ?? newWorktreeSource(summary);
+async function sourceBranch(
+  input: SourceInput,
+): Promise<{ readonly kind: "source"; readonly source: string } | Failed> {
+  const { folder, summary } = input;
+  const saved = await savedSource(input);
+  if (saved.kind === "failed") return saved;
+  const source = saved.source ?? newWorktreeSource(summary);
   if (source === null) {
     return failed(`The folder ${folder.name} has no branch to start from.`);
   }
   // A saved branch other than the checked-out one has its own commits.
-  const needsCommit = saved === null || saved === mainCheckoutBranch(summary);
+  const needsCommit =
+    saved.source === null || saved.source === mainCheckoutBranch(summary);
   if (needsCommit && !mainCheckoutHasCommit(summary)) {
     return failed(`The folder ${folder.name} has no commit to start from.`);
   }
   return { kind: "source", source };
+}
+
+/**
+ * The branch the project's defaults name for the folder, `null` when they name
+ * none or it has since been deleted.
+ */
+async function savedSource(
+  input: SourceInput,
+): Promise<
+  { readonly kind: "saved"; readonly source: string | null } | Failed
+> {
+  const { client, computer, project, folder, summary } = input;
+  const named = projectSource(project, folder.hostId, folder.workspacePath);
+  const seen =
+    named === null ||
+    named === summary.mainBranch ||
+    summary.worktrees.some((worktree) => worktree.branch === named);
+  if (seen) return { kind: "saved", source: named };
+  const listed = await client
+    .request("worktree.listBranches", {
+      workspacePath: folder.workspacePath,
+      includeRemote: true,
+    })
+    .catch(() => null);
+  if (listed === null) {
+    return failed(
+      `Could not read the branches of ${folder.name} on ${computer}.`,
+    );
+  }
+  const exists = listed.branches.some((branch) => branch.name === named);
+  return { kind: "saved", source: exists ? named : null };
 }
 
 function chosenFolders(

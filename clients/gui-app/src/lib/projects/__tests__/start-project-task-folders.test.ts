@@ -190,6 +190,44 @@ describe("the worktrees", () => {
     },
   );
 
+  const savedBranch = (name: string) => ({
+    harnessId: null,
+    model: null,
+    reasoningEffort: null,
+    permissionMode: null,
+    worktreeByFolderKey: {
+      [projectFolderKey(HOST_ID, "/work/app")]: {
+        kind: "worktree" as const,
+        workspacePath: "/work/app",
+        repoIdentifier: null,
+        isPrimary: true,
+        scripts: null,
+        branch: { type: "existing" as const, name },
+      },
+    },
+  });
+
+  it("skips a saved branch that was deleted", async () => {
+    seedProject({ folders: [APP], defaults: savedBranch("gone") });
+
+    await start(computer, request({}));
+
+    expect(newBranches(onlyCreate(computer).request)).toEqual([
+      expect.objectContaining({ source: "development" }),
+    ]);
+  });
+
+  it("creates nothing when a saved branch cannot be looked for", async () => {
+    seedProject({ folders: [APP], defaults: savedBranch("release") });
+    computer.branches = null;
+
+    await expect(start(computer, request({}))).resolves.toEqual({
+      status: "failed",
+      reason: "Could not read the branches of App on Laptop.",
+    });
+    expect(computer.creates).toHaveLength(0);
+  });
+
   const checkedOut = {
     worktreePath: "/work/app",
     branch: "wip",

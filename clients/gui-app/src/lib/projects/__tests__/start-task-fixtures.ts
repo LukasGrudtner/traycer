@@ -189,6 +189,8 @@ export interface FakeComputer {
   task: "exists" | "confirmed-absent" | "not-permitted" | "unknown";
   summaries: WorktreeWorkspaceSummaryV15[];
   listFails: boolean;
+  /** The branches each folder has; `null` when they cannot be listed. */
+  branches: string[] | null;
   /** The branches the computer names for the task's worktrees. */
   bindingBranches: string[];
   harnesses: ResponseOfMethod<
@@ -340,6 +342,17 @@ export function fakeComputer(): FakeComputer {
           scriptsAtRefs: [],
         };
       },
+      "worktree.listBranches": () => {
+        if (fake.branches === null) throw new Error("The host did not answer.");
+        return {
+          branches: fake.branches.map((name) => ({
+            name,
+            isCurrent: false,
+            isRemoteOnly: false,
+          })),
+          uncommittedFileCount: 0,
+        };
+      },
       "worktree.listBindingsForEpic": () => ({
         folderlessCwd: null,
         rows: fake.bindingBranches.map(bindingRow),
@@ -390,6 +403,7 @@ export function fakeComputer(): FakeComputer {
     contextsFail: false,
     summaries: [],
     listFails: false,
+    branches: ["release", "stable"],
     bindingBranches: [],
     harnesses: [
       harnessRow("claude", {
