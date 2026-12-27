@@ -25,8 +25,8 @@ import {
 //      the caller passes `null`.
 //   4. Blanket-prefix sweep    — remove every `traycer-gui-app:`-prefixed key
 //      from BOTH localStorage and sessionStorage, plus the legacy mobile
-//      keys identified by retiredMobilePreferredHostKeyPrefix. Auth and
-//      other unrelated keys survive. A content-free browser lifetime
+//      keys identified by retiredMobilePreferredHostKeyPrefix. Projects
+//      (`isKeptThroughWipe`), auth and other unrelated keys survive. A content-free browser lifetime
 //      invalidates pre-Clear writers, including a tab that missed every event.
 //   5. Drop renderer dbs       — delete every per-window IndexedDB partition
 //      for pasted image bytes, their measured sizes and file-edit recovery
@@ -42,6 +42,7 @@ import {
   persistKey,
   retiredMobilePreferredHostKeyPrefix,
 } from "@/lib/persist/keys";
+import { isKeptThroughWipe } from "@/lib/persist/routed-preference-keys";
 import {
   applyDesktopClear,
   requestDesktopClear,
@@ -104,6 +105,7 @@ function sweepStorage(storage: Storage): number {
     if (
       key !== null &&
       key !== phoneDraftLifetimeKey &&
+      !isKeptThroughWipe(key) &&
       (key.startsWith(PERSIST_KEY_BOUNDARY) ||
         key.startsWith(retiredMobilePreferredHostKeyPrefix()))
     ) {

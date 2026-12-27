@@ -67,6 +67,15 @@ export const DRAFT_ROUTE_KEYS: readonly string[] = DRAFT_ROUTES.map(
 );
 
 /**
+ * The account stores whose records outlive "Clear local app state" and their
+ * account signing out. The renderer keeps the same keys
+ * (`KEPT_THROUGH_WIPE_ACCOUNT_KEYS` in gui-app).
+ */
+export const KEPT_THROUGH_WIPE_ROUTE_KEYS: ReadonlySet<string> = new Set([
+  "traycer-gui-app:projects",
+]);
+
+/**
  * The stores whose records the main process keeps in files. A store not
  * listed here keeps its Local Storage. The keys are the renderer's routed keys
  * (`gui-app/src/lib/persist/routed-preference-keys.ts`); an account-scoped
@@ -158,6 +167,7 @@ export const DESKTOP_STATE_ROUTES: readonly DesktopStateRoute[] = [
   }),
   ...DRAFT_ROUTES,
   account("traycer-gui-app:history-search", "history-search", null),
+  account("traycer-gui-app:projects", "projects", null),
   account(
     "traycer-gui-app:composer-run-settings",
     "composer-run-settings",

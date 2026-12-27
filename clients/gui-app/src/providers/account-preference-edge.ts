@@ -3,6 +3,7 @@ import {
   composerRunSettingsKey,
   githubMentionFiltersKey,
   historySearchKey,
+  projectsKey,
   surfaceHostSelectionKey,
   worktreeIntentMemoryKey,
   worktreeIntentStagingKey,
@@ -21,6 +22,7 @@ import {
   subscribeAccountPreferences,
   subscribeAccountPreferencesReset,
 } from "@/lib/persist/preference-storage";
+import { isKeptThroughWipe } from "@/lib/persist/routed-preference-keys";
 import { publishWorktreeStagingScope } from "@/lib/worktree/worktree-staging-lifetime";
 import { withAccountStorageLock } from "@/lib/persist/account-storage-lock";
 import {
@@ -36,6 +38,7 @@ import { useComposerHarnessMemoryStore } from "@/stores/composer/composer-harnes
 import { useComposerRunSettingsStore } from "@/stores/composer/composer-run-settings-store";
 import { useGithubMentionFilterStore } from "@/stores/composer/github-mention-filter-store";
 import { useHistorySearchStore } from "@/stores/home/history-search-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { forgetKeptLocal } from "@/stores/settings/one-plan-move-store";
 import { useSurfaceHostSelectionStore } from "@/stores/host/surface-host-selection-store";
 import { useWorktreeIntentMemoryStore } from "@/stores/worktree/worktree-intent-memory-store";
@@ -45,8 +48,13 @@ interface AccountStore {
   readonly nameOf: (bucket: string | null) => string;
   /** Point the store at the account's record, or at the signed-out bucket. */
   readonly retarget: (target: AccountPreferenceTarget | null) => void;
-  /** Delete the record the store is on, and go back to the signed-out bucket (the web and the phone). */
+  /**
+   * Go back to the signed-out bucket, deleting the record the store is on
+   * unless a wipe keeps it (the web and the phone).
+   */
   readonly leave: () => void;
+  /** The account's record outlives its sign-out. */
+  readonly keptThroughWipe: boolean;
   readonly rehydrate: () => void;
   readonly reset: () => void;
   /**
@@ -64,18 +72,25 @@ function accountStore<State>(input: {
   readonly mergesServedRecord: boolean;
 }): AccountStore {
   const { store, nameOf } = input;
+  const keptThroughWipe = isKeptThroughWipe(nameOf(null));
+  const retarget = (target: AccountPreferenceTarget | null): void => {
+    const email = input.emailNamed ? (target?.legacyEmail ?? null) : null;
+    retargetAccountPreferenceStore({
+      store,
+      name: nameOf(target?.accountId ?? null),
+      // Never the anonymous bucket: a null email must not adopt shared state into an account.
+      legacyName: email === null ? null : nameOf(email),
+    });
+  };
   return {
     nameOf,
-    retarget: (target) => {
-      const email = input.emailNamed ? (target?.legacyEmail ?? null) : null;
-      retargetAccountPreferenceStore({
-        store,
-        name: nameOf(target?.accountId ?? null),
-        // Never the anonymous bucket: a null email must not adopt shared state into an account.
-        legacyName: email === null ? null : nameOf(email),
-      });
-    },
+    retarget,
+    keptThroughWipe,
     leave: () => {
+      if (keptThroughWipe) {
+        retarget(null);
+        return;
+      }
       clearAndResetPersistedStore({ store, anonymousName: nameOf(null) });
     },
     rehydrate: () => {
@@ -93,6 +108,13 @@ const ACCOUNT_STORES: readonly AccountStore[] = [
   accountStore({
     store: useHistorySearchStore,
     nameOf: historySearchKey,
+    emailNamed: false,
+    mergesServedRecord: false,
+  }),
+  // New with account ids: no email-named bucket was ever written.
+  accountStore({
+    store: useProjectsStore,
+    nameOf: projectsKey,
     emailNamed: false,
     mergesServedRecord: false,
   }),
@@ -300,10 +322,11 @@ function discardRetiredLocalBuckets(
 }
 
 /**
- * Local half of a named retirement. Deletes that account's buckets whether
- * or not they are the mounted ones. When this window is still on the
- * account, the stores go back to defaults and stay on its key. When it is
- * not, they leave the account. Desktop main owns the durable record deletion.
+ * Local half of a named retirement. Deletes that account's buckets, except
+ * the ones a wipe keeps, whether or not they are the mounted ones. When this
+ * window is still on the account, the stores go back to defaults and stay on
+ * its key. When it is not, they leave the account. Desktop main owns the
+ * durable record deletion.
  */
 export function releaseRetiredAccountLocally(
   target: AccountPreferenceTarget,
@@ -320,8 +343,11 @@ export function releaseRetiredAccountLocally(
   const still =
     state.profile?.userId === accountId && admitsLocalPlane(state.status);
   if (still) {
+    // A kept record was not deleted: emptying its store here would have the
+    // next write replace it.
     resetAccountPreferenceStores(() => {
-      for (const store of ACCOUNT_STORES) store.reset();
+      for (const store of ACCOUNT_STORES)
+        if (!store.keptThroughWipe) store.reset();
     });
     return;
   }

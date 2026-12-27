@@ -231,6 +231,25 @@ describe("TaskListSectionHeading", () => {
   });
 
   it.each([
+    { title: "Website", color: "#336699", drawn: "#336699" },
+    { title: "No project", color: null, drawn: "var(--muted-foreground)" },
+  ])("draws $title's project dot in its colour", ({ title, color, drawn }) => {
+    const { container } = render(
+      <TaskListSectionHeading
+        heading={{ title, kind: "project", hostId: null, color }}
+        count={2}
+      />,
+    );
+
+    expect(
+      container
+        .querySelector<HTMLElement>("[style]")
+        ?.style.getPropertyValue("--organization-color"),
+    ).toBe(drawn);
+    expect(screen.getByText(`${title}, 2`)).toBeTruthy();
+  });
+
+  it.each([
     { title: "Factories", kind: "factories" as const },
     { title: "Tasks", kind: "tasks" as const },
   ])("uses the $kind section heading and spoken count", ({ title, kind }) => {

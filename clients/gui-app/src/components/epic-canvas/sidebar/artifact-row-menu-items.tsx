@@ -8,6 +8,7 @@ import {
   SidebarDropdownMenuItems,
   type SidebarRowMenuEntry,
 } from "@/components/epic-canvas/sidebar/sidebar-row-menu-items";
+import { WithSaveToProjectEntry } from "@/components/epic-canvas/sidebar/with-save-to-project-entry";
 import { useRemovedWhileOpen } from "@/components/epic-canvas/sidebar/use-removed-while-open";
 import { useSidebarCopyIdMenuEntry } from "@/components/epic-canvas/sidebar/use-sidebar-copy-id-menu-entry";
 import { AgentSpinningDots } from "@/components/ui/agent-spinning-dots";
@@ -48,23 +49,48 @@ interface RowMenuItemsProps {
   readonly surface: "context" | "dropdown";
 }
 
+type RowMenuEntriesProps = RowMenuItemsProps & {
+  readonly nested: boolean | null;
+  readonly exportAvailable: boolean;
+  readonly nestedExportAvailable: boolean;
+};
+
 /**
  * The row's entries. `nested` says whether a nested export would carry a
  * Markdown artifact besides the row, or is `null` while that is not known.
  */
-function RowMenuEntries(
-  props: RowMenuItemsProps & {
-    readonly nested: boolean | null;
-    readonly exportAvailable: boolean;
-    readonly nestedExportAvailable: boolean;
+function RowMenuEntries(props: RowMenuEntriesProps) {
+  const { epicId, nodeId, nodeName, markdown } = props.input;
+  return (
+    <WithSaveToProjectEntry
+      epicId={epicId}
+      nodeId={nodeId}
+      nodeName={nodeName}
+      markdown={markdown}
+      testIds={{
+        dropdown: `epic-sidebar-save-to-project-${nodeId}`,
+        context: `epic-sidebar-context-save-to-project-${nodeId}`,
+      }}
+    >
+      {(saveEntries) => (
+        <DrawnRowMenuEntries {...props} saveEntries={saveEntries} />
+      )}
+    </WithSaveToProjectEntry>
+  );
+}
+
+function DrawnRowMenuEntries(
+  props: RowMenuEntriesProps & {
+    readonly saveEntries: ReadonlyArray<SidebarRowMenuEntry>;
   },
 ) {
-  const entries = useArtifactRowMenuEntries(
+  const rowEntries = useArtifactRowMenuEntries(
     props.input,
     props.nested,
     props.exportAvailable,
     props.nestedExportAvailable,
   );
+  const entries = [...props.saveEntries, ...rowEntries];
   return props.surface === "context" ? (
     <SidebarContextMenuItems entries={entries} />
   ) : (

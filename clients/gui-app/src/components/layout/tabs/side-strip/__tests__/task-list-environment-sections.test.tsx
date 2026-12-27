@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TestRouterProvider } from "@/__tests__/with-test-router";
 import { NotificationFeedModeContext } from "@/lib/notifications/notification-feed-mode-context";
 import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { tabRefKey } from "@/stores/tabs/layout";
 import { useTabVisualOrderStore } from "@/stores/tabs/tab-visual-order-store";
 import { TaskList } from "../task-list";
@@ -143,6 +144,7 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   useTabVisualOrderStore.setState({ keys: null });
+  useProjectsStore.setState({ projects: [] });
 });
 
 describe("grouped by Task / Factory", () => {
@@ -295,6 +297,45 @@ describe("grouped by ownership", () => {
       "tab-epic-a",
     ]);
     expect(rowsOf("others").map(([, id]) => id)).toEqual(["tab-epic-s"]);
+  });
+});
+
+describe("grouped by project", () => {
+  function fileInNewProject(projectId: string, taskId: string): void {
+    const { createProject, fileTask } = useProjectsStore.getState();
+    createProject({
+      projectId,
+      name: projectId,
+      color: "#336699",
+      description: "",
+      now: 1,
+    });
+    fileTask({ projectId, taskId, title: taskId, now: 1 });
+  }
+
+  it("moves an archived project's tasks under No project, beside the draft", async () => {
+    groupBy("project");
+    fileInNewProject("kept", "a");
+    fileInNewProject("shelved", "b");
+    openTabs(
+      [epicTab("a"), epicTab("b"), draftTab("d")],
+      [mine("a"), mine("b")],
+      "a",
+    );
+    await renderList();
+    expect(sectionKeys()).toEqual(["kept", "shelved", "no-project"]);
+
+    act(() => {
+      useProjectsStore
+        .getState()
+        .setProjectArchived({ projectId: "shelved", archived: true, now: 2 });
+    });
+
+    expect(sectionKeys()).toEqual(["kept", "no-project"]);
+    expect(rowsOf("no-project").map(([, id]) => id)).toEqual([
+      "tab-epic-b",
+      "tab-draft-d",
+    ]);
   });
 });
 

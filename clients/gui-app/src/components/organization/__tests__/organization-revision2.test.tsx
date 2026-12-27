@@ -512,12 +512,14 @@ describe("TaskOrganizationMenu while the host connection is not ready", () => {
     expect(screen.queryByRole("menuitem", { name: "Labels" })).toBeNull();
   });
 
-  it("offers nothing, and no update prompt, before the host has answered", () => {
+  it("offers only Project, and no update prompt, before the host has answered", () => {
     contextOverride({ view: undefined, supported: false, hostSupport: null });
 
     renderTaskMenu();
 
-    expect(screen.queryAllByRole("menuitem")).toEqual([]);
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual(["Project"]);
   });
 
   it("lists the account's cached labels but disables every command when the host is not ready to take them", async () => {
@@ -761,6 +763,31 @@ describe("a History row's organize menus and their last row", () => {
     expect(
       screen.queryByRole("menuitem", { name: "Manage labels…" }),
     ).toBeNull();
+  });
+
+  it.each<readonly [string, Partial<HistoryItem>]>([
+    ["kept only on this computer", { isLocalHome: true }],
+    ["that is a phase", { taskType: "phase" }],
+  ])("offers no Project on a task %s", (_case, overrides) => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <button type="button">Task row</button>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <HistoryTaskOrganizationMenu
+            item={{ ...item, ...overrides }}
+            canEdit
+          />
+          <ContextMenuItem>Open in background</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Task row" }));
+
+    expect(
+      screen.getAllByRole("menuitem").map((entry) => entry.textContent),
+    ).toEqual(["Open in background"]);
   });
 
   it("keeps a divider between the right-click menu's organize items and the items History puts below them", () => {

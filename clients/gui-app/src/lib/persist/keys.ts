@@ -78,6 +78,9 @@ export const worktreeIntentStagingKey = (identity: string | null): string =>
 export const historySearchKey = (identity: string | null): string =>
   scopedPersistKey(STORE_KEYS.historySearch, scopeBucket(identity));
 
+export const projectsKey = (identity: string | null): string =>
+  scopedPersistKey(STORE_KEYS.projects, scopeBucket(identity));
+
 export const landingDraftKey = (identity: string | null): string =>
   scopedPersistKey(
     STORE_KEYS.landingDraft,
@@ -316,6 +319,7 @@ export const PERSIST_STORES = [
     kind: "scoped",
   },
   { camelName: "historySearch", leaf: "history-search", kind: "scoped" },
+  { camelName: "projects", leaf: "projects", kind: "scoped" },
   { camelName: "landingDraft", leaf: "draft", kind: "scoped" },
   { camelName: "epicCanvas", leaf: "epic-canvas", kind: "scoped" },
   {

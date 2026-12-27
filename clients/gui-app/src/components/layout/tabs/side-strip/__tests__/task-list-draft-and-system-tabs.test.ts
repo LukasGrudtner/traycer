@@ -82,6 +82,7 @@ function rowsWith(activeItemId: string | null) {
     environments,
     viewerId: VIEWER,
     groupBy: "kind",
+    projects: [],
   });
   return { rows, model };
 }

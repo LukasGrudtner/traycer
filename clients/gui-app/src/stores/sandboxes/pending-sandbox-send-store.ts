@@ -27,6 +27,7 @@ import {
 } from "@/lib/sandboxes/pending-landing-source-ref";
 import type { SandboxSetupFixFile } from "@/lib/sandboxes/sandbox-setup-fix-file";
 import type { SandboxSetupDraftStage } from "@/lib/sandboxes/sandbox-setup-draft-stage";
+import type { LandingProjectBinding } from "@/lib/projects/landing-project-binding";
 import type { SandboxSetupDraftOrigin } from "@/stores/home/landing-draft-store";
 import {
   registerContentRootSource,
@@ -192,6 +193,8 @@ export interface PendingSandboxSend {
    */
   readonly sandboxSetupOrigin?: SandboxSetupDraftOrigin;
   readonly sandboxSetupStage?: SandboxSetupDraftStage;
+  /** The draft's project, carried to the draft a given-back message returns to. */
+  readonly projectBinding?: LandingProjectBinding;
   /** The message as plain text, for the pending bubble and the fallback name. */
   readonly text: string;
   readonly settings: ChatRunSettings;

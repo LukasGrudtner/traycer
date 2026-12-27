@@ -116,6 +116,18 @@ import type { FileNodeSettle } from "@/lib/composer/file-attachment-upload";
 import { useDraftsPutFileBlob } from "@/hooks/drafts/use-drafts-put-file-blob-mutation";
 import { settleFileNodeInLandingDraft } from "@/components/home/composer/landing-file-attachments";
 import {
+  draftContentWithoutProjectContext,
+  useContentWithoutProjectContext,
+  useProjectContextAttachment,
+} from "@/components/home/composer/use-project-context-attachment";
+import { useProjectTaskDefaults } from "@/components/home/composer/use-project-task-defaults";
+import {
+  landingDraftAgentMemoryWrites,
+  landingDraftLastUsedSettings,
+  noteProjectDraftPick,
+  settleProjectDefaults,
+} from "@/stores/projects/landing-project-store";
+import {
   useLandingComposerMentionRoots,
   useLandingRunWorkingDirectory,
 } from "@/hooks/composer/use-workspace-mention-roots";
@@ -1252,7 +1264,19 @@ function ComputerLandingComposer(
   );
   const handleToolbarSettingsChange = useCallback(
     (settings: ChatRunSettings, accountChosen: boolean) => {
-      setGlobalRunSettings(activeHostId, settings, Date.now());
+      const draftKey = draftId ?? props.pendingCreateId;
+      const lastUsed = landingDraftLastUsedSettings(
+        draftKey,
+        settings,
+        useComposerRunSettingsStore
+          .getState()
+          .getGlobalRunSettings(activeHostId),
+      );
+      if (lastUsed !== null) {
+        setGlobalRunSettings(activeHostId, lastUsed, Date.now());
+      }
+      // What the person picks stands over a project default not yet applied.
+      if (draftKey !== null) settleProjectDefaults(draftKey, null);
       if (draftId !== null) {
         setDraftRunSelection(draftId, settings, !accountChosen);
       } else {
@@ -1269,6 +1293,7 @@ function ComputerLandingComposer(
       seedAccountId,
       noteEdit,
       draftId,
+      props.pendingCreateId,
       setDraftRunSelection,
       setGlobalRunSettings,
       setUnboundRunPick,
@@ -1325,6 +1350,18 @@ function ComputerLandingComposer(
             },
     });
   }, [draftId, noteEdit, seedAccountId, setDraftSettings, toolbarStore]);
+  // What a project's defaults put on the draft is not remembered as the
+  // person's, and a pick stands over a default still to be applied.
+  useLayoutEffect(() => {
+    const draftKey = draftId ?? props.pendingCreateId;
+    toolbarStore.setState({
+      agentMemoryWrites: (hostId, settings) =>
+        landingDraftAgentMemoryWrites(draftKey, hostId, settings),
+      onExplicitPick: (pick) => {
+        if (draftKey !== null) noteProjectDraftPick(draftKey, pick);
+      },
+    });
+  }, [draftId, props.pendingCreateId, toolbarStore]);
   // A draft whose account a person chose keeps it; otherwise its Terminal login
   // starts on the default account.
   const { followsDefault } = draftRunOwner;
@@ -1382,7 +1419,12 @@ function ComputerLandingComposer(
   );
   const mutationsDisabled = isSubmitting;
 
-  const hasSubmittableContent = contentIsSubmittable(runtimeState.content);
+  // What the person put in: the project's attached file is not theirs.
+  const ownContent = useContentWithoutProjectContext(
+    stagedOwnerId,
+    runtimeState.content,
+  );
+  const hasSubmittableContent = contentIsSubmittable(ownContent);
   // Its message is out: the page draws the chat it starts, and this composer
   // goes on unseen. The start's own actions and the send run from here.
   const startPage = useStartPageStage({
@@ -1438,7 +1480,9 @@ function ComputerLandingComposer(
       if (
         editor === null ||
         !editor.isReady() ||
-        boxHoldsAnything(editor.getJSON()) ||
+        boxHoldsAnything(
+          draftContentWithoutProjectContext(stagedOwnerId, editor.getJSON()),
+        ) ||
         mutationsDisabled
       ) {
         return;
@@ -1446,7 +1490,7 @@ function ComputerLandingComposer(
       editor.insertDictatedText(text);
       editor.focusAtEnd("reveal-caret");
     },
-    [mutationsDisabled],
+    [mutationsDisabled, stagedOwnerId],
   );
   const prestart = useLandingNewChatPrestart({
     // The id the first edit creates the draft under (`ensureBoundDraftId`).
@@ -1557,6 +1601,16 @@ function ComputerLandingComposer(
     fileRoute,
     pathsReachTarget,
   });
+  const noteProjectEditorReady = useProjectContextAttachment({
+    draftId: stagedOwnerId,
+    editorRef,
+    content: runtimeState.content,
+    attachFiles: paste.attachFiles,
+    attaching: paste.isAttachingFiles,
+    client: hostClient,
+    hostId: resolvedHostId,
+    disabled: mutationsDisabled,
+  });
   // The SHARED pending-image ingest, the same one the chat composer, the inline
   // edit and the new-conversation modal use. This surface grew the logic first
   // and kept a private copy through the epic that extracted it, because it was
@@ -1655,11 +1709,13 @@ function ComputerLandingComposer(
     if (runtime === null || runtime.pendingHostProjection() === null)
       syncRecoveredContent();
     reingestPendingImages();
+    noteProjectEditorReady();
   }, [
     runtime,
     syncRecoveredContent,
     syncHostProjection,
     reingestPendingImages,
+    noteProjectEditorReady,
   ]);
   const attachmentPending = composerAttachmentsHoldSend(
     paste,
@@ -2006,6 +2062,15 @@ function ComputerLandingComposer(
     toolbarStore,
     unboundRunPick,
   ]);
+  useProjectTaskDefaults({
+    draftId,
+    draftKey: stagedOwnerId,
+    ensureDraftId: ensureBoundDraftId,
+    toolbarStore,
+    client: hostClient,
+    hostId: resolvedHostId,
+    disabled: mutationsDisabled,
+  });
 
   // The start page whose terminal panel a picker-started setup terminal opens
   // in, keyed exactly as the panel keys its layouts. It BINDS the page rather
@@ -2362,7 +2427,7 @@ function ComputerLandingComposer(
                 epicId,
                 taskHostId,
                 content,
-                ...landingDraftSetupFields(draftId),
+                ...landingDraftCarriedFields(draftId),
                 // The send carries its draft's marker, so whoever gives the
                 // message back makes the same New task or factory of it.
                 ...markerField(introDraftMarker(draftId)),
@@ -3078,7 +3143,7 @@ function ComputerLandingComposer(
             settingsLocked={false}
             header={
               <NewTaskIdeas
-                boxHoldsAnything={boxHoldsAnything(runtimeState.content)}
+                boxHoldsAnything={boxHoldsAnything(ownContent)}
                 editorBusy={mutationsDisabled}
                 onPick={pickIdea}
               />
@@ -3260,14 +3325,17 @@ function resolveLandingSubmitBlock(args: {
 function noopSwitchProfileForTask(): void {}
 
 /**
- * What a setup draft's send carries, so the draft a given-back message
- * returns to is the same setup draft: its fix file, offer and sandbox.
+ * What a draft's send carries, so the draft a given-back message returns to is
+ * the same one: its setup fix file, offer and sandbox, and its project.
  */
-function landingDraftSetupFields(
+function landingDraftCarriedFields(
   draftId: string | null,
 ): Pick<
   LandingDraftTab,
-  "sandboxSetupFixFile" | "sandboxSetupOrigin" | "sandboxSetupStage"
+  | "sandboxSetupFixFile"
+  | "sandboxSetupOrigin"
+  | "sandboxSetupStage"
+  | "projectBinding"
 > {
   const draft = useLandingDraftStore
     .getState()
@@ -3282,6 +3350,9 @@ function landingDraftSetupFields(
     ...(draft?.sandboxSetupStage === undefined
       ? {}
       : { sandboxSetupStage: draft.sandboxSetupStage }),
+    ...(draft?.projectBinding === undefined
+      ? {}
+      : { projectBinding: draft.projectBinding }),
   };
 }
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { TaskAvatarSheetMenu } from "@/components/task-bots/task-avatar-sheet-menu";
 import { TaskTypeMenu } from "@/components/task-bots/task-type-menu";
+import { TaskProjectSubmenu } from "@/components/projects/task-project-submenu";
 import { useIsAssistantTask } from "@/hooks/epic/use-is-assistant-task";
 import { useIsMobileViewport } from "@/hooks/ui/use-mobile-viewport";
 import { TaskLabelsSubmenu } from "./task-labels-submenu";
@@ -49,8 +50,6 @@ export function TaskOrganizationMenu(props: {
   const showLabels = organization !== null && hasView;
   const showUpdatePrompt =
     organization !== null && !hasView && organization.hostSupport === false;
-  const hasOrganizationEntry = showLabels || showUpdatePrompt;
-  if (!showType && !hasOrganizationEntry) return null;
   // A row's context menu goes on with its own items below these; the "⋯"
   // dropdown holds these alone, and a divider would end it.
   const trailingSeparator = isDropdown ? null : <MenuSeparator />;
@@ -77,8 +76,14 @@ export function TaskOrganizationMenu(props: {
           />
         </>
       ) : null}
-      {showType && hasOrganizationEntry && isMobile ? <MenuSeparator /> : null}
+      {showType && isMobile ? <MenuSeparator /> : null}
       {labelsEntry}
+      {/* Projects are kept by the app, so the entry asks nothing of the host. */}
+      <TaskProjectSubmenu
+        taskId={props.taskId}
+        title={props.title ?? ""}
+        dropdown={isDropdown}
+      />
       {trailingSeparator}
     </>
   );

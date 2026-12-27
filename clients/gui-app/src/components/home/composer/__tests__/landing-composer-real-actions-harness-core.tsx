@@ -93,6 +93,7 @@ const host = vi.hoisted(() => ({
   dictated: [] as Array<string>,
   noteAuthoredEdit: null as (() => void) | null,
   codexAvailable: false,
+  harnessStatus: "success" as "pending" | "error" | "success",
   hostlessSource: false,
   providers: undefined as ReadonlyArray<ProviderCliState> | undefined,
   providerStatus: "success" as "pending" | "error" | "success",
@@ -160,6 +161,12 @@ export function updateProvidersQuery(update: {
   if (update.stale !== undefined) host.providerStale = update.stale;
   host.providerRevision += 1;
   for (const listener of host.providerListeners) listener();
+}
+
+/** Holds, fails or answers the read of the computer's agents. */
+export function setHarnessRead(status: "pending" | "error" | "success"): void {
+  host.harnessStatus = status;
+  updateProvidersQuery({});
 }
 
 export function setCodexProviderQuery(
@@ -372,9 +379,21 @@ vi.mock(
     ...(await importOriginal<
       typeof import("@/hooks/harnesses/use-gui-harness-catalog")
     >()),
-    useGuiHarnessesQueryForClient: () => ({
-      data: host.codexAvailable ? HARNESS_CATALOG : CLAUDE_ONLY_CATALOG,
-    }),
+    useGuiHarnessesQueryForClient: () => {
+      useSyncExternalStore(
+        (listener) => {
+          host.providerListeners.add(listener);
+          return () => host.providerListeners.delete(listener);
+        },
+        () => host.providerRevision,
+      );
+      if (host.harnessStatus !== "success") {
+        return { data: undefined, isError: host.harnessStatus === "error" };
+      }
+      return {
+        data: host.codexAvailable ? HARNESS_CATALOG : CLAUDE_ONLY_CATALOG,
+      };
+    },
     useGuiHarnessModelsQueryForClient: (
       _client: unknown,
       harnessId: string,
@@ -1194,6 +1213,7 @@ export function setupComposerHarness(): void {
   host.dictated.length = 0;
   host.noteAuthoredEdit = null;
   host.codexAvailable = false;
+  host.harnessStatus = "success";
   host.providers = [signedOutClaude()];
   host.providerStatus = "success";
   host.providerFetching = false;

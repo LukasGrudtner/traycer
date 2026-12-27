@@ -33,6 +33,7 @@ export function pendingLandingSourceMatch(
       setup === null ||
       !jsonValuesEqual(expected.sandboxSetupOrigin, setup.sandboxSetupOrigin) ||
       !jsonValuesEqual(expected.sandboxSetupStage, setup.sandboxSetupStage) ||
+      !jsonValuesEqual(expected.projectBinding, raw.projectBinding) ||
       !jsonValuesEqual(expected.sandboxSetupFixFile, setup.sandboxSetupFixFile)
     )
       return null;

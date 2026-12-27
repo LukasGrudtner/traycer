@@ -29,6 +29,7 @@ import {
   ACCOUNT_PREFERENCE_KEYS,
   DEVICE_PREFERENCE_KEYS,
   EMAIL_BUCKETED_ACCOUNT_KEYS,
+  isKeptThroughWipe,
 } from "@/lib/persist/routed-preference-keys";
 
 import { worktreeStagingGeneration } from "@/lib/worktree/worktree-staging-lifetime";
@@ -1076,6 +1077,8 @@ interface AccountPreferenceBackend {
   readonly boundTarget: () => AccountPreferenceTarget | null;
   /** The account whose records are installed: the stores may show it. */
   readonly installedAccount: () => string | null;
+  /** An installed record is a default main answered for one it has not read. */
+  readonly recordsHeld: () => boolean;
   readonly writeScope: (kind: AccountWriteKind) => object;
   readonly folderSeedClearRevision: () => number;
   readonly placementReadyFor: (accountId: string | null) => boolean;
@@ -1138,6 +1141,7 @@ const localStorageAccountBackend: AccountPreferenceBackend = {
   writeScope: () => localWriteScope,
   folderSeedClearRevision: () => 0,
   installedAccount: () => localBoundTarget?.accountId ?? null,
+  recordsHeld: () => false,
   placementReadyFor: () => true,
   servedByMainProcess: false,
 };
@@ -1328,12 +1332,16 @@ export function bindAccountPreferences(
   accountBackend.bind(target);
 }
 
-/** Drop this window's Local Storage copies of `target`. Does not ask main. */
+/**
+ * Drop this window's Local Storage copies of `target`, except the records a
+ * wipe keeps. Does not ask main.
+ */
 export function forgetAccountPreferenceBuckets(
   target: AccountPreferenceTarget,
 ): void {
   for (const key of ACCOUNT_PREFERENCE_KEYS) {
-    removeFromLocalStorage(accountNameOf(key, target.accountId).name);
+    const { name } = accountNameOf(key, target.accountId);
+    if (!isKeptThroughWipe(name)) removeFromLocalStorage(name);
   }
   removeLegacyAccountBuckets(target);
 }
@@ -1360,6 +1368,14 @@ export function boundAccountPreferences(): AccountPreferenceTarget | null {
 /** The account whose records the per-account stores may show now, or `null`. */
 export function installedAccountPreferences(): string | null {
   return accountBackend.installedAccount();
+}
+
+/**
+ * Whether an installed record stands in for a stored one main has not read. A
+ * change made over it would replace what is stored.
+ */
+export function accountPreferenceRecordsHeld(): boolean {
+  return accountBackend.recordsHeld();
 }
 
 /** Hear every install or drop of an account's records; answers the unsubscribe. */
@@ -1415,6 +1431,8 @@ interface InstalledAccount {
   readonly accountId: string;
   /** The main process's revision when it answered: no older change applies. */
   readonly revision: number;
+  /** Main answered a default for a stored record it has not read. */
+  readonly held: boolean;
 }
 
 /**
@@ -2295,8 +2313,10 @@ class DesktopPreferences implements PreferenceBackend {
       edit.drop();
       return false;
     });
-    for (const key of ACCOUNT_PREFERENCE_KEYS)
-      removeFromLocalStorage(accountNameOf(key, ANONYMOUS_BUCKET).name);
+    for (const key of ACCOUNT_PREFERENCE_KEYS) {
+      const { name } = accountNameOf(key, ANONYMOUS_BUCKET);
+      if (!isKeptThroughWipe(name)) removeFromLocalStorage(name);
+    }
     if (this.owner.admissionId === null) notifyAccountReset();
     const advanced: string[] = [];
     for (const key of DEVICE_PREFERENCE_KEYS) {
@@ -2604,6 +2624,7 @@ class DesktopPreferences implements PreferenceBackend {
       admissionId: load.admissionId,
       accountId: load.accountId,
       revision: result.revision,
+      held: result.held ?? false,
     };
     const { importReport, emailImport } = load.scan;
     if (importReport.kind === "complete") {
@@ -2655,6 +2676,10 @@ class DesktopPreferences implements PreferenceBackend {
 
   installedAccount(): string | null {
     return this.installed?.accountId ?? null;
+  }
+
+  recordsHeld(): boolean {
+    return this.installed?.held ?? false;
   }
 
   getAccountItem(name: AccountName): string | null {
@@ -3289,6 +3314,7 @@ function desktopAccountBackend(
     writeScope: (kind) => preferences.writeScope(kind),
     folderSeedClearRevision: () => preferences.folderSeedClearRevision(),
     installedAccount: () => preferences.installedAccount(),
+    recordsHeld: () => preferences.recordsHeld(),
     placementReadyFor: (accountId) => preferences.placementReadyFor(accountId),
     placementUnavailable: (accountId) =>
       preferences.placementUnavailable(accountId),
@@ -3368,7 +3394,8 @@ export interface ProvenDesktopClear {
 
 /**
  * Ask main to delete every preference file and retire every routed key, so
- * no Local Storage value is imported afterwards. Resolves once the Clear is
+ * no Local Storage value is imported afterwards. The records `isKeptThroughWipe`
+ * names are left as they are. Resolves once the Clear is
  * proven on disk; rejects when main refused it. Nothing to ask where there
  * is no main process.
  */

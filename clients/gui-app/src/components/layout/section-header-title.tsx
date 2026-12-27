@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
  * line under the name.
  */
 export function SectionHeaderTitle(props: {
-  readonly icon: LucideIcon;
+  /** An icon, or a mark already drawn, which takes the icon's box. */
+  readonly icon: LucideIcon | ReactElement;
   readonly title: string;
   /** What follows the name on its line; `null` for nothing. */
   readonly count: ReactNode;
@@ -20,7 +21,6 @@ export function SectionHeaderTitle(props: {
    */
   readonly iconGivesWay: boolean;
 }): ReactNode {
-  const { icon: Icon } = props;
   const title = (
     <p className="truncate text-ui-xs font-normal uppercase tracking-wide text-muted-foreground">
       {props.title}
@@ -28,13 +28,7 @@ export function SectionHeaderTitle(props: {
   );
   return (
     <>
-      <Icon
-        aria-hidden
-        className={cn(
-          "size-4 shrink-0 text-muted-foreground/80",
-          props.iconGivesWay && "@max-[14rem]:hidden",
-        )}
-      />
+      <SectionHeaderMark icon={props.icon} iconGivesWay={props.iconGivesWay} />
       <div className="min-w-0">
         {props.count === null ? (
           title
@@ -47,5 +41,32 @@ export function SectionHeaderTitle(props: {
         {props.subtitle}
       </div>
     </>
+  );
+}
+
+function SectionHeaderMark(props: {
+  readonly icon: LucideIcon | ReactElement;
+  readonly iconGivesWay: boolean;
+}): ReactNode {
+  const givesWay = props.iconGivesWay && "@max-[14rem]:hidden";
+  if (isValidElement(props.icon)) {
+    return (
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-4 shrink-0 items-center justify-center",
+          givesWay,
+        )}
+      >
+        {props.icon}
+      </span>
+    );
+  }
+  const Icon = props.icon;
+  return (
+    <Icon
+      aria-hidden
+      className={cn("size-4 shrink-0 text-muted-foreground/80", givesWay)}
+    />
   );
 }

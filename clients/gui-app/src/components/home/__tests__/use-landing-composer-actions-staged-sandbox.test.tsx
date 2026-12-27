@@ -85,6 +85,12 @@ import { browserLandingDraftKey } from "@/stores/home/__tests__/browser-draft-st
 import { mountTestSelectionAuthority } from "@/lib/host/test-support/selection-authority-fixture";
 import { useRecordSandboxSetupTask } from "@/hooks/sandbox-setup/use-record-sandbox-setup-task";
 import { draftRuntimeRegistry } from "@/stores/home/draft-runtime-registry";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import {
+  setLandingDraftProject,
+  useLandingProjectStore,
+} from "@/stores/projects/landing-project-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useTabsStore } from "@/stores/tabs/store";
 import { setSystemTabModalApi } from "@/stores/tabs/system-tab-modal-bridge";
 import { useSettingsStore } from "@/stores/settings/settings-store";
@@ -1850,7 +1856,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
    * A staged team Send whose `epic.attachEnvironment` is held open, so a test
    * can change the world while the Send waits and then refuse it.
    */
-  async function startSendWithHeldAttach(): Promise<{
+  async function startSendWithHeldAttach(draftId: string | null): Promise<{
     readonly epicId: string;
     readonly refuseAttach: (error: HostRpcError) => Promise<void>;
     readonly queryClient: QueryClient;
@@ -1869,7 +1875,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     );
     act(() => {
       void result.current.startTaskOnStagedSandbox({
-        draftId: null,
+        draftId,
         owner: null,
         sandboxTeamId: "team-9",
         text: SUBMITTED_PROMPT,
@@ -1933,7 +1939,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     "a Send refused while the task is still being set up leaves no empty task, and the message comes back unsent (%s)",
     async (code) => {
       const { epicId, refuseAttach, queryClient } =
-        await startSendWithHeldAttach();
+        await startSendWithHeldAttach(null);
       await refuseAttach(attachRefusal(code));
 
       await waitFor(() => {
@@ -1959,7 +1965,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     async (_label, readMethod, row) => {
       vi.mocked(toast.error).mockClear();
       const { epicId, refuseAttach, queryClient } =
-        await startSendWithHeldAttach();
+        await startSendWithHeldAttach(null);
       // The person starts the agent while the attachment is pending.
       landingMocks.readRequest.mockImplementation((_hostId, method) =>
         Promise.resolve(heldRows(method, method === readMethod ? [row] : [])),
@@ -2057,7 +2063,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     async (_label, mutationKey) => {
       vi.mocked(toast.error).mockClear();
       const { epicId, refuseAttach, queryClient } =
-        await startSendWithHeldAttach();
+        await startSendWithHeldAttach(null);
       const reads = holdReads();
       const create = await startAgentCreate(queryClient, mutationKey);
       await refuseAttach(attachBusy());
@@ -2079,7 +2085,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     async (_label, mutationKey) => {
       vi.mocked(toast.error).mockClear();
       const { epicId, refuseAttach, queryClient } =
-        await startSendWithHeldAttach();
+        await startSendWithHeldAttach(null);
       const reads = holdReads();
       const create = await startAgentCreate(queryClient, mutationKey);
       await refuseAttach(attachBusy());
@@ -2102,7 +2108,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     async (_label, mutationKey) => {
       vi.mocked(toast.error).mockClear();
       const { epicId, refuseAttach, queryClient } =
-        await startSendWithHeldAttach();
+        await startSendWithHeldAttach(null);
       const reads = holdReads();
       await refuseAttach(attachBusy());
       await bothReadsSent();
@@ -2121,7 +2127,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
 
   it("a Send refused while the task is still being set up still deletes an empty task when an agent create settled before the reads were sent", async () => {
     const { epicId, refuseAttach, queryClient } =
-      await startSendWithHeldAttach();
+      await startSendWithHeldAttach(null);
     const create = await startAgentCreate(
       queryClient,
       epicMutationKeys.createChat(),
@@ -2165,7 +2171,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     "a Send refused for any other reason keeps its empty task, and the message comes back unsent (%s)",
     async (_label, error) => {
       const { epicId, refuseAttach, queryClient } =
-        await startSendWithHeldAttach();
+        await startSendWithHeldAttach(null);
       await refuseAttach(error);
 
       // Nothing follows the message's return but the refusal's own line.
@@ -2203,7 +2209,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     fate: MessageFate,
     error: HostRpcError,
   ): Promise<ShownToast[]> {
-    const { refuseAttach, queryClient } = await startSendWithHeldAttach();
+    const { refuseAttach, queryClient } = await startSendWithHeldAttach(null);
     const pending = pendingSendSurfaceKey(onlyPendingSend().id);
     if (fate === "drafts") {
       useStagedSandboxStore.getState().stage(SURFACE, NEW_TARGET);
@@ -2417,7 +2423,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
   });
 
   it("says nothing, saves no draft and leaves the pending send alone when the account changed and the composer held a newer message", async () => {
-    const { refuseAttach, queryClient } = await startSendWithHeldAttach();
+    const { refuseAttach, queryClient } = await startSendWithHeldAttach(null);
     const sendBefore = onlyPendingSend();
     useStagedSandboxStore.getState().stage(SURFACE, NEW_TARGET);
     await switchToOtherLandingAccount();
@@ -2481,7 +2487,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
   it("keeps a task whose message did not come back, with its pending send, when the refusal says it is still being set up", async () => {
     vi.mocked(toast.error).mockClear();
     const { epicId, refuseAttach, queryClient } =
-      await startSendWithHeldAttach();
+      await startSendWithHeldAttach(null);
     const send = onlyPendingSend();
     const pending = pendingSendSurfaceKey(send.id);
     // The stage is gone, so the message has nowhere to come back to.
@@ -2506,7 +2512,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
   });
 
   it("says nothing when the account changed during the wait", async () => {
-    const { refuseAttach, queryClient } = await startSendWithHeldAttach();
+    const { refuseAttach, queryClient } = await startSendWithHeldAttach(null);
     await switchToOtherLandingAccount();
     const shownBefore = toastLog.length;
     await refuseAttach(attachBusy());
@@ -2576,7 +2582,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
       );
       vi.mocked(toast.error).mockClear();
       const { epicId, refuseAttach, queryClient } =
-        await startSendWithHeldAttach();
+        await startSendWithHeldAttach(null);
       await refuseAttach(attachBusy());
 
       await waitFor(() => {
@@ -2593,7 +2599,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
   );
 
   it("shows the host update title and returns the message when the attachment is refused below the minimum", async () => {
-    const { refuseAttach, queryClient } = await startSendWithHeldAttach();
+    const { refuseAttach, queryClient } = await startSendWithHeldAttach(null);
 
     await refuseAttach(
       new HostBelowMinimumError({
@@ -2618,7 +2624,7 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
       return held.promise;
     });
     const { epicId, refuseAttach, queryClient } =
-      await startSendWithHeldAttach();
+      await startSendWithHeldAttach(null);
     await refuseAttach(attachBusy());
     await bothReadsSent();
 
@@ -3033,6 +3039,102 @@ describe("useLandingComposerActions.startTaskOnStagedSandbox", () => {
     expect(usePendingSandboxSendStore.getState().sends).toEqual({});
     expect(readStagedSandbox(SURFACE)).not.toBeNull();
     queryClient.clear();
+  });
+
+  describe("filing the task of a draft that is for a project", () => {
+    const DRAFT_ID = "staged-project-draft";
+
+    beforeEach(() => {
+      useProjectsStore.setState({ projects: [projectFixture({})] });
+      useLandingProjectStore.setState({ filingByEpicId: {} });
+      useLandingDraftStore.getState().createDraftWithId(DRAFT_ID, null);
+      setLandingDraftProject(DRAFT_ID, "project-a");
+    });
+
+    afterEach(() => {
+      useProjectsStore.setState({ projects: [] });
+      useLandingProjectStore.setState({ filingByEpicId: {} });
+    });
+
+    function filedTaskIds(): ReadonlyArray<string> {
+      return useProjectsStore
+        .getState()
+        .projects[0].tasks.map((task) => task.taskId);
+    }
+
+    it.each([
+      {
+        meanwhile: "nothing changes",
+        change: (): Promise<void> => Promise.resolve(),
+        files: true,
+      },
+      {
+        meanwhile: "the send is returned",
+        change: (): Promise<void> => {
+          returnPendingSandboxSend(onlyPendingSend().id);
+          return Promise.resolve();
+        },
+        files: true,
+      },
+      {
+        meanwhile: "the account changes",
+        change: switchToOtherLandingAccount,
+        files: false,
+      },
+    ])(
+      "settles a create answered after $meanwhile with filed=$files",
+      async ({ change, files }) => {
+        useStagedSandboxStore.getState().stage(SURFACE, TEAM_TARGET);
+        const created = deferred<unknown>();
+        landingMocks.request.mockImplementation((method: string) =>
+          method === "epic.create" ? created.promise : Promise.resolve({}),
+        );
+        const queryClient = newQueryClient();
+        const { result } = renderHook(
+          () => useLandingComposerActions(useTestPlacementTarget()),
+          { wrapper: queryClientWrapper(queryClient) },
+        );
+        act(() => {
+          void result.current.startTaskOnStagedSandbox({
+            draftId: DRAFT_ID,
+            owner: null,
+            sandboxTeamId: "team-9",
+            text: SUBMITTED_PROMPT,
+            hand,
+          });
+        });
+        await waitFor(() => {
+          expect(hasEpicCreateRequest()).toBe(true);
+        });
+        const epicId = createdEpicId();
+
+        await change();
+        await act(async () => {
+          created.resolve({ roomInfo: null });
+          await created.promise;
+        });
+        await flushPending();
+
+        expect(filedTaskIds()).toEqual(files ? [epicId] : []);
+        queryClient.clear();
+      },
+    );
+
+    it("unfiles a task that is deleted again because it could not start", async () => {
+      const { epicId, refuseAttach, queryClient } =
+        await startSendWithHeldAttach(DRAFT_ID);
+      await waitFor(() => {
+        expect(filedTaskIds()).toEqual([epicId]);
+      });
+
+      await refuseAttach(attachBusy());
+
+      await waitFor(() => {
+        expect(filedTaskIds()).toEqual([]);
+      });
+      expect(landingMocks.deleteRequest).toHaveBeenCalled();
+      queryClient.clear();
+    });
   });
 });
 

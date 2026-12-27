@@ -47,6 +47,7 @@ export {
 } from "@/lib/query-keys/chat-auto-archive-keys";
 export { hostMaintenanceMutationKeys } from "@/lib/query-keys/host-maintenance-mutation-keys";
 export { epicMutationKeys } from "@/lib/query-keys/epic-mutation-keys";
+export { projectMutationKeys } from "@/lib/query-keys/project-mutation-keys";
 export { sessionImportQueryKeys } from "@/lib/query-keys/session-import-query-keys";
 export {
   editorMutationKeys,

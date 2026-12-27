@@ -22,7 +22,9 @@ import {
 } from "@/hooks/organization/organization-context";
 import { hostRpcRegistry, type HostRpcRegistry } from "@/lib/host";
 import { NotificationFeedModeContext } from "@/lib/notifications/notification-feed-mode-context";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { TaskHoverCard } from "../task-hover-card";
 import { TaskList } from "../task-list";
 import { taskListEnvironments } from "../task-list-grouping";
@@ -242,6 +244,7 @@ async function renderCard(input: {
 }
 
 beforeEach(() => {
+  useProjectsStore.setState({ projects: [] });
   resetWorld();
   listing.hostId = null;
 });
@@ -288,6 +291,22 @@ describe("the card's environment line and labels", () => {
 
     expect(screen.queryByTestId(LABELS)).toBeNull();
     expect(screen.getByTestId(ENVIRONMENT).textContent).toBe("acme");
+  });
+
+  it("draws the project chip of a filed task that has no labels", async () => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [{ taskId: "task-1", title: "A task", addedAt: 1 }],
+        }),
+      ],
+    });
+
+    await renderCard({ environmentName: null, labels: [] });
+
+    const chips = screen.getByTestId(LABELS);
+    expect(chips.textContent).toBe("Project A");
+    expect(within(chips).queryByRole("button")).toBeNull();
   });
 
   it("lists the labels by name, ignoring case, and gives a label with no colour its chip", async () => {

@@ -1,0 +1,142 @@
+---
+title: "Projects"
+description: "Keep a product's Tasks, folders, instructions and notes together, and start new Tasks with that context."
+---
+
+A project is a lasting place for one product or codebase. It holds:
+
+- folders, which can be on more than one computer
+- instructions and notes for your agents
+- the choices a new Task starts with
+- the Tasks you file in it
+
+A Task is in one project at most. Projects don't replace [labels](/concepts/history#labels): a Task can carry several labels, which others with access to it can see, while its project is only yours. The project file sent with a message is part of the conversation, though, so collaborators can read it if you [share that agent](/concepts/sync-and-offline#private-and-shared-agents).
+
+## Where Projects Are Kept
+
+Projects are kept on the device where you create them, for the account you're signed in to. They don't sync to your other devices or to teammates.
+
+- **Clear local app state** in [General](/settings/general) keeps your projects.
+- **Signing out keeps your projects.** They're hidden until you sign in to the same account on this device again. [Export](#export-and-import) a project to take it to another device.
+
+## Create A Project
+
+Click **+** (**New project**) beside **Projects** in the sidebar and choose **New project…**. You can also click **New project** under **Projects** on the start page, or run **New project** from the command palette.
+
+Enter a **Name**, pick a **Color**, add a **Description** if you like, and click **Create project**.
+
+## Find Your Projects
+
+| Where | What you can do |
+|---|---|
+| **Sidebar** | **Projects** lists your active projects. Click one to open it, or hover it and click **+** for a new Task. Right-click for **Open**, **New task**, **Edit**, **Archive** and **Delete**. Drag to reorder. With the sidebar collapsed, click the **Projects** button. |
+| **Start page** | Under **Projects**, click a name to open the project, or its **+** to start a Task in it. |
+| **Command palette** | **New project**, **Open project: _name_** for each project, and **New task in _name_** for each one that isn't archived. Archived ones have "(archived)" after the name. |
+
+The sidebar list needs task tabs on the left or right; see [Layout](/settings/appearance#layout). Phone-sized screens don't show the sidebar list or the start page's **Projects**.
+
+## The Project Page
+
+An open project has four tabs:
+
+| Tab | What's there |
+|---|---|
+| **Tasks** | The Tasks filed in the project, most recently filed first. Click one to open it, or click **Remove from project**. A Task that can't be found shows **No longer available** until you remove it. |
+| **Knowledge** | Instructions and notes. |
+| **Repositories** | The project's folders. |
+| **Settings** | Name, color, description, new Task defaults, archive, export and delete. |
+
+Click **Save** to keep changes to the name, color, description, instructions or a note. Folders and new Task defaults save as you change them.
+
+## Folders
+
+On **Repositories**, click **Add folder** to add folders from the computer you're connected to. Folders are listed by computer. A new Task uses only the folders on the computer it runs on, so add folders from each computer you work on. Removing a folder from a project leaves it on disk.
+
+## Instructions And Notes
+
+On **Knowledge**, write in **Instructions** what every new Task in the project should know. Click **+** (**Add note**) to keep anything else as a note. With **Include in new tasks** on, a note is sent with new Tasks and is marked **Included**. With it off, the note stays in the project and is marked **Reference**.
+
+### What A New Task Receives
+
+A Task you start in a project gets an attached file, `project-context.md`, with its first message. The file holds the project's name, description, repositories, instructions and included notes. Nothing is attached if the project has no description, instructions or included notes. Click **Preview file** to read it; unsaved edits aren't in it.
+
+- You can remove the attachment before you send.
+- A draft keeps the file as it was when attached. After you edit the project, choose **No project** and then the project again to get the new version.
+- If the file would be larger than 200 KB, notes are left out from the end and named in the file.
+- If the composer says "This project's knowledge can't be sent to this computer until its host is updated.", update that computer's host.
+
+### Save An Artifact As A Note
+
+In a Task filed in an active project, open the menu of a spec, ticket, story or review and choose **Save to project**. It copies the artifact into a new note with **Include in new tasks** off. Later changes to the artifact don't reach the note. An artifact longer than 20,000 characters is cut to fit. HTML artifacts and canvases can't be saved this way.
+
+### Attach Project Context To An Agent
+
+In a Task filed in a project, click **Attach project context** beside the composer's attach button to add the project's current file to your message. The button shows when the project has something to attach, and not on phone-sized screens.
+
+## Start A Task In A Project
+
+- **From the project.** Click **New task** on its page, or use the **+** or command palette entry described above. The new Task has the project picked and the project's folders on this computer selected.
+- **From the start page.** Click **No project** below the composer and choose a project, or **New project…** to create one. The project's folders are selected if you haven't selected any. When your folders match only one project, **Add to _name_?** appears; click it to pick that project.
+
+Picking a project attaches its file and applies its new Task defaults in place of what the composer showed. Anything you change afterwards stays. The Task is filed in the project when you send it.
+
+If you switch to another project, its file replaces the first one's. The agent, model, reasoning effort and permission mode the first project set are undone, and the new project's defaults apply, including over your own choice of a setting it has a default for. The folders change too, unless you changed them; a folder that stays keeps its worktree choice unless the new project has a default for it.
+
+**No project** removes the file and undoes the agent, model, reasoning effort and permission mode the project set. The folders stay, including a worktree choice that came from the project, and so do the settings you changed yourself.
+
+A draft's project doesn't follow the draft to your other devices.
+
+## New Task Defaults
+
+In a project's **Settings** tab, **New task defaults** sets what a new Task starts with:
+
+| Setting | What it sets |
+|---|---|
+| **Agent and model** | The coding agent, model and reasoning effort. |
+| **Permission mode** | The agent's [permission mode](/settings/permissions). |
+| Each folder, by name | Whether the Task works in the local folder or a worktree, and on which branch. |
+
+Each one starts as **Last used**, which keeps whatever you used last. **Use what I used last** resets them all.
+
+- You can still change any of them in the composer before you send.
+- A project's defaults don't become your last used choices for other Tasks.
+- If the default model is missing, the composer says "This project's default model isn't available on this computer. Your usual choice is selected."
+- If the defaults can't be read from the computer, it says "This project's defaults couldn't be applied. Your usual choice is selected."
+- A folder choice that no longer works, such as a branch that was deleted, is skipped.
+
+## File Existing Tasks
+
+Right-click a Task in the sidebar, in [History](/concepts/history) or in the start page's task list, and choose **Project**:
+
+- Pick a project to file the Task there, or to move it from another project.
+- **Open project** opens the project it's in.
+- **Remove from project** takes it out. The Task itself is kept.
+- **New project…** creates a project with the Task in it.
+
+A filed Task shows its project's name and color in History, in the start page's task list, and on the card that appears when you hover it in the sidebar.
+
+### Group The Sidebar By Project
+
+Above the task list, open **View options** and choose **Group by** › **Project**. Tasks are listed under their projects, in your project order. Every other Task, including those in archived projects, is under **No project**.
+
+## Archive Or Delete A Project
+
+**Archive** a project you're done with for now, from its right-click menu or with **Archive project** in its **Settings** tab. An archived project is read-only, leaves the start page and the **Project** menu, and drafts that had it picked lose it. Find it under **Archived** at the bottom of the sidebar's **Projects** list, or in the command palette. Choose **Restore** or **Restore project** to bring it back.
+
+**Delete** removes the project, including its instructions and notes. Its Tasks are kept.
+
+## Export And Import
+
+To save a project to a file, open its **Settings** tab, click **Export…**, then **Export**. The file includes the instructions, notes, folder paths and new Task defaults, and a note saved from a spec, ticket, story or review keeps that title even without the task list. Turn on **Include the task list** to add the list of Tasks; they only work with the account they belong to.
+
+To load a file, click **+** beside **Projects** in the sidebar and choose **Import…**, or click **Import…** in the **New project** window. Importing always adds a new project, marked "(imported)" if the name is taken. A Task already filed in another project stays there. An imported project doesn't take the file's permission mode: new Tasks in it use the mode you used last. The agent, model, reasoning effort and worktree choices in the file are kept.
+
+## Limits
+
+| Limit | Maximum |
+|---|---|
+| Projects | 200 |
+| Folders in a project | 20 |
+| Notes in a project | 50 |
+| Instructions, and each note | 20,000 characters |
+| Tasks in a project | 2,000 |

@@ -8,6 +8,7 @@ import {
   type TaskListGroupInput,
   type TaskListSection,
 } from "../task-list-grouping";
+import type { Project } from "@/lib/projects/project-model";
 import {
   ALL,
   HOST_A,
@@ -80,6 +81,7 @@ function group(rows: readonly TaskListGroupInput[], groupBy: TaskListGroupBy) {
     environments: ALL,
     viewerId: VIEWER,
     groupBy,
+    projects: [],
   });
 }
 
@@ -92,6 +94,7 @@ function groupWhileDirectoryLoads(
     environments: ALL,
     viewerId: VIEWER,
     groupBy,
+    projects: [],
     directoryLoaded: false,
   });
 }
@@ -126,6 +129,7 @@ describe("kind", () => {
       environments: ALL,
       viewerId: VIEWER,
       groupBy: "kind",
+      projects: [],
       pinnedOpenItemIds: new Set(["item-t1"]),
     });
 
@@ -313,6 +317,7 @@ describe("a chosen grouping", () => {
       environments: ALL,
       viewerId: null,
       groupBy: "ownership",
+      projects: [],
     });
 
     expect(layout(model.sections)).toEqual([
@@ -387,6 +392,122 @@ describe("the draft", () => {
   });
 });
 
+describe("project", () => {
+  function projectHolding(id: string, taskIds: readonly string[]): Project {
+    return {
+      id,
+      name: `Project ${id}`,
+      color: "#336699",
+      description: "",
+      archived: false,
+      createdAt: 1,
+      updatedAt: 1,
+      folders: [],
+      instructions: "",
+      notes: [],
+      tasks: taskIds.map((taskId) => ({ taskId, title: taskId, addedAt: 1 })),
+      defaults: null,
+    };
+  }
+
+  function groupByProject(
+    rows: readonly TaskListGroupInput[],
+    projects: readonly Project[],
+  ) {
+    return groupTaskList({
+      rows,
+      environments: ALL,
+      viewerId: VIEWER,
+      groupBy: "project",
+      projects,
+    });
+  }
+
+  it("draws a section for each project holding a row, in the projects' order, then No project", () => {
+    const model = groupByProject(
+      [own("a"), own("loose"), own("b"), own("a2")],
+      [
+        projectHolding("second", ["b"]),
+        projectHolding("empty", ["not-listed"]),
+        projectHolding("first", ["a", "a2"]),
+      ],
+    );
+
+    expect(layout(model.sections)).toEqual([
+      ["second", "Project second", ["b"]],
+      ["first", "Project first", ["a", "a2"]],
+      ["no-project", "No project", ["loose"]],
+    ]);
+    expect(model.sections.map((section) => section.heading)).toEqual([
+      {
+        title: "Project second",
+        kind: "project",
+        hostId: null,
+        color: "#336699",
+      },
+      {
+        title: "Project first",
+        kind: "project",
+        hostId: null,
+        color: "#336699",
+      },
+      { title: "No project", kind: "project", hostId: null, color: null },
+    ]);
+  });
+
+  it("draws no No project section when every row is filed", () => {
+    const model = groupByProject([own("a")], [projectHolding("p", ["a"])]);
+
+    expect(layout(model.sections)).toEqual([["p", "Project p", ["a"]]]);
+  });
+
+  it("files a draft under No project, in the strip's order among the other rows there", () => {
+    const model = groupByProject(
+      [draft("d1"), own("a"), own("loose")],
+      [projectHolding("p", ["a"])],
+    );
+
+    expect(layout(model.sections)).toEqual([
+      ["p", "Project p", ["a"]],
+      ["no-project", "No project", ["d1", "loose"]],
+    ]);
+  });
+
+  it("puts each pinned entry in its project's section, one holding only a pin included", () => {
+    const openPin = { ...own("open"), itemId: "item-open" };
+    const unpinned = { ...own("u"), itemId: "item-u" };
+
+    const model = groupTaskList({
+      rows: [openPin, unpinned],
+      environments: ALL,
+      viewerId: VIEWER,
+      groupBy: "project",
+      projects: [
+        projectHolding("pins", ["closed"]),
+        projectHolding("p", ["open", "u"]),
+      ],
+      pinnedOpenItemIds: new Set(["item-open"]),
+      pinnedEntries: [
+        { row: openPin },
+        { row: own("closed") },
+        { row: own("loose-pin") },
+      ],
+    });
+
+    expect(
+      model.sections.map((section) => [
+        section.key,
+        section.pinnedEntries.map((entry) => entry.row.id),
+        section.rows.map((listed) => listed.id),
+      ]),
+    ).toEqual([
+      ["pins", ["closed"], []],
+      ["p", ["open"], ["u"]],
+      ["no-project", ["loose-pin"], []],
+    ]);
+  });
+});
+
 describe("environmentSections", () => {
   it("files every row under its environment, the draft included, whatever grouping is drawn", () => {
     const model = group(
@@ -419,6 +540,7 @@ describe("environmentSections", () => {
       environments: ALL,
       viewerId: VIEWER,
       groupBy: "environment",
+      projects: [],
       pinnedOpenItemIds: new Set(["item-p-open-1", "item-p-split"]),
       pinnedEntries: [{ row: openPinned }],
     });

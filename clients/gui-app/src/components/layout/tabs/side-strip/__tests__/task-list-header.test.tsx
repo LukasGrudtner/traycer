@@ -210,7 +210,13 @@ describe("the view options", () => {
 
     expect(
       screen.getAllByRole("menuitemradio").map((item) => item.textContent),
-    ).toEqual(["None", "Task / Factory", "Ownership", "Environment"]);
+    ).toEqual([
+      "None",
+      "Task / Factory",
+      "Ownership",
+      "Environment",
+      "Project",
+    ]);
     expect(screen.queryAllByRole("menuitem")).toEqual([]);
   });
 

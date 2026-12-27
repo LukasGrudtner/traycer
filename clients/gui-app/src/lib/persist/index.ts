@@ -31,6 +31,7 @@ export {
   readingPositionKeyPrefix,
   openEpicKey,
   persistKey,
+  projectsKey,
   scopeBucket,
   scopedPersistKey,
   settingsEnvironmentPickKey,

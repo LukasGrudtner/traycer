@@ -87,6 +87,10 @@ import {
   useMainPanelCollapsed,
 } from "@/stores/epics/left-panel-store";
 import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
+import {
+  selectActiveProjects,
+  useProjectsStore,
+} from "@/stores/projects/projects-store";
 import { tabRefKey } from "@/stores/tabs/layout";
 import { useTabVisualOrderStore } from "@/stores/tabs/tab-visual-order-store";
 import { useHeaderStripItems } from "@/stores/tabs/use-header-tabs";
@@ -197,7 +201,7 @@ interface RowContext {
 
 /**
  * The window's open tabs as the task list, under its "Tasks" line: grouped
- * by Task / Factory (default), Ownership or Environment, with
+ * by Task / Factory (default), Ownership, Environment or Project, with
  * user-reorderable sections and pinned tasks anchored at the top of every
  * section.
  *
@@ -214,6 +218,7 @@ export function TaskList(props: {
   const { environments, answered: directoryLoaded } =
     useTaskListEnvironmentsRead();
   const groupBy = useSideTabStripStore((state) => state.groupBy);
+  const projects = useProjectsStore(selectActiveProjects);
   const foldedSectionKeys = useSideTabStripStore(
     (state) => state.foldedSectionKeys,
   );
@@ -294,6 +299,7 @@ export function TaskList(props: {
         environments,
         viewerId: facts.viewerId,
         groupBy,
+        projects,
         directoryLoaded,
         sectionOrder: savedSectionOrder,
         pinnedOpenItemIds,
@@ -307,6 +313,7 @@ export function TaskList(props: {
       pinnedEntries,
       pinnedOpenItemIds,
       placedRows,
+      projects,
       savedSectionOrder,
     ],
   );

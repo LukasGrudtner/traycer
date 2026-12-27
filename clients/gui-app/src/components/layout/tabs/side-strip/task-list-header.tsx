@@ -85,7 +85,8 @@ const VIEW_OPTIONS_LABEL = "View options";
 
 /**
  * The view icon and its menu: Group by None (default), Task / Factory,
- * Ownership or Environment. The icon carries a dot while the list is grouped.
+ * Ownership, Environment or Project. The icon carries a dot while the list is
+ * grouped.
  */
 function TaskListViewOptions(): ReactNode {
   const placement = useColumnOverlayPlacement("top");
@@ -163,6 +164,7 @@ function TaskListViewOptions(): ReactNode {
           <DropdownMenuRadioItem value="environment">
             Environment
           </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="project">Project</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -22,6 +22,7 @@ import {
   useMenuAnchorHold,
   useOverlayAnchorHold,
 } from "@/components/ui/overlay-anchor-hold";
+import { WithSaveToProjectEntry } from "@/components/epic-canvas/sidebar/with-save-to-project-entry";
 import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import { SwitcherRenameDialog } from "@/components/epic-canvas/mobile/switcher-rename-dialog";
 import {
@@ -114,6 +115,7 @@ const EXPORT_NESTED_LABELS: Record<ArtifactExportFormat, string> = {
 
 interface RowMenuInput {
   readonly nodeId: string;
+  readonly name: string;
   readonly kind: SwitcherRowKind;
   readonly canMutate: boolean;
   /** A chat row's rename and delete gates, each on the host it is sent to. */
@@ -252,6 +254,39 @@ interface SwitcherRowMenuItemsProps {
   readonly input: Omit<RowMenuInput, "exportable" | "exportNested">;
 }
 
+/** The row's drawn entries, "Save to project" ahead of its exports. */
+function SwitcherRowEntries(props: {
+  readonly epicId: string;
+  readonly input: RowMenuInput;
+  readonly exportAvailable: {
+    readonly single: boolean;
+    readonly nested: boolean;
+  };
+}) {
+  const { input } = props;
+  return (
+    <WithSaveToProjectEntry
+      epicId={props.epicId}
+      nodeId={input.nodeId}
+      nodeName={input.name}
+      markdown={input.exportable}
+      testIds={{
+        dropdown: `switcher-save-to-project-${input.nodeId}`,
+        context: `switcher-save-to-project-ctx-${input.nodeId}`,
+      }}
+    >
+      {(saveEntries) => (
+        <SidebarDropdownMenuItems
+          entries={[
+            ...saveEntries,
+            ...rowMenuEntries(input, props.exportAvailable),
+          ]}
+        />
+      )}
+    </WithSaveToProjectEntry>
+  );
+}
+
 /** The entries of a row whose export is read off the projected tree. */
 function ProjectedRowMenuItems(props: SwitcherRowMenuItemsProps) {
   const { input, isArtifact } = props;
@@ -262,11 +297,10 @@ function ProjectedRowMenuItems(props: SwitcherRowMenuItemsProps) {
       exportable && hasNestedMarkdownArtifacts(state, input.nodeId),
   );
   return (
-    <SidebarDropdownMenuItems
-      entries={rowMenuEntries(
-        { ...input, exportable, exportNested },
-        { single: true, nested: true },
-      )}
+    <SwitcherRowEntries
+      epicId={props.epicId}
+      input={{ ...input, exportable, exportNested }}
+      exportAvailable={{ single: true, nested: true }}
     />
   );
 }
@@ -300,14 +334,13 @@ function LaneArtifactMenuItems(
     open,
   );
   return (
-    <SidebarDropdownMenuItems
-      entries={rowMenuEntries(
-        { ...input, exportable, exportNested },
-        {
-          single: availability.body && confirmed,
-          nested: availability.plan,
-        },
-      )}
+    <SwitcherRowEntries
+      epicId={props.epicId}
+      input={{ ...input, exportable, exportNested }}
+      exportAvailable={{
+        single: availability.body && confirmed,
+        nested: availability.plan,
+      }}
     />
   );
 }
@@ -580,6 +613,7 @@ function SwitcherRowActionsBody(
   };
   const menuInput: SwitcherRowMenuItemsProps["input"] = {
     nodeId,
+    name,
     kind,
     canMutate,
     renameRoute,

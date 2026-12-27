@@ -20,6 +20,7 @@ import {
 import type { DraftState } from "@/stores/composer/composer-draft-store";
 import type { NewConversationModalDraftPatch } from "@/stores/epics/new-conversation-modal-store";
 import {
+  isLandingDraftEmpty,
   landingDraftOpenHere,
   landingDraftShownNow,
   landingRowIsForeign,
@@ -286,7 +287,7 @@ function landingRows(
         "allowed"
     )
       continue;
-    if (isEmptyLandingDraftContent(draft.content)) continue;
+    if (isLandingDraftEmpty(draft)) continue;
     // Another account's New task or New factory stays hidden, and kept.
     if (!landingDraftShownNow(draft)) continue;
     rows.push({

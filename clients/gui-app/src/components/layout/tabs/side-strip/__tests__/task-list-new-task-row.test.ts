@@ -90,6 +90,7 @@ function newTaskSection(
     environments: ENVIRONMENTS,
     viewerId: VIEWER,
     groupBy: "environment",
+    projects: [],
   }).environmentSections.find((section) =>
     section.rows.some((row) => row.id === DRAFT_ID),
   )?.key;

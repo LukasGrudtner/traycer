@@ -21,6 +21,7 @@ import type { SideTabRowClose } from "./side-tab-row";
 import { BotMascot } from "@/components/task-bots/bot-mascot";
 import { FactoryBadge } from "@/components/task-bots/factory-badge";
 import { OrganizationLabelChip } from "@/components/organization/organization-metadata";
+import { ProjectChip } from "@/components/projects/project-chip";
 import {
   useAddBotAction,
   botStartsThreads,
@@ -86,6 +87,10 @@ import type { OpenEpicStoreHandle } from "@/stores/epics/open-epic/store";
 import { useNeedsYouPrompts } from "@/stores/task-bots/needs-you-prompts";
 import { chatFailureKey } from "@/stores/notifications/notification-indicator-state";
 import { useThreadReadStore } from "@/stores/task-bots/thread-read-store";
+import {
+  selectTaskProject,
+  useProjectsStore,
+} from "@/stores/projects/projects-store";
 import { taskChatCensus } from "@/lib/bots-in-tasks/task-chat-census";
 
 /** The most bots the card lists before "N more bots". */
@@ -549,9 +554,10 @@ function TaskCardViewBody(props: TaskCardViewProps): ReactNode {
 }
 
 /**
- * Under the task's name: the environment it is in, then its labels as chips,
- * each only when there is something to show. The chips are the labels the
- * row's colour bar draws, in the same order (`drawnTaskLabels`).
+ * Under the task's name: the environment it is in, then its project and its
+ * labels as chips, each only when there is something to show. The label chips
+ * are the labels the row's colour bar draws, in the same order
+ * (`drawnTaskLabels`).
  */
 function CardEnvironmentAndLabels(props: {
   readonly taskId: string;
@@ -560,6 +566,9 @@ function CardEnvironmentAndLabels(props: {
   const taskLabels = useTaskOrganization(props.taskId, undefined)?.labels;
   // The row's colour bar draws these same labels, in this order.
   const labels = useMemo(() => drawnTaskLabels(taskLabels ?? []), [taskLabels]);
+  const isFiled = useProjectsStore(
+    (state) => selectTaskProject(state, props.taskId) !== null,
+  );
   return (
     <>
       {props.environmentName === null ? null : (
@@ -571,11 +580,17 @@ function CardEnvironmentAndLabels(props: {
           <span className="truncate">{props.environmentName}</span>
         </div>
       )}
-      {labels.length === 0 ? null : (
+      {labels.length === 0 && !isFiled ? null : (
         <div
           data-testid="task-hover-card-labels"
           className="flex min-w-0 flex-wrap gap-1 ps-3 pe-3 pb-1.5"
         >
+          <ProjectChip
+            taskId={props.taskId}
+            inert
+            tabStop={false}
+            className="max-w-full"
+          />
           {labels.map((label) => (
             <OrganizationLabelChip
               key={`${label.ownerId}:${label.labelId}`}

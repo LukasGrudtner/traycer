@@ -164,6 +164,13 @@ import { startPageTextWaits } from "@/stores/sandboxes/opening-send-store";
 import { landingDraftHeldBySend } from "@/lib/sandboxes/pending-landing-source-ref";
 import { isWindowComposerSurfaceKey } from "@/stores/host/surface-host-selection-store";
 import { isEmptyLandingDraftContent } from "@/lib/composer/landing-draft-empty";
+import {
+  landingProjectBindingToDesktopValue,
+  parseLandingProjectBinding,
+  sameLandingProjectBinding,
+  type LandingProjectBinding,
+} from "@/lib/projects/landing-project-binding";
+import { contentWithoutProjectContext } from "@/lib/projects/project-context-file";
 import { landingImagePartition } from "@/lib/composer/landing-image-store";
 import { currentDraftBlobOwnerId } from "@/lib/drafts/draft-blob-transport";
 import {
@@ -300,6 +307,11 @@ export interface LandingDraftTab {
   readonly sandboxSetupStage?: SandboxSetupDraftStage;
   readonly sandboxSetupFixFile?: SandboxSetupFixFile;
   /**
+   * The project this draft's task is for. Stored, restored and projected with
+   * the draft; the mirror's host documents do not carry it.
+   */
+  readonly projectBinding?: LandingProjectBinding;
+  /**
    * The list's New task or New factory this draft is: present only on such a
    * draft. The marker stays on this device; the draft syncs without it. Stored,
    * restored and projected with the draft's text, by the same writes.
@@ -404,6 +416,8 @@ export interface InstallLandingDraftInput {
   readonly sandboxSetupOrigin?: SandboxSetupDraftOrigin;
   readonly sandboxSetupStage?: SandboxSetupDraftStage;
   readonly sandboxSetupFixFile?: SandboxSetupFixFile;
+  /** As {@link LandingDraftTab.projectBinding}. */
+  readonly projectBinding?: LandingProjectBinding;
   /** As {@link LandingDraftTab.intro}: a message given back keeps its draft's marker. */
   readonly intro?: LandingDraftIntro;
   /** An Undo can expire while draft admission is checked. */
@@ -459,6 +473,13 @@ interface LandingDraftStoreState {
   readonly drafts: ReadonlyArray<LandingDraftTab>;
   /** Views whose bodies were outside the browser cache's offline budget. */
   readonly omittedDrafts: ReadonlyMap<string, OmittedLandingDraft>;
+  /**
+   * Projects picked on a page whose draft does not exist yet, by the id it will
+   * take. Never saved: `createDraftWithId` moves each onto its row.
+   */
+  readonly unmintedProjectBindings: Readonly<
+    Partial<Record<string, LandingProjectBinding>>
+  >;
   readonly pendingLandingDraftId: string | null;
   readonly activeDraftId: string | null;
   /**
@@ -610,6 +631,13 @@ interface LandingDraftStoreState {
    * it a plain draft again. One write, so the marker is stored with the text.
    */
   setDraftIntro: (id: string, intro: LandingDraftIntro | null) => void;
+  /** Saves the draft's project, on its row or for the row it will become. */
+  setDraftProjectBinding: (
+    id: string,
+    binding: LandingProjectBinding | null,
+  ) => void;
+  /** Leaves every draft of one of `projectIds` with no project. */
+  releaseDraftProjects: (projectIds: ReadonlySet<string>) => void;
   // Returns the paths EVICTED by the 50-folder cap (empty when nothing was
   // evicted) so callers can unstage any in-flight worktree intent for them.
   addDraftResolvedFolders: (
@@ -817,6 +845,44 @@ function projectPlacementFields(
         ...rest,
         keptWorkspace: landingDraftWorkspaceToDesktopValue(keptWorkspace),
       };
+}
+
+/** `projectBinding` as a draft's field: absent when the draft has none. */
+function projectBindingFieldOf(
+  binding: LandingProjectBinding | undefined,
+): Pick<LandingDraftTab, "projectBinding"> {
+  return binding === undefined ? {} : { projectBinding: binding };
+}
+
+function parseProjectBindingField(
+  value: unknown,
+): Pick<LandingDraftTab, "projectBinding"> {
+  return projectBindingFieldOf(parseLandingProjectBinding(value) ?? undefined);
+}
+
+/** `draft` with `binding` as its project, or with none. */
+function withProjectBinding(
+  draft: LandingDraftTab,
+  binding: LandingProjectBinding | null,
+): LandingDraftTab {
+  const { projectBinding: _previous, ...rest } = draft;
+  return binding === null ? rest : { ...rest, projectBinding: binding };
+}
+
+/**
+ * `binding` with no project, when the one it names is among `projectIds`:
+ * `null` once nothing is left to save.
+ */
+function releasedProjectBinding(
+  binding: LandingProjectBinding,
+  projectIds: ReadonlySet<string>,
+): LandingProjectBinding | null {
+  if (binding.projectId === null || !projectIds.has(binding.projectId)) {
+    return binding;
+  }
+  return binding.context === null
+    ? null
+    : { projectId: null, context: binding.context };
 }
 
 /** `intro` as a draft's field: absent when the draft has none. */
@@ -1717,6 +1783,7 @@ export function applyMarkedDraftTransfer(
           ...placementFieldsOf(row),
           ...introFieldOf(row.intro),
           ...sandboxSetupFieldsOf(row),
+          ...projectBindingFieldOf(row.projectBinding),
         };
   if (!pruneGuardedRecoveryDraft(history)) return null;
   // Set inside the store update, which can decline the transfer.
@@ -1858,6 +1925,7 @@ function readProjectedDrafts(
           : {}),
         ...parseSetupOriginField(draft.sandboxSetupOrigin),
         ...parseSetupStageField(draft.sandboxSetupStage),
+        ...parseProjectBindingField(draft.projectBinding),
       },
     ];
   });
@@ -1974,6 +2042,7 @@ function parsePersistedLandingDrafts(
           ...parseIntroField(raw.intro),
           ...parseSetupOriginField(raw.sandboxSetupOrigin),
           ...parseSetupStageField(raw.sandboxSetupStage),
+          ...parseProjectBindingField(raw.projectBinding),
         },
       ];
     }),
@@ -2298,7 +2367,12 @@ function destroyLandingDraft(
  * draft is real content - discarding or replacing it would drop the image.
  */
 export function isLandingDraftEmpty(draft: LandingDraftTab): boolean {
-  return isEmptyLandingDraftContent(draft.content);
+  return isEmptyLandingDraftContent(
+    contentWithoutProjectContext(
+      draft.content,
+      draft.projectBinding?.context?.hash ?? null,
+    ),
+  );
 }
 
 function writeDesktopDraftRunSelection(
@@ -2545,6 +2619,7 @@ export const useLandingDraftStore = createKeepingOneOpenDraft(
     (set, get) => ({
       drafts: [],
       omittedDrafts: new Map(),
+      unmintedProjectBindings: {},
       pendingLandingDraftId: null,
       activeDraftId: null,
       resumeDraftId: null,
@@ -2581,11 +2656,17 @@ export const useLandingDraftStore = createKeepingOneOpenDraft(
           ...freshLandingMirrorState(),
           ...(byRule && hostId !== null ? { ruleHostId: hostId } : {}),
           accountFollowsDefault: settings === null,
+          ...projectBindingFieldOf(get().unmintedProjectBindings[id]),
         };
-        set((state) => ({
-          drafts: [...uniqueLandingDrafts(state.drafts), next],
-          activeDraftId: next.id,
-        }));
+        set((state) => {
+          const { [id]: _moved, ...unmintedProjectBindings } =
+            state.unmintedProjectBindings;
+          return {
+            drafts: [...uniqueLandingDrafts(state.drafts), next],
+            activeDraftId: next.id,
+            unmintedProjectBindings,
+          };
+        });
         if (desktop && settings !== null)
           writeDesktopDraftRunSelection(id, initialSettings, false);
         return next.id;
@@ -2673,6 +2754,7 @@ export const useLandingDraftStore = createKeepingOneOpenDraft(
           namedHostId: source.namedHostId,
           ...placementFieldsOf(source),
           ...introFieldOf(source.intro),
+          ...projectBindingFieldOf(source.projectBinding),
         };
         set((state) => ({
           drafts: [...uniqueLandingDrafts(state.drafts), next],
@@ -2719,6 +2801,7 @@ export const useLandingDraftStore = createKeepingOneOpenDraft(
           ...placementFieldsOf(input),
           ...sandboxSetupFieldsOf(input),
           ...introFieldOf(input.intro),
+          ...projectBindingFieldOf(input.projectBinding),
         };
         if (input.displacedRecovery !== undefined)
           return projectDisplacedRecovery(next, input.displacedRecovery);
@@ -2775,7 +2858,7 @@ export const useLandingDraftStore = createKeepingOneOpenDraft(
         const shape = detached ? null : retireLandingDraftStage(id);
         const closing = get().drafts.find((d) => d.id === id);
         if (closing === undefined) return;
-        if (isEmptyLandingDraftContent(closing.content)) {
+        if (isLandingDraftEmpty(closing)) {
           // An empty foreign row is dropped locally only: the owner's row
           // is the owner's to keep, and nothing here was edited (an edit
           // would have forked it first).
@@ -3247,6 +3330,52 @@ export const useLandingDraftStore = createKeepingOneOpenDraft(
         }));
       },
 
+      setDraftProjectBinding: (id, binding) => {
+        const draft = get().drafts.find((d) => d.id === id);
+        if (draft === undefined) {
+          set((state) => {
+            const { [id]: _replaced, ...others } =
+              state.unmintedProjectBindings;
+            return {
+              unmintedProjectBindings:
+                binding === null ? others : { ...others, [id]: binding },
+            };
+          });
+          return;
+        }
+        if (
+          sameLandingProjectBinding(draft.projectBinding, binding ?? undefined)
+        )
+          return;
+        set((state) => ({
+          drafts: state.drafts.map((d) =>
+            d.id === id ? withProjectBinding(d, binding) : d,
+          ),
+        }));
+      },
+
+      releaseDraftProjects: (projectIds) => {
+        set((state) => ({
+          drafts: state.drafts.map((draft) => {
+            const binding = draft.projectBinding;
+            if (binding === undefined) return draft;
+            const next = releasedProjectBinding(binding, projectIds);
+            return next === binding ? draft : withProjectBinding(draft, next);
+          }),
+          unmintedProjectBindings: Object.fromEntries(
+            Object.entries(state.unmintedProjectBindings).flatMap(
+              ([id, binding]) => {
+                const next =
+                  binding === undefined
+                    ? null
+                    : releasedProjectBinding(binding, projectIds);
+                return next === null ? [] : [[id, next] as const];
+              },
+            ),
+          ),
+        }));
+      },
+
       setDraftIntro: (id, intro) => {
         const draft = get().drafts.find((d) => d.id === id);
         if (draft === undefined || draft.intro === (intro ?? undefined)) return;
@@ -3504,6 +3633,20 @@ export function useActiveLandingDraftShell(): {
   return useLandingDraftShell(activeDraftId);
 }
 
+/** The project `draftId` is for, on its row or waiting for one. */
+export function landingDraftProjectBinding(
+  state: Pick<LandingDraftStoreState, "drafts" | "unmintedProjectBindings">,
+  draftId: string | null,
+): LandingProjectBinding | null {
+  if (draftId === null) return null;
+  const draft = state.drafts.find((row) => row.id === draftId);
+  const binding =
+    draft === undefined
+      ? state.unmintedProjectBindings[draftId]
+      : draft.projectBinding;
+  return binding ?? null;
+}
+
 /** The host `draftId` was opened for, or `null` when nothing named one. */
 export function useLandingDraftNamedHostId(
   draftId: string | null,
@@ -3618,12 +3761,12 @@ function areLandingDraftsEqual(
     )
       return false;
     if (!sameLandingLocalPlacement(left[index], right[index])) return false;
-    if (!sameSandboxSetupFields(left[index], right[index])) return false;
+    if (!sameSetupAndProjectFields(left[index], right[index])) return false;
   }
   return true;
 }
 
-function sameSandboxSetupFields(
+function sameSetupAndProjectFields(
   left: LandingDraftTab,
   right: LandingDraftTab,
 ): boolean {
@@ -3631,7 +3774,8 @@ function sameSandboxSetupFields(
     left.sandboxSetupFixFile?.nodeId === right.sandboxSetupFixFile?.nodeId &&
     JSON.stringify(left.sandboxSetupOrigin) ===
       JSON.stringify(right.sandboxSetupOrigin) &&
-    sameSandboxSetupStage(left.sandboxSetupStage, right.sandboxSetupStage)
+    sameSandboxSetupStage(left.sandboxSetupStage, right.sandboxSetupStage) &&
+    sameLandingProjectBinding(left.projectBinding, right.projectBinding)
   );
 }
 
@@ -4018,6 +4162,13 @@ export function projectLandingDraftForDesktop(
       ? {}
       : {
           sandboxSetupStage: sandboxSetupStageToJson(draft.sandboxSetupStage),
+        }),
+    ...(draft.projectBinding === undefined
+      ? {}
+      : {
+          projectBinding: landingProjectBindingToDesktopValue(
+            draft.projectBinding,
+          ),
         }),
     ...(draft.intro === undefined
       ? {}
@@ -5158,10 +5309,7 @@ function resolvePendingLandingView(draftId: string, placement: string): void {
     draft.origin !== "replica" &&
     draft.adoption.state === "adopted" &&
     draft.adoption.hostId === placement;
-  if (
-    pending.kind === "close-requested" &&
-    isEmptyLandingDraftContent(draft.content)
-  ) {
+  if (pending.kind === "close-requested" && isLandingDraftEmpty(draft)) {
     state.closeDraft(draftId);
     return;
   }
@@ -5320,23 +5468,27 @@ function runSettingsKeyForHostDocument(
   );
 }
 
+/** What a row holds on this device that no host document carries. */
+interface DeviceOnlyDraftFields {
+  readonly intro: LandingDraftIntro | undefined;
+  readonly projectBinding: LandingProjectBinding | undefined;
+}
+
 /**
- * Markers of rows a host delete removed, by draft id, for a re-mint whose
+ * Those fields of rows a host delete removed, by draft id, for a re-mint whose
  * document arrives after its ancestor's delete. Bounded, oldest out first.
  */
-const introsOfHostDeletedDrafts = new Map<string, LandingDraftIntro>();
-const INTROS_OF_HOST_DELETED_DRAFTS_CAP = 64;
+const fieldsOfHostDeletedDrafts = new Map<string, DeviceOnlyDraftFields>();
+const HOST_DELETED_DRAFTS_CAP = 64;
 
-function rememberIntroOfHostDeletedDraft(
-  draftId: string,
-  intro: LandingDraftIntro,
-): void {
-  introsOfHostDeletedDrafts.delete(draftId);
-  introsOfHostDeletedDrafts.set(draftId, intro);
-  for (const key of introsOfHostDeletedDrafts.keys()) {
-    if (introsOfHostDeletedDrafts.size <= INTROS_OF_HOST_DELETED_DRAFTS_CAP)
-      break;
-    introsOfHostDeletedDrafts.delete(key);
+function rememberHostDeletedDraft(draft: LandingDraftTab): void {
+  const { id, intro, projectBinding } = draft;
+  if (intro === undefined && projectBinding === undefined) return;
+  fieldsOfHostDeletedDrafts.delete(id);
+  fieldsOfHostDeletedDrafts.set(id, { intro, projectBinding });
+  for (const key of fieldsOfHostDeletedDrafts.keys()) {
+    if (fieldsOfHostDeletedDrafts.size <= HOST_DELETED_DRAFTS_CAP) break;
+    fieldsOfHostDeletedDrafts.delete(key);
   }
 }
 
@@ -5356,7 +5508,7 @@ function introForHostDocument(
     .getState()
     .drafts.find((draft) => draft.id === previous);
   return ancestor === undefined
-    ? introsOfHostDeletedDrafts.get(previous)
+    ? fieldsOfHostDeletedDrafts.get(previous)?.intro
     : ancestor.intro;
 }
 
@@ -5376,6 +5528,25 @@ function closeHereForHostDocument(
     existing?.closedOnThisDevice === true ||
       (!closed && !(known !== undefined && landingDraftOpenHere(known))),
   );
+}
+
+/**
+ * The project a host document's row keeps: this device's own, which no document
+ * carries. A re-mint takes its ancestor's.
+ */
+function projectBindingForHostDocument(
+  document: Extract<DraftDocument, { kind: "landing" }>,
+  existing: LandingDraftTab | undefined,
+): LandingProjectBinding | undefined {
+  if (existing !== undefined) return existing.projectBinding;
+  const previous = document.supersedes;
+  if (previous === null) return undefined;
+  const ancestor = useLandingDraftStore
+    .getState()
+    .drafts.find((draft) => draft.id === previous);
+  return ancestor === undefined
+    ? fieldsOfHostDeletedDrafts.get(previous)?.projectBinding
+    : ancestor.projectBinding;
 }
 
 /** The row a host document makes, over this window's row of its id. */
@@ -5438,6 +5609,9 @@ function landingRowFromHostDocument({
       returnedSandbox: keptReturnedSandbox(existing),
       namedHostId: keptNamedHostId(existing),
       ...introFieldOf(introForHostDocument(document, existing)),
+      ...projectBindingFieldOf(
+        projectBindingForHostDocument(document, existing),
+      ),
       ...closeHereForHostDocument(view.closed, existing, omitted),
     },
   };
@@ -5932,8 +6106,7 @@ export function applyLandingHostDelete(draftId: string): void {
     !recordDesktopLandingDraftRetirement(draftId, null, true)
   )
     return;
-  if (prior?.intro !== undefined)
-    rememberIntroOfHostDeletedDraft(draftId, prior.intro);
+  if (prior !== undefined) rememberHostDeletedDraft(prior);
   store.applyHostDelete(draftId);
   if (
     (prior !== undefined || landingDraftIsRetired(draftId)) &&

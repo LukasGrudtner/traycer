@@ -267,6 +267,8 @@ vi.mock("@/stores/home/landing-draft-store", () => {
     useLandingDraftNamedHostId: () => testState.namedDraftHostId,
     // Off desktop no draft holds an account-scoped run selection.
     useLandingDraftRunSelection: () => null,
+    // No draft in this suite is for a project.
+    landingDraftProjectBinding: () => null,
   };
 });
 

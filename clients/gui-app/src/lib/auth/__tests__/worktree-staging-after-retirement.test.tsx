@@ -7,7 +7,10 @@ import {
   DesktopStateTestMain,
   freshAccountRecords,
 } from "@/lib/persist/__tests__/desktop-state-test-bridge";
-import { ACCOUNT_PREFERENCE_KEYS } from "@/lib/persist/routed-preference-keys";
+import {
+  ACCOUNT_PREFERENCE_KEYS,
+  KEPT_THROUGH_WIPE_ACCOUNT_KEYS,
+} from "@/lib/persist/routed-preference-keys";
 import { worktreeIntentStagingKey } from "@/lib/persist/keys";
 import * as shared from "./main-owns-retirement.fixture";
 
@@ -213,9 +216,11 @@ describe("mounted landing worktree staging at account retirement", () => {
         const reopened = await freshAccountRecords(main, account.id);
         if (reopened === null)
           throw new Error("Could not reopen retired account records");
-        for (const key of ACCOUNT_PREFERENCE_KEYS) {
-          expect(reopened.records[key]?.value ?? null).toBeNull();
-        }
+        expect(
+          ACCOUNT_PREFERENCE_KEYS.filter(
+            (key) => (reopened.records[key]?.value ?? null) !== null,
+          ),
+        ).toEqual(KEPT_THROUGH_WIPE_ACCOUNT_KEYS);
       } finally {
         stopInvokes();
         stopRemoval();
