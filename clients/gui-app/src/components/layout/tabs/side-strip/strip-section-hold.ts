@@ -1,16 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  PROJECT_STATES,
+  type ProjectState,
+  type StripStatesByItem,
+} from "./strip-project-states";
+import {
   regroupEntries,
+  STRIP_SECTIONS,
   type StripSection,
   type StripSectionEntry,
   type StripSectionGroup,
 } from "./strip-sections";
 
-/** A row the person is on, and the section it is drawn in right now. */
+/** The run a row is drawn in: a section, or a state in the By project view. */
+export type StripLane = StripSection | ProjectState;
+
+/** A row the person is on, and the run it is drawn in right now. */
 export interface StripSectionHold {
   readonly itemId: string;
-  readonly section: StripSection;
+  readonly lane: StripLane;
 }
+
+const LANES: ReadonlyArray<StripLane> = [...STRIP_SECTIONS, ...PROJECT_STATES];
 
 const FRAME_SELECTOR = "[data-strip-item-id][data-strip-lane]";
 
@@ -19,29 +30,24 @@ function holdOf(target: EventTarget | null): StripSectionHold | null {
   if (!(target instanceof Element)) return null;
   const frame = target.closest(FRAME_SELECTOR);
   const itemId = frame?.getAttribute("data-strip-item-id");
-  const lane = frame?.getAttribute("data-strip-lane");
-  if (itemId === undefined || itemId === null) return null;
-  switch (lane) {
-    case "needs-you":
-    case "to-review":
-    case "working":
-    case "idle":
-      return { itemId, section: lane };
-    default:
-      return null;
+  const drawn = frame?.getAttribute("data-strip-lane");
+  const lane = LANES.find((one) => one === drawn);
+  if (itemId === undefined || itemId === null || lane === undefined) {
+    return null;
   }
+  return { itemId, lane };
 }
 
 function sameHold(
   a: StripSectionHold | null,
   b: StripSectionHold | null,
 ): boolean {
-  return a?.itemId === b?.itemId && a?.section === b?.section;
+  return a?.itemId === b?.itemId && a?.lane === b?.lane;
 }
 
 /**
  * The rows the person is on: the one under the pointer and the one holding
- * keyboard focus, each with the section it is drawn in. Read from the
+ * keyboard focus, each with the run it is drawn in. Read from the
  * scroller's events, so the rows themselves carry nothing. Mouse focus does not
  * count: a clicked row keeps focus without the person still being on it.
  */
@@ -115,7 +121,10 @@ export function holdInPlace(
   holds: ReadonlyArray<StripSectionHold>,
 ): ReadonlyArray<StripSectionGroup> {
   const held = new Map(
-    holds.map((hold): [string, StripSection] => [hold.itemId, hold.section]),
+    holds.map(({ itemId, lane }) => [
+      itemId,
+      STRIP_SECTIONS.find((section) => section === lane),
+    ]),
   );
   const entries = sections.flatMap((group) => group.entries);
   const placed = entries.map((entry): StripSectionEntry => {
@@ -127,6 +136,22 @@ export function holdInPlace(
   });
   if (placed.every((entry, index) => entry === entries[index])) return sections;
   return regroupEntries(placed);
+}
+
+/** The By project view's {@link holdInPlace}: each held row keeps its state. */
+export function holdStates(
+  states: StripStatesByItem,
+  holds: ReadonlyArray<StripSectionHold>,
+): StripStatesByItem {
+  const held = holds.flatMap(({ itemId, lane }) => {
+    const state = PROJECT_STATES.find((one) => one === lane);
+    return state === undefined || !states.has(itemId)
+      ? []
+      : [[itemId, state] as const];
+  });
+  return held.every(([id, state]) => states.get(id) === state)
+    ? states
+    : new Map([...states, ...held]);
 }
 
 const NONE_HELD: ReadonlyMap<string, number> = new Map();

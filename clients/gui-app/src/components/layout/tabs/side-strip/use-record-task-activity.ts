@@ -10,14 +10,18 @@ import {
   authorizesCloudCapability,
   useAuthStore,
 } from "@/stores/auth/auth-store";
-import { noteTaskActivity } from "@/stores/layout/task-activity-times-store";
+import {
+  noteTaskActivity,
+  noteTaskRuns,
+} from "@/stores/layout/task-activity-times-store";
 import { sideTabLiveAgentsOf } from "./side-tab-live-agents";
 import type { StripSectionGroup } from "./strip-sections";
 
 /**
  * Records when the strip's tasks were last active: the time the account has for
  * each, which All tasks sorts by, and the moment one is seen to start or stop
- * here, which the account learns later.
+ * here, which the account learns later. A run seen to start keeps that time
+ * until the task stops.
  */
 export function useRecordTaskActivity(
   sections: ReadonlyArray<StripSectionGroup>,
@@ -72,8 +76,17 @@ function useRecordRunEdges(epicIds: ReadonlyArray<string>): void {
     const before = seen.current;
     const now = new Map(epicIds.map((id, index) => [id, runs[index]]));
     seen.current = known ? now : null;
-    if (!known || before === null) return;
+    if (!known) return;
     const at = Date.now();
+    noteTaskRuns(
+      [...now].flatMap(
+        ([id, run]): ReadonlyArray<readonly [string, number | null]> => {
+          if (run === "none") return [[id, null]];
+          return before?.get(id) === "none" ? [[id, at]] : [];
+        },
+      ),
+    );
+    if (before === null) return;
     noteTaskActivity(
       [...now].flatMap(([id, run]) => {
         const was = before.get(id);

@@ -51,11 +51,15 @@ export interface NeedsYouRow {
   readonly createdAt: number | null;
 }
 
-/** An unread outcome; `at` is its latest unread notification row's time. */
+/**
+ * An unread outcome; `at` is its latest unread notification row's time, and
+ * `agents` what still runs in the task beside the agent that finished.
+ */
 export interface ToReviewRow {
   readonly section: "to-review";
   readonly outcome: ReviewOutcome;
   readonly at: number | null;
+  readonly agents: SideTabLiveAgents;
 }
 
 /** A task with a live agent: the tiers the trailing glyph or meter draws. */
@@ -121,12 +125,14 @@ export function stripTaskRowOf(input: {
         section: "to-review",
         outcome: "failed",
         at: input.reviewTimes.failed,
+        agents: input.agents,
       };
     case "unread":
       return {
         section: "to-review",
         outcome: "done",
         at: input.reviewTimes.done,
+        agents: input.agents,
       };
     case null:
       return input.agents.turn + input.agents.background > 0

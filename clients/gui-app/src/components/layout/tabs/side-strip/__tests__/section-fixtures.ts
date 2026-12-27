@@ -29,7 +29,7 @@ export function finished(
   outcome: "done" | "failed",
   at: number | null,
 ): StripTaskRow {
-  return { section: "to-review", outcome, at };
+  return { section: "to-review", outcome, at, agents: NO_LIVE_AGENTS };
 }
 
 export function epicTab(id: string): HeaderTab {

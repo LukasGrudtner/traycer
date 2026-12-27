@@ -3133,7 +3133,7 @@ describe("<SideTabStrip />", () => {
         expect(
           gamma.querySelector('[data-testid="side-tab-hover-card-time"]')
             ?.textContent,
-        ).toBe("2m");
+        ).toBe("Waiting 2m");
         close("e-gamma");
 
         expect(secondLine(cardOf("e-delta"))).toBe("Done");
@@ -4196,7 +4196,7 @@ describe("<SideTabStrip />", () => {
         noProjectFolded: false,
       });
       useTaskReviewsStore.setState({ reviews: {} });
-      useTaskActivityTimesStore.setState({ times: {} });
+      useTaskActivityTimesStore.setState({ times: {}, startedAt: {} });
       accountTimes.tasksById = new Map();
       useAppLocalNotificationsStore.getState().deactivateIdentity();
       __resetAgentActivityStoreForTests();
@@ -4522,7 +4522,7 @@ describe("<SideTabStrip />", () => {
       ).toBe("false");
       const header = screen.getByTestId("side-strip-project-header-web");
       expect(
-        within(header).getByRole("img", { name: "1 needs you" }),
+        within(header).getByRole("img", { name: "1 needs input" }),
       ).toBeDefined();
       expect(
         within(header).queryByTestId("side-strip-project-count"),
@@ -4641,9 +4641,6 @@ describe("<SideTabStrip />", () => {
       expect(
         run?.contains(screen.getByTestId("side-strip-project-header-web")),
       ).toBe(true);
-      expect(run?.style.getPropertyValue("--side-tab-group-color")).toBe(
-        "#112233",
-      );
 
       fireEvent.click(screen.getByRole("button", { name: "Collapse Web" }));
 
@@ -4968,8 +4965,24 @@ describe("<SideTabStrip />", () => {
         );
       }
 
-      const LABELS_AND_TABS =
-        '[data-testid^="side-strip-state-"], [role="tab"]';
+      /** Each row as "<title> <mark>", as drawn. */
+      function marked(): ReadonlyArray<string> {
+        return Array.from(list().querySelectorAll('[role="tab"]')).map(
+          (row) => {
+            const title = row.querySelector('[data-testid="side-tab-title"]');
+            const mark = row.querySelector('[data-testid="side-tab-mark"]');
+            return `${title?.textContent ?? ""} ${mark?.getAttribute("data-mark") ?? "none"}`;
+          },
+        );
+      }
+
+      function timeOf(id: string): string | null {
+        return (
+          within(screen.getByTestId(`tab-epic-${id}`)).queryByTestId(
+            "side-tab-section-time",
+          )?.textContent ?? null
+        );
+      }
 
       function accountSays(times: Readonly<Record<string, number>>): void {
         accountTimes.tasksById = new Map(
@@ -4994,32 +5007,79 @@ describe("<SideTabStrip />", () => {
         });
       }
 
-      it("lists every task under Needs you, Done, Running and Idle, and tallies them", async () => {
-        await renderWeb({ "e-delta": WAITING, "e-gamma": DONE });
+      it("lists what needs input, then the completed, then the running, each by its mark, and tallies them once folded", async () => {
+        await renderWeb({
+          "e-delta": WAITING,
+          "e-gamma": DONE,
+          "e-echo": FAILED,
+        });
 
-        expect(inList(LABELS_AND_TABS)).toEqual([
-          "side-strip-state-needs-you",
-          "tab-epic-e-delta",
-          "side-strip-state-to-review",
-          "tab-epic-e-gamma",
-          "side-strip-state-working",
-          "tab-epic-e-beta",
-          "side-strip-state-idle",
-          "tab-epic-e-alpha",
-          "tab-epic-e-echo",
+        expect(marked()).toEqual([
+          "Delta needs-input",
+          "Echo failed",
+          "Alpha seen",
+          "Gamma completed",
+          "Beta running",
         ]);
+        const header = screen.getByTestId("side-strip-project-header-web");
+        expect(within(header).queryByRole("img")).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Collapse Web" }));
+
         expect(
-          ["needs-you", "to-review", "working", "idle"].map(
-            (state) =>
-              screen.getByTestId(`side-strip-state-${state}`).textContent,
-          ),
-        ).toEqual(["Needs you", "Done", "Running", "Idle"]);
-        expect(
-          within(screen.getByTestId("side-strip-project-header-web")).getByRole(
-            "img",
-            { name: "1 needs you, 1 done, 1 working" },
-          ),
+          within(header).getByRole("img", {
+            name: "1 needs input, 1 failed, 1 completed, 1 running",
+          }),
         ).toBeDefined();
+      });
+
+      it("gives a New Task draft no mark", async () => {
+        openDraftTab();
+        useProjectsStore.setState({
+          projects: [project("web", "Web", false, [])],
+        });
+        await renderStrip("/elsewhere", LEFT_STRIP);
+
+        expect(marked()).toHaveLength(1);
+        expect(marked()[0]).toMatch(/ none$/);
+      });
+
+      it("says when a task was completed, and since when it has run, only once it was seen to start", async () => {
+        const HOUR = 3_600_000;
+        accountSays({
+          "e-gamma": Date.now() - 13 * HOUR - 60_000,
+          "e-delta": Date.now() - 80 * HOUR,
+        });
+        await renderWeb({});
+        run();
+        expect(["e-gamma", "e-delta", "e-beta"].map(timeOf)).toEqual([
+          "13h",
+          "3d",
+          null,
+        ]);
+
+        run("e-echo");
+
+        expect(timeOf("e-echo")).toBe("now");
+      });
+
+      it("says what a waiting task asks in its card, which its one line has no room for", async () => {
+        await renderWeb({ "e-delta": WAITING });
+        const row = screen.getByTestId("tab-epic-e-delta");
+        expect(within(row).queryByTestId("side-tab-section-detail")).toBeNull();
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        fireEvent.pointerEnter(row, { pointerType: "mouse" });
+        fireEvent.mouseEnter(row);
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+
+        expect(
+          document.querySelector(
+            '[data-slot="hover-card-content"] [data-testid="side-tab-section-detail"]',
+          )?.textContent,
+        ).toBe("Approve");
       });
 
       it("lists the most recently active first, by the account's times", async () => {
@@ -5027,11 +5087,11 @@ describe("<SideTabStrip />", () => {
         await renderWeb({});
 
         expect(inList('[role="tab"]')).toEqual([
-          "tab-epic-e-beta",
           "tab-epic-e-delta",
           "tab-epic-e-gamma",
           "tab-epic-e-echo",
           "tab-epic-e-alpha",
+          "tab-epic-e-beta",
         ]);
       });
 
@@ -5047,18 +5107,15 @@ describe("<SideTabStrip />", () => {
         run();
 
         run("e-echo");
-        expect(inList('[role="tab"]').slice(0, 2)).toEqual([
-          "tab-epic-e-echo",
-          "tab-epic-e-beta",
-        ]);
+        expect(marked().slice(-2)).toEqual(["Echo running", "Beta running"]);
 
         run();
-        expect(inList(LABELS_AND_TABS).slice(2)).toEqual([
-          "side-strip-state-idle",
-          "tab-epic-e-echo",
-          "tab-epic-e-alpha",
-          "tab-epic-e-gamma",
-          "tab-epic-e-delta",
+        expect(marked()).toEqual([
+          "Echo seen",
+          "Alpha seen",
+          "Gamma seen",
+          "Delta seen",
+          "Beta running",
         ]);
       });
 
@@ -5072,39 +5129,49 @@ describe("<SideTabStrip />", () => {
         });
         await renderWeb({});
         run();
-        const before = inList(LABELS_AND_TABS);
+        const before = inList('[role="tab"]');
 
         fireEvent.pointerOver(screen.getByTestId("tab-epic-e-delta"));
         run("e-delta");
-        expect(inList(LABELS_AND_TABS)).toEqual(before);
+        expect(inList('[role="tab"]')).toEqual(before);
+        // Its mark is true at once.
+        expect(marked()).toContain("Delta running");
 
         fireEvent.pointerLeave(screen.getByTestId("header-tab-strip-scroll"));
-        expect(inList('[role="tab"]').slice(0, 2)).toEqual([
-          "tab-epic-e-delta",
-          "tab-epic-e-beta",
-        ]);
+        expect(marked().slice(-2)).toEqual(["Delta running", "Beta running"]);
       });
 
-      it("keeps a finished task's outcome after it is opened, until its Mark reviewed", async () => {
+      it("greys a completed task's check once it is opened", async () => {
+        await renderWeb({ "e-gamma": DONE });
+        expect(marked()).toContain("Gamma completed");
+
+        open("e-gamma", {});
+
+        expect(marked()).toContain("Gamma seen");
+      });
+
+      async function markReviewed(id: string): Promise<void> {
+        fireEvent.contextMenu(screen.getByTestId(`tab-epic-${id}`));
+        fireEvent.click(
+          await screen.findByRole("menuitem", { name: "Mark reviewed" }),
+        );
+      }
+
+      it("keeps a failed task first after it is opened, until it is marked reviewed", async () => {
         await renderWeb({ "e-gamma": FAILED });
 
         open("e-gamma", {});
         activate("e-alpha");
+        expect(marked()[0]).toBe("Gamma failed");
 
-        const gamma = screen.getByTestId("tab-epic-e-gamma");
-        expect(gamma.textContent).toContain("Failed");
+        await markReviewed("e-gamma");
 
-        fireEvent.click(
-          within(gamma).getByRole("button", { name: "Mark Gamma reviewed" }),
-        );
-
-        expect(gamma.textContent).not.toContain("Failed");
-        expect(screen.queryByTestId("side-strip-state-to-review")).toBeNull();
+        expect(marked()).toContain("Gamma seen");
         // Marking it opened nothing.
         expect(activeTab()).toBe("tab-epic-e-alpha");
       });
 
-      it("marks the notification of an unread finish read with its Mark reviewed", async () => {
+      it("marks the notification of an unread failure read with Mark reviewed", async () => {
         const notifications = useAppLocalNotificationsStore.getState();
         notifications.activateIdentity("u-1");
         notifications.upsert({
@@ -5119,42 +5186,29 @@ describe("<SideTabStrip />", () => {
           detail: null,
         });
         await renderWeb({});
-        expect(screen.getByTestId("tab-epic-e-gamma").textContent).toContain(
-          "Failed",
-        );
+        expect(marked()[0]).toBe("Gamma failed");
 
-        fireEvent.click(
-          screen.getByRole("button", { name: "Mark Gamma reviewed" }),
-        );
+        await markReviewed("e-gamma");
 
         expect(
           useAppLocalNotificationsStore.getState().byId.failure.readAt,
         ).not.toBeNull();
-        expect(screen.queryByTestId("side-strip-state-to-review")).toBeNull();
+        expect(marked()).toContain("Gamma seen");
       });
 
-      it("drops a kept outcome when the task runs again", async () => {
-        await renderWeb({ "e-gamma": DONE });
+      it("drops a failure when the task runs again", async () => {
+        await renderWeb({ "e-gamma": FAILED });
         open("e-gamma", {});
 
-        act(() => {
-          __setAgentActivityStateForTests(
-            { "e-gamma": { working: ["g"], turn: ["g"] } },
-            "local",
-            "connected",
-          );
-        });
-        act(() => {
-          __setAgentActivityStateForTests({}, "local", "connected");
-        });
+        run("e-gamma");
+        expect(marked()).toContain("Gamma running");
+        run();
 
-        expect(
-          screen.getByTestId("tab-epic-e-gamma").textContent,
-        ).not.toContain("Done");
+        expect(marked()).toContain("Gamma seen");
       });
 
       it("marks every finished task reviewed from one's menu", async () => {
-        await renderWeb({ "e-gamma": DONE, "e-delta": FAILED });
+        await renderWeb({ "e-gamma": FAILED, "e-delta": FAILED });
         open("e-gamma", {});
 
         fireEvent.contextMenu(screen.getByTestId("tab-epic-e-delta"));
@@ -5165,18 +5219,23 @@ describe("<SideTabStrip />", () => {
         );
 
         expect(screen.queryByTestId("side-strip-next")).toBeNull();
-        expect(screen.queryByText("Done")).toBeNull();
-        expect(screen.queryByText("Failed")).toBeNull();
+        expect(marked()).toEqual([
+          "Alpha seen",
+          "Gamma seen",
+          "Delta seen",
+          "Echo seen",
+          "Beta running",
+        ]);
       });
 
-      it("walks what needs the person with Next, then the finished tasks", async () => {
+      it("walks what needs input with Next, then the completed tasks", async () => {
         await renderWeb({
           "e-gamma": WAITING,
           "e-delta": WAITING,
           "e-echo": DONE,
         });
         const next = screen.getByTestId("side-strip-next");
-        expect(next.textContent).toBe("2 need youNext");
+        expect(next.textContent).toBe("2 need inputNext");
 
         fireEvent.click(next);
         await waitFor(() => {
@@ -5188,7 +5247,7 @@ describe("<SideTabStrip />", () => {
         });
         open("e-alpha", { "e-echo": DONE });
 
-        expect(next.textContent).toBe("1 finishedReview");
+        expect(next.textContent).toBe("1 completedReview");
         fireEvent.click(next);
         await waitFor(() => {
           expect(activeTab()).toBe("tab-epic-e-echo");
@@ -5196,13 +5255,13 @@ describe("<SideTabStrip />", () => {
       });
 
       it.each(["layered", "activity"] as const)(
-        "leaves the %s view without a Next button or a Mark reviewed",
+        "leaves the %s view without a Next button or marks",
         async (view) => {
           setSideStripView(view);
           await renderWeb({ "e-gamma": DONE });
 
           expect(screen.queryByTestId("side-strip-next")).toBeNull();
-          expect(screen.queryByTestId("side-tab-review")).toBeNull();
+          expect(screen.queryByTestId("side-tab-mark")).toBeNull();
         },
       );
     });
