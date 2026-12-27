@@ -623,6 +623,67 @@ describe("tab appearance and grouping controls", () => {
       },
     );
 
+    describe("closing the task", () => {
+      function closeEntry(): HTMLElement {
+        return screen.getByRole("menuitem", { name: "Mark done" });
+      }
+
+      function withLabelsLoaded(): void {
+        organizationState.organization = organizationFixture({
+          ...accountView([]),
+          taskLabels: { "epic-a": { labels: [], removed: [] } },
+        });
+      }
+
+      it("waits without a word for a lookup that says whose task it is", async () => {
+        withLabelsLoaded();
+        const answer = Promise.withResolvers<GetTaskContextsResponse>();
+        organizationState.loadTaskContext.mockReturnValue(answer.promise);
+        renderMenu(false);
+        expect(closeEntry().getAttribute("aria-disabled")).toBe("true");
+        expect(screen.queryByText(/edit access/)).toBeNull();
+
+        answer.resolve(
+          taskContextsResponse({ found: ["epic-a"], localHomed: [] }),
+        );
+
+        await waitFor(() => {
+          expect(closeEntry().getAttribute("aria-disabled")).toBeNull();
+        });
+      });
+
+      it("says that a viewer needs edit access", async () => {
+        withLabelsLoaded();
+        const task = remoteTask("epic-a", "someone-else");
+        if (!task.epic) throw new Error("no epic fixture");
+        organizationState.loadTaskContext.mockResolvedValue({
+          tasks: {
+            "epic-a": {
+              status: "found",
+              task: {
+                ...task,
+                epic: {
+                  ...task.epic,
+                  permission: {
+                    role: "viewer",
+                    accessType: "direct",
+                    userId: "user-1",
+                    grantedBy: "someone-else",
+                    grantedAt: 1,
+                  },
+                },
+              },
+            },
+          },
+          localHomedTaskIds: [],
+        });
+        renderMenu(false);
+
+        expect(await screen.findByText(/edit access/)).toBeTruthy();
+        expect(closeEntry().getAttribute("aria-disabled")).toBe("true");
+      });
+    });
+
     it("keeps the menu, view-only, when the cached batch did not resolve the task", () => {
       queryClient.setQueryData(
         stripBatchKey("user-1"),

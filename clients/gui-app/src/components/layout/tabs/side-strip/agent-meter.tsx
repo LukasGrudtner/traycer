@@ -57,7 +57,7 @@ const ATTENTION_LABEL: Readonly<Record<RailBadgeKind, string>> = {
   approval: "waiting for your approval",
   reply: "waiting for your reply",
   failed: "failed",
-  unread: "done, unread",
+  unread: "finished, unread",
 };
 
 /**

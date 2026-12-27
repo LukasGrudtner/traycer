@@ -2297,7 +2297,7 @@ describe("<SideTabStrip />", () => {
         )?.textContent ?? null;
       expect(secondLine("e-gamma")).toBe("Approve · Deploy agent");
       // The header says "to review"; the line says only how it ended.
-      expect(secondLine("e-delta")).toBe("Done");
+      expect(secondLine("e-delta")).toBe("Finished");
       expect(secondLine("e-epsilon")).toBe("Failed");
       expect(secondLine("e-beta")).toBeNull();
       expect(secondLine("e-alpha")).toBeNull();
@@ -3136,7 +3136,7 @@ describe("<SideTabStrip />", () => {
         ).toBe("Waiting 2m");
         close("e-gamma");
 
-        expect(secondLine(cardOf("e-delta"))).toBe("Done");
+        expect(secondLine(cardOf("e-delta"))).toBe("Finished");
         close("e-delta");
         expect(secondLine(cardOf("e-epsilon"))).toBe("Failed");
         close("e-epsilon");

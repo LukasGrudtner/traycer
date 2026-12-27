@@ -91,6 +91,8 @@ export interface MobileHistoryRowProps {
   readonly onRequestDelete: (ids: ReadonlyArray<string>) => void;
   readonly onSetPinned: (epicId: string, pinned: boolean) => void;
   readonly onOpen: (item: HistoryItem) => void;
+  /** Closes the window the list is in, `null` without one. */
+  readonly onSelectEpic: ((epicId: string) => void) | null;
 }
 
 /**
@@ -368,6 +370,7 @@ export const MobileHistoryRow = memo(function MobileHistoryRow(
             displayTitle={displayTitle}
             selectionMode={selectionMode}
             isDeleting={isDeleteInFlight}
+            onSelectEpic={props.onSelectEpic}
           />
         </div>
       </div>
@@ -385,7 +388,9 @@ function MobileRowTrailing(props: {
   readonly displayTitle: string;
   readonly selectionMode: boolean;
   readonly isDeleting: boolean;
+  readonly onSelectEpic: ((epicId: string) => void) | null;
 }): ReactNode {
+  const { item, onSelectEpic } = props;
   if (props.isDeleting) {
     return (
       <HistoryRowDeletingIndicator
@@ -397,7 +402,13 @@ function MobileRowTrailing(props: {
   if (props.selectionMode) return null;
   return (
     <span className="relative z-10 shrink-0">
-      <HistoryOrganizationDropdown item={props.item} canEdit={props.canEdit} />
+      <HistoryOrganizationDropdown
+        item={item}
+        canEdit={props.canEdit}
+        onReopen={
+          onSelectEpic === null ? null : () => onSelectEpic(item.epicId)
+        }
+      />
     </span>
   );
 }

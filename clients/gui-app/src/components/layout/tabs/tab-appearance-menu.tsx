@@ -169,6 +169,7 @@ function EpicOrganizationMenu(props: {
   const organization = useOrganization();
   const context = useTabTaskContext(epicId, organization);
   const task = context.task;
+  const role = task?.epic?.permission?.role ?? null;
   if (organization === null) return null;
   // A lookup that FAILED is worth a retry; one that has not answered yet, or
   // answered local-homed, is not an error and must not displace the menu.
@@ -200,8 +201,10 @@ function EpicOrganizationMenu(props: {
         // the cloud's call.
         context.localHomed ||
         task?.epic?.light?.createdBy === organization.userId ||
-        isEditableRole(task?.epic?.permission?.role ?? null)
+        isEditableRole(role)
       }
+      roleKnown={role !== null}
+      onReopen={null}
       onEditGroup={(anchorId) =>
         useGroupEditorStore.getState().request(anchorId)
       }

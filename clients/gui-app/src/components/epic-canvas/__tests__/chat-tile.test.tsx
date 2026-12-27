@@ -4750,6 +4750,27 @@ describe("<ChatTile />", () => {
       expect(step.disabled).toBe(true);
     });
 
+    it("moves a dismissed task to done", async () => {
+      const done = customLabel("done-label", "Done", ACCOUNT_ID);
+      const dismissed = customLabel("gone-label", "Dismissed", ACCOUNT_ID);
+      const organization = createOrganizationAccount({
+        catalog: [done, dismissed],
+        taskLabels: { [EPIC_ID]: [applied(dismissed)] },
+      });
+      tileOrganization = organization;
+      const step = await showMarkDoneStep("owner");
+
+      fireEvent.click(step);
+
+      await waitFor(() => {
+        expect(
+          organization
+            .held()
+            .taskLabels[EPIC_ID]?.labels.map(({ labelId }) => labelId),
+        ).toEqual(["done-label"]);
+      });
+    });
+
     function setEpicSession(
       patch: Partial<
         Pick<OpenEpicState, "durabilityStatus" | "permissionRole">
