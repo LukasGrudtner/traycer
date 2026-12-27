@@ -280,14 +280,10 @@ describe("a project's new task defaults", () => {
     ).toBe("");
 
     await user.keyboard("{Escape}{Escape}");
-    await user.click(
-      screen.getByRole("button", { name: "Reset all" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
 
     expect(storedDefaults()).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Reset all" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset all" })).toBeNull();
   });
 
   it("say a repository folder starts from the main branch until chosen", () => {

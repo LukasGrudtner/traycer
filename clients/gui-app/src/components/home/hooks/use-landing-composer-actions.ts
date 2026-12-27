@@ -169,9 +169,7 @@ import { selectHostFocusedRef } from "@/stores/tabs/selectors";
 import { getSystemTabModalApi } from "@/stores/tabs/system-tab-modal-bridge";
 import { toast } from "sonner";
 import { returnedSandboxMessageLine } from "@/lib/sandboxes/sandbox-strings";
-import {
-  buildDefaultBranchByPath,
-} from "@/lib/worktree/default-branch-name";
+import { buildDefaultBranchByPath } from "@/lib/worktree/default-branch-name";
 import {
   defaultFolderIntent,
   mainCheckoutHasCommit,

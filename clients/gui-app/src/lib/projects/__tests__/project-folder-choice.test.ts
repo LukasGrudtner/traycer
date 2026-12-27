@@ -6,9 +6,7 @@ import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 
 const PATH = "/work/app";
 const PROJECT = projectFixture({
-  folders: [
-    { hostId: "host-a", workspacePath: PATH, name: "app", repo: null },
-  ],
+  folders: [{ hostId: "host-a", workspacePath: PATH, name: "app", repo: null }],
 });
 
 function summary(input: {

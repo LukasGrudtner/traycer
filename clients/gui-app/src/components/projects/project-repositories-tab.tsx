@@ -10,9 +10,7 @@ import {
   type Project,
   type ProjectFolder,
 } from "@/lib/projects/project-model";
-import {
-  useProjectsStore,
-} from "@/stores/projects/projects-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 
 interface ComputerFolders {
   readonly hostId: string;
@@ -101,9 +99,7 @@ export function ProjectRepositoriesTab(props: { readonly project: Project }) {
             type="button"
             variant="outline"
             size="sm"
-            disabled={
-              full || currentHostId === null || isPreparing
-            }
+            disabled={full || currentHostId === null || isPreparing}
             onClick={() => void addFolders()}
           >
             {isPreparing ? (

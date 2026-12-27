@@ -12,10 +12,7 @@ import {
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { buildProjectContextBlock } from "@/lib/projects/project-context-block";
 import { projectContextNameIn } from "@/lib/composer/added-blocks";
-import {
-  projectFolderKey,
-  type Project,
-} from "@/lib/projects/project-model";
+import { projectFolderKey, type Project } from "@/lib/projects/project-model";
 import {
   agentMemoryWrites,
   blankAppliedDefaults,

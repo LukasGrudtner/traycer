@@ -262,14 +262,18 @@ describe("rememberedNeedsBranchValidation", () => {
     expect(
       rememberedNeedsBranchValidation(rememberedImport("/wt"), "main", null),
     ).toBe(false);
-    expect(rememberedNeedsBranchValidation(rememberedNew("main"), "main", null)).toBe(
-      false,
-    );
+    expect(
+      rememberedNeedsBranchValidation(rememberedNew("main"), "main", null),
+    ).toBe(false);
   });
 
   it("is true for an existing-branch checkout or a non-working-tree fork source", () => {
     expect(
-      rememberedNeedsBranchValidation(rememberedExisting("feat/y"), "main", null),
+      rememberedNeedsBranchValidation(
+        rememberedExisting("feat/y"),
+        "main",
+        null,
+      ),
     ).toBe(true);
     expect(
       rememberedNeedsBranchValidation(rememberedNew("develop"), "main", null),

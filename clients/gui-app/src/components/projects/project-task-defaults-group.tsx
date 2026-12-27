@@ -420,9 +420,7 @@ function FolderChoice(props: {
     const source = item.isGitRepo ? newWorktreeSource(item.summary) : null;
     return (
       <Unchosen
-        label={
-          source === null ? "Last used" : `New worktree from ${source}`
-        }
+        label={source === null ? "Last used" : `New worktree from ${source}`}
         disabled={readOnly}
         onChoose={() =>
           item.onSelectMode(item.isGitRepo ? "worktree" : "local")
@@ -444,7 +442,9 @@ function FolderChoice(props: {
 }
 
 /** The branch a new worktree in the folder starts from unless one is chosen. */
-function newWorktreeSource(summary: WorkspaceRunItem["summary"]): string | null {
+function newWorktreeSource(
+  summary: WorkspaceRunItem["summary"],
+): string | null {
   if (summary === null) return null;
   return (
     summary.mainBranch ??

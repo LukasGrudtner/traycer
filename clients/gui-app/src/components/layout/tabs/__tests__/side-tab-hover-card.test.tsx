@@ -175,7 +175,7 @@ describe("RailSectionCard", () => {
 
     render(
       <RailSectionCard
-      hostId={null}
+        hostId={null}
         title="Fix login"
         projectTaskId="epic-filed"
         row={{
@@ -221,7 +221,7 @@ describe("SideTabHoverCardBody", () => {
 
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId="epic-filed"
         projectTaskId="epic-filed"
@@ -252,7 +252,7 @@ describe("SideTabHoverCardBody", () => {
     });
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId="epic-cold"
         projectTaskId={null}
@@ -269,7 +269,7 @@ describe("SideTabHoverCardBody", () => {
   it("shows only counts for a cold epic, no invented agent list", () => {
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId="epic-cold"
         projectTaskId={null}
@@ -312,7 +312,7 @@ describe("SideTabHoverCardBody", () => {
 
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId="epic-warm"
         projectTaskId={null}
@@ -373,7 +373,7 @@ describe("SideTabHoverCardBody", () => {
 
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId="epic-warm-untitled"
         projectTaskId={null}
@@ -397,7 +397,7 @@ describe("SideTabHoverCardBody", () => {
 
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId="epic-warm-idle"
         projectTaskId={null}
@@ -422,7 +422,7 @@ describe("SideTabHoverCardBody", () => {
     (badge, label) => {
       render(
         <SideTabHoverCardBody
-      hostId={null}
+          hostId={null}
           title="Fix login"
           epicId={null}
           projectTaskId={null}
@@ -439,7 +439,7 @@ describe("SideTabHoverCardBody", () => {
   it("shows the state line as plain counts text with no status glyph, with no badge (G5)", () => {
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId={null}
         projectTaskId={null}
@@ -454,7 +454,7 @@ describe("SideTabHoverCardBody", () => {
 
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId={null}
         projectTaskId={null}
@@ -470,7 +470,7 @@ describe("SideTabHoverCardBody", () => {
   it("marks the badge glyph and right-aligns the counts only when a badge is present (G5)", () => {
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId={null}
         projectTaskId={null}
@@ -490,7 +490,7 @@ describe("SideTabHoverCardBody", () => {
 
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId={null}
         projectTaskId={null}
@@ -510,7 +510,7 @@ describe("SideTabHoverCardBody under unserved/indeterminate coverage (F8 round 2
   it("shows the unknown glyph and title, never Idle, under unserved coverage with no badge and no agents", () => {
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId={null}
         projectTaskId={null}
@@ -528,7 +528,7 @@ describe("SideTabHoverCardBody under unserved/indeterminate coverage (F8 round 2
   it("shows the plain counts and adds the partial notice when unserved coverage still has agents (G5)", () => {
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId={null}
         projectTaskId={null}
@@ -548,7 +548,7 @@ describe("SideTabHoverCardBody under unserved/indeterminate coverage (F8 round 2
   it("keeps the badge state and adds the partial notice when unserved coverage has a badge but no agents", () => {
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId={null}
         projectTaskId={null}
@@ -567,7 +567,7 @@ describe("SideTabHoverCardBody under unserved/indeterminate coverage (F8 round 2
   it("reads plain Idle with no partial line under indeterminate coverage - nothing answering is the pill's story, not a per-row one", () => {
     render(
       <SideTabHoverCardBody
-      hostId={null}
+        hostId={null}
         title="Fix login"
         epicId={null}
         projectTaskId={null}
