@@ -3,7 +3,7 @@ import type { OrganizationView } from "@traycer/protocol/host/organization/contr
 import type { LabelDefinition } from "@traycer/protocol/host/organization/schemas";
 
 import type { OrganizationContextValue } from "@/hooks/organization/organization-context";
-import { isDoneLabel } from "@/hooks/organization/use-task-done";
+import { isCloseLabel } from "@/hooks/organization/use-task-lifecycle";
 import { inTurn } from "@/lib/projects/project-lock";
 import type { Project } from "@/lib/projects/project-model";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
@@ -49,7 +49,7 @@ export async function labelStartedTask(input: {
   const project = selectProject(useProjectsStore.getState(), projectId);
   // A project called "Done" has no label: it would mark its tasks as done.
   const labelled =
-    project === null || marksDone(project.name, organization?.userId ?? null)
+    project === null || marksClosed(project.name, organization?.userId ?? null)
       ? null
       : project;
   const projectName = labelled === null ? [] : [labelled.name];
@@ -85,7 +85,7 @@ export async function labelStartedTask(input: {
     }
     for (const name of requested) {
       const label = own.find(
-        (entry) => sameName(entry.name, name) && !isDoneLabel(entry, userId),
+        (entry) => sameName(entry.name, name) && !isCloseLabel(entry, userId),
       );
       if (label === undefined) {
         // The project's own name is its label, wanted already.
@@ -142,7 +142,7 @@ export async function renameProjectLabel(input: {
   }
   // As "Done" the label would mark every task that carries it, and one already
   // named that is the person's mark, not the project's to rename.
-  if (marksDone(after.name, userId) || marksDone(current, userId)) return;
+  if (marksClosed(after.name, userId) || marksClosed(current, userId)) return;
   // `organization.command` says what went wrong.
   await succeeded(
     organization.command({
@@ -165,7 +165,7 @@ async function projectLabel(
   within: WithinWait,
 ): Promise<Pick<LabelDefinition, "labelId" | "name"> | null> {
   const usable = own.filter(
-    (label) => !isDoneLabel(label, organization.userId),
+    (label) => !isCloseLabel(label, organization.userId),
   );
   const existing =
     usable.find((label) => label.labelId === project.labelId) ??
@@ -223,11 +223,11 @@ function readTaskView(
   });
 }
 
-/** Whether the person's own label of this name would mark a task as done. */
-function marksDone(name: string, userId: string | null): boolean {
+/** Whether the person's own label of this name would close a task. */
+function marksClosed(name: string, userId: string | null): boolean {
   return (
     userId !== null &&
-    isDoneLabel(
+    isCloseLabel(
       {
         ownerId: userId,
         labelId: "",

@@ -34,6 +34,10 @@ import {
   artifactRowClassName,
   chatRowClassName,
 } from "@/components/epic-canvas/sidebar/epic-sidebar-tree-shared";
+import {
+  RequestsSummaryView,
+  SessionSummarySection,
+} from "@/components/session-summary/session-summary-view";
 import { PanelTaskHeaderBody } from "@/components/epic-canvas/sidebar/panel-task-header-body";
 import { RailContextMenuContent } from "@/components/epic-canvas/sidebar/rail-context-menu-content";
 import { LeftPanelRailDivider } from "@/components/epic-canvas/sidebar/left-panel-rail-divider";
@@ -79,11 +83,13 @@ import {
   SAMPLE_COMMENT_THREADS,
   SAMPLE_EPIC_ID,
   SAMPLE_HOST_ID,
+  SAMPLE_LAST_REQUEST,
   SAMPLE_OPEN_ARTIFACT_ID,
   SAMPLE_PULL_REQUESTS,
   SAMPLE_RAIL_PRESENCE,
   SAMPLE_SIDEBAR_AGENTS,
   SAMPLE_SIDEBAR_ARTIFACTS,
+  SAMPLE_STARTED_WITH,
   SAMPLE_TASK_TITLE,
   SAMPLE_VIEW_TAB_ID,
   sampleNoop,
@@ -334,11 +340,12 @@ function samplePanelDefinition(panelId: LeftPanelId): LeftPanelDefinition {
 }
 
 /**
- * Each panel's sample Body. The sample task has agents, artifacts, pull
- * requests and comments; every other panel draws the sidebar's own empty
+ * Each panel's sample Body. The sample task has requests, agents,
+ * artifacts, pull requests and comments; every other panel draws the sidebar's own empty
  * state for it.
  */
 const SAMPLE_PANEL_BODIES: Readonly<Record<LeftPanelId, () => ReactNode>> = {
+  summary: SampleSummaryBody,
   chats: SampleAgentsBody,
   artifacts: SampleArtifactsBody,
   terminals: sampleEmptyBody("terminals"),
@@ -350,6 +357,21 @@ const SAMPLE_PANEL_BODIES: Readonly<Record<LeftPanelId, () => ReactNode>> = {
   sharing: sampleEmptyBody("sharing"),
   comments: SampleCommentsBody,
 };
+
+function SampleSummaryBody(): ReactNode {
+  const [now] = useState(() => Date.now());
+  return (
+    <SessionSummarySection state={{ kind: "needs-you", reason: "reply" }}>
+      <RequestsSummaryView
+        requests={{
+          request: { ...SAMPLE_LAST_REQUEST, at: now },
+          startedWith: SAMPLE_STARTED_WITH,
+        }}
+        onOpenRequest={sampleNoop}
+      />
+    </SessionSummarySection>
+  );
+}
 
 function SampleAgentsBody(): ReactNode {
   const [now] = useState(() => Date.now());

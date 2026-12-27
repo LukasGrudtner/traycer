@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { ProjectChip } from "@/components/projects/project-chip";
+import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { displayTitle } from "@/lib/display-title";
 import { cn } from "@/lib/utils";
 import { SIDE_TAB_META_CLASS } from "./side-strip-tokens";
@@ -88,9 +89,9 @@ export function PairNeedsYouDetail(props: {
 }
 
 /**
- * A finished split pair's second line, as a single To review row's: "Done" or
- * "Failed" and when. A failure leads, since it is the one to look at first:
- * with one half failed and the other done, the line is the failure's.
+ * A finished split pair's second line, as a single To review row's: "Finished"
+ * or "Failed" and when. A failure leads, since it is the one to look at first:
+ * with one half failed and the other finished, the line is the failure's.
  */
 export function PairToReviewDetail(props: {
   readonly halves: ReadonlyArray<ToReviewRow>;
@@ -159,8 +160,8 @@ function waitedLonger(a: NeedsYouRow, b: NeedsYouRow): boolean {
 }
 
 /**
- * A green check and "Done", or a red cross and "Failed": the section's header
- * already says it is to review.
+ * A green check and "Finished", or a red cross and "Failed": the section's
+ * header already says it is to review.
  */
 export function ToReviewDetail(props: {
   readonly row: ToReviewRow;
@@ -192,7 +193,7 @@ function ToReviewLine(props: {
       ) : (
         <X aria-hidden className="size-3 shrink-0 text-destructive" />
       )}
-      <span className={DETAIL_TEXT_CLASS}>{done ? "Done" : "Failed"}</span>
+      <span className={DETAIL_TEXT_CLASS}>{done ? "Finished" : "Failed"}</span>
       {props.children}
     </span>
   );
@@ -209,7 +210,7 @@ const FINISHED_WORDS: StripElapsedWords = {
 
 /**
  * A rail tile's card for a Needs you or To review task: the title, the task's
- * project, the second line its row would draw, and the wait or how long ago it
+ * project, the person's requests in it, the second line its row would draw, and the wait or how long ago it
  * finished.
  */
 export function RailSectionCard(props: {
@@ -236,6 +237,9 @@ export function RailSectionCard(props: {
           tabStop={false}
           className="max-w-full self-start"
         />
+      )}
+      {props.projectTaskId === null ? null : (
+        <TaskCardRequests taskId={props.projectTaskId} />
       )}
       {waiting ? <NeedsYouDetail row={row} /> : <ToReviewDetail row={row} />}
       {since === null ? null : (

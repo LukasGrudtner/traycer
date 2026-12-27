@@ -56,6 +56,7 @@ import {
   clearDeletedEpicRunSettings,
   epicIdsLostInWindow,
   type DeletedEpicScopes,
+  forgetDeletedEpicRequests,
 } from "@/lib/epics/deleted-epic-scope";
 import { tabCommandCoordinator } from "@/stores/tabs/tab-command-coordinator";
 import { pickNeighborAfterRemovingTabs } from "@/stores/tabs/neighbor";
@@ -592,6 +593,7 @@ export function useEpicBatchDelete(): UseMutationResult<
         );
         clearDeletedEpicRunSettings(scopes);
         forgetDeletedMainChats(scopes);
+        forgetDeletedEpicRequests(scopes);
         tabCommandCoordinator.handleEpicAccessLoss(lostIds, ctx.userId);
         if (ctx.userId !== null) {
           // Tombstone each success in the scope its deletion actually had.

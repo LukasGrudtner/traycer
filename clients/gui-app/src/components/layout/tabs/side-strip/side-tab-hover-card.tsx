@@ -20,6 +20,7 @@ import {
 } from "@/components/notifications/notification-indicator-icon";
 import { StatusGlyph } from "@/components/notifications/status-glyph";
 import { ProjectChip } from "@/components/projects/project-chip";
+import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { UnknownActivityGlyph } from "@/components/notifications/unknown-activity-glyph";
 
 /**
@@ -30,7 +31,7 @@ const HOVER_CARD_STATE_TEXT: Readonly<Record<RailBadgeKind, string>> = {
   approval: "Needs approval",
   reply: "Needs a reply",
   failed: "Failed",
-  unread: "Done, unread",
+  unread: "Finished, unread",
 };
 
 /** The most agents the card names; the rest are counted. */
@@ -41,8 +42,8 @@ function tierOrder(tier: AgentActivityTier): number {
 }
 
 /**
- * A tab's hover card: the title, the project of `projectTaskId`'s task, a
- * state line (the waiting reason first), the live-agent counts and, for an
+ * A tab's hover card: the title, the project of `projectTaskId`'s task, the
+ * person's last request and what the task started with, a state line (the waiting reason first), the live-agent counts and, for an
  * epic this window holds a live session for, the working agents by name. A
  * cold epic shows the counts only, never invented rows. Mounted only while the
  * card is open, so a closed row subscribes to nothing here.
@@ -80,6 +81,9 @@ export function SideTabHoverCardBody(props: {
           tabStop={false}
           className="max-w-full self-start"
         />
+      )}
+      {props.epicId === null ? null : (
+        <TaskCardRequests taskId={props.epicId} />
       )}
       <div
         data-testid="side-tab-hover-card-state"

@@ -16,7 +16,7 @@ export const organizationKeys = {
     userId: string | null,
     taskId: string,
   ) => ["organization", "task-labels-ready", hostId, userId, taskId] as const,
-  catalogRead: () => ["organization", "catalog-read"] as const,
+  read: () => ["organization", "read"] as const,
   workflow: (
     control:
       | "create-group"
@@ -25,6 +25,5 @@ export const organizationKeys = {
       | "delete-label"
       | "save-icon",
   ) => ["organization", "workflow", control] as const,
-  taskDone: (taskId: string) =>
-    ["organization", "workflow", "task-done", taskId] as const,
+  taskLifecycle: () => ["organization", "workflow", "task-lifecycle"] as const,
 };

@@ -1,10 +1,11 @@
 /**
- * One account's organization for suites that mark tasks done: the context a
+ * One account's organization for suites that close and reopen tasks: the context a
  * provider would hand out, over a view held in a real query cache, and a host
  * with state of its own. A command changes the host's state only; the cache
  * changes when a frame, a read or a refresh brings that state over.
  */
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import {
   QueryClient,
   QueryClientProvider,
@@ -31,11 +32,19 @@ import {
   type HostRpcRegistry,
 } from "@traycer/protocol/host/index";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
-import { mockLocalHostEntry } from "@traycer-clients/shared/host-client/mock/mock-host-directory";
+import {
+  mockLocalHostEntry,
+  mockRemoteHostEntry,
+} from "@traycer-clients/shared/host-client/mock/mock-host-directory";
 import { recordNegotiatedHostMethods } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
+import {
+  HostRequestAbortedError,
+  HostRpcError,
+} from "@traycer-clients/shared/host-transport/host-messenger";
 import { createRequestContextFixture } from "@traycer-clients/shared/test-fixtures/request-context";
 
 export const ACCOUNT_ID = "user-1";
+export const REFUSED_MESSAGE = "Couldn't save organization changes.";
 
 export function customLabel(
   labelId: string,
@@ -74,8 +83,12 @@ export interface OrganizationAccount {
     registered: Map<string, readonly string[]>;
     /** Which commands the host refuses. */
     refuses: (action: OrganizationAction) => boolean;
+    /** Whether the app gives up on a command that is out, saying nothing. */
+    aborts: boolean;
     /** What the host waits for before it answers a command. */
     answer: Promise<void>;
+    /** What the host waits for before it answers a read. */
+    readAnswer: Promise<void>;
     /** Whether the host fails a read of its view. */
     readFails: boolean;
     /**
@@ -83,6 +96,10 @@ export interface OrganizationAccount {
      * shows their changes, as a real view overlays unconfirmed work.
      */
     saving: "saved" | "pending" | "failed";
+    /** Whether the host answers a read before it has loaded the account. */
+    answerUnready: boolean;
+    /** The task ids of each read the host was asked for. */
+    reads: (readonly string[])[];
   };
   /** The view the client holds. */
   readonly view: () => OrganizationView;
@@ -92,10 +109,14 @@ export interface OrganizationAccount {
   readonly frame: () => void;
   /** Takes `view` as the host's and delivers it: a change made elsewhere. */
   readonly receive: (view: OrganizationView) => void;
-  /** Signs the client's requests in as another account. */
+  /** Signs another account in on the same host. */
   readonly signIn: (userId: string) => void;
   /** Takes the computer the client talks to out of the directory. */
   readonly loseHost: () => void;
+  /** Gives the host labels for a task that the client's view doesn't show. */
+  readonly holdUnseen: (taskId: string, labels: TaskLabel[]) => void;
+  /** Moves the app to another host, which the next render hands out. */
+  readonly switchHost: () => void;
   readonly Provider: (props: { readonly children: ReactNode }) => ReactNode;
 }
 
@@ -124,9 +145,13 @@ export function createOrganizationAccount(
     sent: [],
     registered: new Map(),
     refuses: () => false,
+    aborts: false,
     answer: Promise.resolve(),
+    readAnswer: Promise.resolve(),
     readFails: false,
     saving: "saved",
+    answerUnready: false,
+    reads: [],
   };
 
   let hostGone = false;
@@ -134,20 +159,32 @@ export function createOrganizationAccount(
     registry: hostRpcRegistry,
     invalidator: { invalidateHostScope: () => undefined },
     findHostById: (hostId) =>
-      !hostGone && hostId === mockLocalHostEntry.hostId
-        ? mockLocalHostEntry
-        : null,
+      [mockLocalHostEntry, mockRemoteHostEntry].find(
+        (entry) =>
+          entry.hostId === hostId &&
+          !(hostGone && entry.hostId === mockLocalHostEntry.hostId),
+      ) ?? null,
     messenger: new MockHostMessenger<HostRpcRegistry>({
       registry: hostRpcRegistry,
       requestId: () => "fixture-request",
       handlers: {
-        "organization.read": () => {
+        "organization.read": async ({ taskIds }) => {
+          state.reads.push(taskIds);
+          await state.readAnswer;
           if (state.readFails) throw new Error("The host did not answer.");
+          if (state.answerUnready)
+            return { ...hostView, catalog: [], taskLabels: {}, ready: false };
           const commandIds = state.sent.map(
             (_action, index) => `command-${index + 1}`,
           );
           return {
             ...hostView,
+            // Only the labels of the tasks asked for, as the host answers.
+            taskLabels: Object.fromEntries(
+              Object.entries(hostView.taskLabels).filter(([taskId]) =>
+                taskIds.includes(taskId),
+              ),
+            ),
             pending:
               state.saving === "pending"
                 ? [{ commandIds, scope: "labels", status: "queued" }]
@@ -168,7 +205,9 @@ export function createOrganizationAccount(
       },
     }),
   });
-  function signIn(userId: string): void {
+  let userId = ACCOUNT_ID;
+  function signIn(nextUserId: string): void {
+    userId = nextUserId;
     spine.setRequestContext(
       createRequestContextFixture({
         identity: { userId, username: userId, providerHandle: null },
@@ -181,25 +220,27 @@ export function createOrganizationAccount(
     "organization.command",
     "organization.read",
   ]);
-  const client = spine.createRequesterForHostId(mockLocalHostEntry.hostId);
+  let client = spine.createRequesterForHostId(mockLocalHostEntry.hostId);
   const queryClient = new QueryClient();
-  const viewKey = organizationKeys.view(client.getActiveHostId(), ACCOUNT_ID);
-  queryClient.setQueryData<OrganizationView>(viewKey, hostView);
+  /** Where the view of the host and account in use now is held. */
+  const viewKey = () => organizationKeys.view(client.getActiveHostId(), userId);
+  queryClient.setQueryData<OrganizationView>(viewKey(), hostView);
 
   // Read by the components, written by `frame` and by the hook: nothing
   // fetches it.
-  const viewQuery = queryOptions<OrganizationView>({
-    queryKey: viewKey,
-    queryFn: skipToken,
-  });
+  const viewQuery = () =>
+    queryOptions<OrganizationView>({
+      queryKey: viewKey(),
+      queryFn: skipToken,
+    });
   function view(): OrganizationView {
-    const current = queryClient.getQueryData<OrganizationView>(viewKey);
+    const current = queryClient.getQueryData<OrganizationView>(viewKey());
     if (current === undefined) throw new Error("no organization view");
     return current;
   }
 
   function frame(): void {
-    queryClient.setQueryData<OrganizationView>(viewKey, hostView);
+    queryClient.setQueryData<OrganizationView>(viewKey(), hostView);
   }
 
   function apply(action: OrganizationAction): void {
@@ -238,22 +279,44 @@ export function createOrganizationAccount(
     };
   }
 
+  // Fails as the provider's command does: a refusal is shown before it is
+  // thrown, and a change of host or account since then is only thrown.
   async function command(action: OrganizationAction): Promise<string> {
+    const sentBy = { client, userId };
     state.sent.push(action);
     const commandId = `command-${state.sent.length}`;
     await state.answer;
-    if (state.refuses(action)) throw new Error("The host refused that change.");
+    const request = {
+      message: REFUSED_MESSAGE,
+      requestId: "fixture-request",
+      method: "organization.command",
+    };
+    if (state.aborts)
+      throw new HostRequestAbortedError({
+        ...request,
+        mayHaveDispatched: true,
+      });
+    if (state.refuses(action)) {
+      toast.error(REFUSED_MESSAGE);
+      throw new HostRpcError({
+        ...request,
+        code: "RPC_ERROR",
+        fatalDetails: null,
+      });
+    }
     apply(action);
+    if (sentBy.client !== client || sentBy.userId !== userId)
+      throw new Error("Organization account changed.");
     return commandId;
   }
 
   function Account(props: { readonly children: ReactNode }) {
-    const { data } = useQuery(viewQuery);
+    const { data } = useQuery(viewQuery());
     const value: OrganizationContextValue = {
       client,
       supported: state.supported,
       hostSupport: state.hostSupport,
-      userId: ACCOUNT_ID,
+      userId,
       view: state.loaded ? data : undefined,
       register: (key, taskIds) => {
         state.registered.set(key, taskIds);
@@ -285,6 +348,18 @@ export function createOrganizationAccount(
     receive: (next) => {
       hostView = next;
       frame();
+    },
+    holdUnseen: (taskId, labels) => {
+      hostView = {
+        ...hostView,
+        taskLabels: {
+          ...hostView.taskLabels,
+          [taskId]: { labels, removed: [] },
+        },
+      };
+    },
+    switchHost: () => {
+      client = spine.createRequester(mockRemoteHostEntry);
     },
     Provider: (props: { readonly children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>

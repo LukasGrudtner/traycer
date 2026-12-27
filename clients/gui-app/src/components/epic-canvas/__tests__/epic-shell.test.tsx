@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import * as Y from "yjs";
 import type { EpicStreamCallbacks } from "@traycer-clients/shared/host-transport/epic-stream-client";
 import type { PermissionRole } from "@traycer/protocol/host/epic/unary-schemas";
 import type { SnapshotMetaEpic } from "@traycer/protocol/host/epic/snapshot-meta";
 import { EpicShell } from "@/components/epic-canvas/epic-shell";
+import { createOrganizationAccount } from "@/hooks/organization/__tests__/organization-account-fixture";
 import {
   DEFAULT_ARRANGEMENT,
   type EdgeSide,
@@ -98,6 +105,11 @@ vi.mock("@/components/epic-canvas/panels/epic-connection-pill", () => ({
 
 vi.mock("@/components/epic-canvas/panels/epic-connection-toasts", () => ({
   EpicConnectionToasts: () => null,
+}));
+
+// Needs a real host, which this suite has none of.
+vi.mock("@/components/epic-canvas/panels/epic-sweep-action", () => ({
+  EpicSweepAction: () => <div data-testid="epic-sweep-action" />,
 }));
 
 vi.mock("@/components/epic-canvas/canvas/tile-canvas", () => ({
@@ -408,6 +420,46 @@ describe("<EpicShell />", () => {
     expect(screen.queryByText("Live Epic")).toBeNull();
 
     queryClient.clear();
+  });
+
+  it("shows the task's state just before the sweep control once the snapshot arrives", async () => {
+    const controlled = installControlledFactory();
+    const host = createOrganizationAccount({
+      catalog: [],
+      taskLabels: { [EPIC_ID]: [] },
+    });
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
+    render(
+      <host.Provider>
+        <RouterContextProvider router={router}>
+          <TooltipProvider>
+            <TestEpicSessionTab epicId={EPIC_ID} tabId={TAB_ID}>
+              <EpicShell epicId={EPIC_ID} tabId={TAB_ID} active />
+            </TestEpicSessionTab>
+          </TooltipProvider>
+        </RouterContextProvider>
+      </host.Provider>,
+    );
+    await waitForSessionReady();
+    expect(screen.queryByTestId("epic-lifecycle-action")).toBeNull();
+
+    controlled
+      .streams()[0]
+      .callbacks.onConnectionStatus("open", null, true, null);
+    controlled
+      .streams()[0]
+      .callbacks.onSnapshot(
+        buildMeta("Live Epic", "editor"),
+        buildSnapshot("Live Epic"),
+      );
+
+    const action = await screen.findByTestId("epic-lifecycle-action");
+    expect(action.nextElementSibling).toBe(
+      screen.getByTestId("epic-sweep-action"),
+    );
   });
 
   it("keeps the connection pill visible without a snapshot while withholding title content", async () => {

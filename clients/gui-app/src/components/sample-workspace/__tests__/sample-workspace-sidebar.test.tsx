@@ -79,11 +79,13 @@ function addDivider(index: number): void {
 }
 
 /** The rail with its one shipped stack taken apart, for a flat-rail case. */
-function unstackShippedPair(): void {
+function unstackShippedStack(): void {
   const { arrangement } = useLayoutStore.getState();
   useLayoutStore
     .getState()
-    .setArrangement(unstackRail(arrangement, "stack:railAgents+railArtifacts"));
+    .setArrangement(
+      unstackRail(arrangement, "stack:railSummary+railAgents+railArtifacts"),
+    );
 }
 
 function hidePanel(railRegion: "railBrowsers"): void {
@@ -96,12 +98,12 @@ function hidePanel(railRegion: "railBrowsers"): void {
 }
 
 describe("the sample sidebar's icon rail", () => {
-  it("is nine icons and nothing else by default (L-155, L-166, L-181)", () => {
+  it("is eight icons and nothing else by default (L-155, L-166, L-181)", () => {
     render(<SampleWorkspaceSidebar />);
 
     const nodes = railEntries();
     // Eight things in the toolbar, because the shipped stack draws as ONE
-    // group icon (G3) - nine panels all the same.
+    // group icon (G3) - ten panels all the same.
     expect(nodes).toHaveLength(8);
     expect(screen.getAllByTestId("epic-rail-stack")).toHaveLength(1);
     expect(
@@ -114,7 +116,7 @@ describe("the sample sidebar's icon rail", () => {
   });
 
   it("draws a divider the user added as a gap at rest, and its panels in order", () => {
-    unstackShippedPair();
+    unstackShippedStack();
     addDivider(2);
     render(<SampleWorkspaceSidebar />);
 
@@ -225,6 +227,7 @@ describe("the sample sidebar's icon rail", () => {
   });
 
   it("makes every entry a draggable member of the rail in a session", () => {
+    unstackShippedStack();
     addDivider(2);
     useLayoutEditorStore.getState().beginSession({
       entry: "pointer",

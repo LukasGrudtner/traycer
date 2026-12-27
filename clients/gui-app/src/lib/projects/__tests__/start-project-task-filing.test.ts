@@ -163,6 +163,7 @@ describe("requested labels", () => {
     computer.catalog = [
       customLabel("label-urgent", "Urgent"),
       customLabel("label-done", "Done"),
+      customLabel("label-dismissed", "Dismissed"),
       { ...customLabel("label-theirs", "Theirs"), ownerId: "someone-else" },
     ];
 
@@ -170,12 +171,20 @@ describe("requested labels", () => {
       start(
         computer,
         request({
-          labelNames: ["urgent", "URGENT", "nope", "done", "theirs", "billing"],
+          labelNames: [
+            "urgent",
+            "URGENT",
+            "nope",
+            "done",
+            "dismissed",
+            "theirs",
+            "billing",
+          ],
         }),
       ),
     ).resolves.toMatchObject({
       labels: ["Billing", "Urgent"],
-      unknownLabels: ["nope", "done", "theirs"],
+      unknownLabels: ["nope", "done", "dismissed", "theirs"],
       failedLabels: [],
     });
     const created = catalogCommands();

@@ -525,6 +525,7 @@ describe("migrating a version-0 launch (no layout record) off the legacy setting
       expect(state.arrangement.minimapSide, order).toBe("left");
       expect(state.arrangement.taskTabLayout, order).toBe("shrink");
       expect(everyRailPanelId(state.arrangement.rail), order).toEqual([
+        "summary",
         "comments",
         "chats",
         "artifacts",
@@ -570,6 +571,7 @@ describe("migrating a version-0 launch (no layout record) off the legacy setting
     const { state } = await relaunchStore();
 
     expect(everyRailPanelId(state().arrangement.rail)).toEqual([
+      "summary",
       "chats",
       "artifacts",
       "terminals",
@@ -816,6 +818,7 @@ describe("migrating a version-1 launch (the shipped desktop-v1.4.0-rc.1 record)"
       taskTabLayout: "shrink",
     });
     expect(everyRailPanelId(state.arrangement.rail)).toEqual([
+      "summary",
       "file-tree",
       "sharing",
       "comments",

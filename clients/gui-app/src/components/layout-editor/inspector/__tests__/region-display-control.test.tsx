@@ -221,6 +221,7 @@ describe("a region with no `shown` leaf at all (regionHides false)", () => {
 
 describe("the last rail panel shown cannot be switched off (T3)", () => {
   const OTHER_PANELS = [
+    "railSummary",
     "railArtifacts",
     "railTerminals",
     "railBrowsers",

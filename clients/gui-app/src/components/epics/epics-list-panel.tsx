@@ -1505,6 +1505,7 @@ function HistoryListBody(props: HistoryListBodyProps): ReactNode {
           isBulkSelectionPending={props.isBulkSelectionPending}
           onLoadMore={props.onLoadMore}
           onOpenItem={openHistoryItem}
+          onSelectEpic={props.onSelectEpic}
           onRefresh={props.onRefresh}
         />
       </>
@@ -2105,7 +2106,13 @@ const EpicsListRow = memo(function EpicsListRow(props: EpicsListRowProps) {
                 Rename
               </ContextMenuItem>
             )}
-            <HistoryTaskOrganizationMenu item={item} canEdit={canEditTitle} />
+            <HistoryTaskOrganizationMenu
+              item={item}
+              canEdit={canEditTitle}
+              onReopen={
+                onSelectEpic === null ? null : () => onSelectEpic(item.epicId)
+              }
+            />
             <HistoryOpenInBackgroundMenuItem item={item} isOpen={isOpen} />
           </>
         )

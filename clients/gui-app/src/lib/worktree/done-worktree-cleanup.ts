@@ -12,7 +12,7 @@ import type { OrganizationView } from "@traycer/protocol/host/organization/contr
 import { purgeIntentsForRemovedWorktrees } from "@/hooks/epic/use-epic-sweep-worktrees-mutation";
 import { invalidateWorktreeListingAndBindingCaches } from "@/hooks/worktree/invalidations";
 import { WORKTREE_HOST_LISTING_PARAMS } from "@/hooks/worktree/use-worktree-host-listing";
-import { isTaskDone } from "@/hooks/organization/use-task-done";
+import { isTaskDone } from "@/hooks/organization/use-task-lifecycle";
 import {
   runWorktreeCleanup,
   worktreeCleanupFailureDetail,

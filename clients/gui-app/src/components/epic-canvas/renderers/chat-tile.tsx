@@ -141,7 +141,7 @@ import type {
   NextStepActionHandler,
   NextStepTaskMark,
 } from "@/components/chat/segments/next-steps-action-group";
-import { useTaskDone } from "@/hooks/organization/use-task-done";
+import { useTaskClose } from "@/hooks/tasks/use-task-close";
 import type {
   ChatComposerSideChatInput,
   ChatComposerSubmitInput,
@@ -158,6 +158,7 @@ import {
   useChatById,
   useEpicLiveArtifactTitle,
   useEpicPermissionRole,
+  useEpicTitle,
   useOpenEpicId,
 } from "@/lib/epic-selectors";
 import { isEditableRole } from "@/lib/epic-permissions";
@@ -499,21 +500,25 @@ export function ChatTile(props: ChatTileProps) {
  */
 /** Marking the chat's task, `null` where it cannot be marked at all. */
 function useNextStepTaskMark(epicId: string): NextStepTaskMark | null {
-  const { done, markable, canChange, setDone } = useTaskDone(epicId);
+  const { state, markable, canChange, requestClose } = useTaskClose(
+    epicId,
+    useEpicTitle(),
+  );
   // Labelling a task takes the same role as in its menu.
   const canEdit = isEditableRole(useEpicPermissionRole());
   return useMemo(
     () =>
       markable
         ? {
-            done,
+            // A dismissed task can still be marked, which moves it to done.
+            done: state === "done",
             canChange: canChange && canEdit,
             markDone: () => {
-              void setDone(true);
+              requestClose("done");
             },
           }
         : null,
-    [markable, done, canChange, canEdit, setDone],
+    [markable, state, canChange, canEdit, requestClose],
   );
 }
 

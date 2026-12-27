@@ -118,6 +118,7 @@ describe("<TabSwitcherSheet />", () => {
     // shown, so Pull Requests and Comments are chips like the rest.
     renderSheet(true, () => {});
     expect(tabIds()).toEqual([
+      "mobile-switcher-tab-summary",
       "mobile-switcher-tab-chats",
       "mobile-switcher-tab-artifacts",
       "mobile-switcher-tab-terminals",

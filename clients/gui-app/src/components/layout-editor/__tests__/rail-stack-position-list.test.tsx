@@ -112,14 +112,15 @@ afterEach(() => {
 });
 
 describe("the stack link as its own Position-list row (L-166, L-168)", () => {
-  it("sits between the Agents row and the Artifacts row, with no grip, listing both as Unstack chips (L-181)", () => {
+  it("sits after its first member's row, with no grip, listing every member as an Unstack chip (L-181)", () => {
     render(section("railAgents", vi.fn()));
-    const linkId = railStackId(["railAgents", "railArtifacts"]);
+    const linkId = railStackId(["railSummary", "railAgents", "railArtifacts"]);
 
     const ids = rowIds();
-    expect(ids.indexOf("railAgents")).toBe(0);
+    expect(ids.indexOf("railSummary")).toBe(0);
     expect(ids.indexOf(linkId)).toBe(1);
-    expect(ids.indexOf("railArtifacts")).toBe(2);
+    expect(ids.indexOf("railAgents")).toBe(2);
+    expect(ids.indexOf("railArtifacts")).toBe(3);
 
     const linkRow = row(linkId);
     expect(linkRow.querySelector("[data-row-grab]")?.textContent).toBe("Stack");
@@ -127,12 +128,15 @@ describe("the stack link as its own Position-list row (L-166, L-168)", () => {
     // (L-168), so its row carries no grip - the one thing that sets it apart
     // from a divider row, which IS draggable.
     expect(linkRow.querySelector("[data-row-grip]")).toBeNull();
-    // Both members drawn as their own chip, each with its own way out.
+    // Every member drawn as its own chip, each with its own way out.
     expect(
       Array.from(linkRow.querySelectorAll("[data-stack-member]")).map((chip) =>
         chip.getAttribute("data-stack-member"),
       ),
-    ).toEqual(["railAgents", "railArtifacts"]);
+    ).toEqual(["railSummary", "railAgents", "railArtifacts"]);
+    expect(
+      within(linkRow).getByRole("button", { name: "Unstack Session summary" }),
+    ).toBeDefined();
     expect(
       within(linkRow).getByRole("button", { name: "Unstack Agents" }),
     ).toBeDefined();
@@ -141,9 +145,9 @@ describe("the stack link as its own Position-list row (L-166, L-168)", () => {
     ).toBeDefined();
   });
 
-  it("removes the link on 'Remove stack', leaving both panels where they were", () => {
+  it("removes the link on 'Remove stack', leaving its panels where they were", () => {
     render(section("railAgents", vi.fn()));
-    const linkId = railStackId(["railAgents", "railArtifacts"]);
+    const linkId = railStackId(["railSummary", "railAgents", "railArtifacts"]);
     const before = rail();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove stack" }));
@@ -153,7 +157,7 @@ describe("the stack link as its own Position-list row (L-166, L-168)", () => {
       after.some((entry) => entry.kind === "stack" && entry.id === linkId),
     ).toBe(false);
     expect(after).toHaveLength(before.length - 1);
-    // Both panels stay exactly where they were, in the same order - unstacking
+    // The panels stay exactly where they were, in the same order - unstacking
     // takes out the join and nothing else (L-168).
     expect(panelIds(after)).toEqual(panelIds(before));
   });
@@ -169,6 +173,7 @@ describe("the stack link as its own Position-list row (L-166, L-168)", () => {
     });
     render(section("railAgents", vi.fn()));
     const linkId = railStackId([
+      "railSummary",
       "railAgents",
       "railArtifacts",
       "railTerminals",
@@ -180,15 +185,20 @@ describe("the stack link as its own Position-list row (L-166, L-168)", () => {
     );
 
     const after = rail();
-    const remainingLinkId = railStackId(["railAgents", "railTerminals"]);
+    const remainingLinkId = railStackId([
+      "railSummary",
+      "railAgents",
+      "railTerminals",
+    ]);
     expect(
       after.some(
         (entry) => entry.kind === "stack" && entry.id === remainingLinkId,
       ),
     ).toBe(true);
-    // Artifacts steps out to just after the (now two-member) stack, rather
+    // Artifacts steps out to just after the (now three-member) stack, rather
     // than staying in the middle and splitting it.
     expect(panelIds(after)).toEqual([
+      "railSummary",
       "railAgents",
       "railTerminals",
       "railArtifacts",
@@ -285,8 +295,8 @@ describe("stacking a panel from its own row (L-166, L-168)", () => {
 
   it("opens a rejoined pair with both sections showing (L-170)", () => {
     render(section("railAgents", vi.fn()));
-    // Collapse one half of the shipped pair, take the pair apart, then put it
-    // back: while the two are apart neither draws a chevron, so the flag has
+    // Collapse Artifacts in the shipped stack, take the stack apart, then join
+    // it with Agents again: while the two are apart neither draws a chevron, so the flag has
     // had no control that could clear it and must not come back with the join.
     useLeftPanelStore.getState().togglePanelSectionCollapsed("artifacts");
     fireEvent.click(screen.getByRole("button", { name: "Remove stack" }));
@@ -315,7 +325,7 @@ describe("the rail list on a phone, which has no rail", () => {
   beforeEach(() => {
     window.innerWidth = 500;
     const state = useLayoutStore.getState();
-    // A divider as well as the shipped Agents + Artifacts stack, so both of
+    // A divider as well as the shipped stack, so both of
     // the kinds a phone cannot draw are in the rail.
     state.setArrangement(insertRailDivider(state.arrangement, 3));
   });
@@ -385,7 +395,7 @@ describe("the rail list on a phone, which has no rail", () => {
 });
 
 describe("the stack row while the rail does not draw the stack (T3)", () => {
-  const linkId = railStackId(["railAgents", "railArtifacts"]);
+  const linkId = railStackId(["railSummary", "railAgents", "railArtifacts"]);
 
   /** A row reads as off through its line's muted text, as a hidden panel's does. */
   function dimmed(id: string): boolean {
@@ -403,6 +413,9 @@ describe("the stack row while the rail does not draw the stack (T3)", () => {
   });
 
   it("dims once fewer than two members are shown, since the rail draws the lone one on its own, and wakes with the second", () => {
+    useLayoutStore
+      .getState()
+      .setRegionValues("railSummary", { shown: "hidden" });
     render(section("railAgents", vi.fn()));
 
     act(() => {

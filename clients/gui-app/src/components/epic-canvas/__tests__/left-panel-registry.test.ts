@@ -55,6 +55,7 @@ describe("epic left panel registry", () => {
   it("keeps chats as the default first panel", () => {
     expect(LEFT_PANEL_DEFINITIONS.map((entry) => entry.id)).toEqual([
       "chats",
+      "summary",
       "terminals",
       "browsers",
       "simulators",

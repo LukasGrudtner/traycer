@@ -241,7 +241,15 @@ describe("organization Revision 2", () => {
 
   it("keeps the appearance submenu usable from the real task dropdown", async () => {
     const user = userEvent.setup();
-    render(<TaskOrganizationDropdown taskId="task-1" canEdit title="Task" />);
+    render(
+      <TaskOrganizationDropdown
+        taskId="task-1"
+        roleKnown
+        canEdit
+        title="Task"
+        onReopen={null}
+      />,
+    );
 
     const launcher = screen.getByRole("button", { name: "Organize Task" });
     await user.click(launcher);
@@ -298,8 +306,10 @@ describe("organization Revision 2", () => {
     render(
       <TaskOrganizationDropdown
         taskId="closed-task"
+        roleKnown
         canEdit
         title="Closed task"
+        onReopen={null}
       />,
     );
     await user.click(
@@ -342,8 +352,10 @@ describe("organization Revision 2", () => {
     render(
       <TaskOrganizationDropdown
         taskId="closed-again"
+        roleKnown
         canEdit
         title="Closed again"
+        onReopen={null}
       />,
     );
     await user.click(
@@ -366,12 +378,21 @@ describe("organization Revision 2", () => {
 
   it("enters the appearance submenu through keyboard navigation", async () => {
     const user = userEvent.setup();
-    render(<TaskOrganizationDropdown taskId="task-1" canEdit title="Task" />);
+    render(
+      <TaskOrganizationDropdown
+        taskId="task-1"
+        roleKnown
+        canEdit
+        title="Task"
+        onReopen={null}
+      />,
+    );
 
     const launcher = screen.getByRole("button", { name: "Organize Task" });
     launcher.focus();
     await user.keyboard("{Enter}");
-    // Past Mark as done, Labels and Project.
+    // Past Mark done, Dismiss task, Labels and Project.
+    await user.keyboard("{ArrowDown}");
     await user.keyboard("{ArrowDown}");
     await user.keyboard("{ArrowDown}");
     await user.keyboard("{ArrowDown}");
@@ -410,7 +431,9 @@ describe("organization Revision 2", () => {
             canEdit
             title="Task"
             localHomed={false}
+            roleKnown
             onEditGroup={null}
+            onReopen={null}
           />
         </ContextMenuContent>
       </ContextMenu>,
@@ -947,7 +970,9 @@ describe("TaskOrganizationMenu while the host connection is not ready", () => {
             canEdit
             title="Task"
             localHomed={false}
+            roleKnown
             onEditGroup={null}
+            onReopen={null}
           />
         </ContextMenuContent>
       </ContextMenu>,
@@ -968,14 +993,18 @@ describe("TaskOrganizationMenu while the host connection is not ready", () => {
     expect(screen.queryByRole("menuitem", { name: "Add to group" })).toBeNull();
   });
 
-  it("offers only Project, and no update prompt, before the host has answered", () => {
+  it("offers only Project besides closing, not yet possible, and no update prompt, before the host has answered", () => {
     contextOverride({ view: undefined, supported: false, hostSupport: null });
 
     renderTaskMenu();
 
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent),
-    ).toEqual(["Project"]);
+    ).toEqual(["Mark done", "Dismiss task", "Project"]);
+    for (const name of ["Mark done", "Dismiss task"])
+      expect(
+        screen.getByRole("menuitem", { name }).getAttribute("aria-disabled"),
+      ).toBe("true");
   });
 
   it.each<readonly [string, Partial<HistoryItem>]>([
@@ -988,7 +1017,11 @@ describe("TaskOrganizationMenu while the host connection is not ready", () => {
           <button type="button">Task row</button>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <HistoryTaskOrganizationMenu item={historyItem(overrides)} canEdit />
+          <HistoryTaskOrganizationMenu
+            item={historyItem(overrides)}
+            canEdit
+            onReopen={null}
+          />
           <ContextMenuItem>Open in background</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>,

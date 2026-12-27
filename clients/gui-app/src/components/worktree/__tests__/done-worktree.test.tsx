@@ -46,7 +46,7 @@ import {
   customLabel,
   type OrganizationAccount,
 } from "@/hooks/organization/__tests__/organization-account-fixture";
-import { useTaskDone } from "@/hooks/organization/use-task-done";
+import { useSetTaskLifecycle } from "@/hooks/organization/use-task-lifecycle";
 import type { DurableStreamTransport } from "@/lib/host/durable-stream-transport";
 import { HostRuntimeTestProvider } from "@/lib/host/__tests__/host-runtime-test-provider";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
@@ -519,14 +519,26 @@ function file(input: {
 }
 
 function MarkButtons(): ReactNode {
-  const { setDone } = useTaskDone(TASK_ID);
+  const setTaskLifecycle = useSetTaskLifecycle();
   return (
     <>
-      <button type="button" onClick={() => void setDone(true)}>
+      <button
+        type="button"
+        onClick={() => void setTaskLifecycle(TASK_ID, "done")}
+      >
         Mark as done
       </button>
-      <button type="button" onClick={() => void setDone(false)}>
+      <button
+        type="button"
+        onClick={() => void setTaskLifecycle(TASK_ID, "open")}
+      >
         Mark as not done
+      </button>
+      <button
+        type="button"
+        onClick={() => void setTaskLifecycle(TASK_ID, "dismissed")}
+      >
+        Dismiss task
       </button>
     </>
   );
@@ -728,6 +740,33 @@ describe("marking a main-chat task as done", () => {
     // The host has not answered the command yet: the label still says done.
     account.state.answer = new Promise<void>(() => undefined);
     await click(screen.getByRole("button", { name: "Mark as not done" }));
+    proof.resolve();
+    await pass(0);
+
+    expect(finished()).toBe(true);
+    expect(boundary.commands).toEqual([]);
+  });
+
+  it("deletes nothing when the task is dismissed", async () => {
+    renderApp(<MarkButtons />);
+
+    await click(screen.getByRole("button", { name: "Dismiss task" }));
+
+    expect(account.state.sent.map((action) => action.kind)).toContain("labels");
+    expect(finished()).toBe(true);
+    expect(host.reads).toEqual([]);
+    expect(boundary.commands).toEqual([]);
+  });
+
+  it("calls the deletion off when a done task is dismissed before it starts", async () => {
+    const proof = Promise.withResolvers<void>();
+    host.proofAnswer = proof.promise;
+    await markDone();
+    act(() => account.frame());
+    await pass(0);
+    account.state.answer = new Promise<void>(() => undefined);
+
+    await click(screen.getByRole("button", { name: "Dismiss task" }));
     proof.resolve();
     await pass(0);
 

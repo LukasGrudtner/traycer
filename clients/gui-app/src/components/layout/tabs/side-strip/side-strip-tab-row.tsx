@@ -1,11 +1,13 @@
 import { use, type ReactNode } from "react";
 import { useTopLevelStripPairPreview } from "@/components/epic-canvas/dnd/dnd-store";
 import { MainChatGlyph } from "@/components/projects/main-chat-label";
+import { TaskCardRequests } from "@/components/session-summary/task-requests-summary";
 import { LeaderDigitBadge } from "@/components/ui/leader-digit-badge";
 import { leaderDigitFor } from "@/components/ui/leader-digit-shortcuts";
 import { useEpicActivityStatus } from "@/hooks/epic/use-epic-activity-status";
 import { useRegisteredEpicTitleGenerating } from "@/lib/epic-selectors";
 import type { NotificationIndicatorState } from "@/stores/notifications/notification-indicator-state";
+import { useTaskRequests } from "@/stores/session-summary/last-request-store";
 import type { HeaderTab } from "@/stores/tabs/types";
 import {
   StripTabContextMenu,
@@ -85,8 +87,10 @@ export function SideStripTabRow(props: {
   const pairPreview = useTopLevelStripPairPreview(tab.kind, tab.id);
   const agents = useSideTabLiveAgents(epicId);
   // The Activity view shows a task's agents and state in the strip itself, so
-  // its card is only the full title of a name the row cuts short.
+  // its card is only what the row does not say: the person's requests in the
+  // task, and the full title of a name the row cuts short.
   const titleOnlyCard = useLiveAgentsInStrip();
+  const cardOnOverflow = useCardOnOverflow(epicId, titleOnlyCard);
   const groupDisclosure = props.group?.disclosure ?? null;
   const row = props.section;
   const indicator = withKeptOutcome(item.indicatorState, row);
@@ -188,17 +192,12 @@ export function SideStripTabRow(props: {
           }
           hoverCardBody={
             titleOnlyCard ? (
-              <div
-                data-testid="side-tab-hover-card-body"
-                className="text-ui-sm font-medium break-words text-foreground"
-              >
-                {item.displayName}
-              </div>
+              <TitleOnlyCard title={item.displayName} taskId={epicId} />
             ) : (
               fullCard
             )
           }
-          hoverCardOnOverflow={titleOnlyCard}
+          hoverCardOnOverflow={cardOnOverflow}
           leaderBadge={leaderBadgeOf(item)}
           close={{
             label: `Close ${item.displayName}`,
@@ -222,6 +221,18 @@ export function SideStripTabRow(props: {
       </div>
     </StripTabContextMenu>
   );
+}
+
+/**
+ * Whether the row's card opens only when its name is cut short: the card shows
+ * the title alone and has none of the person's requests to add.
+ */
+function useCardOnOverflow(
+  epicId: string | null,
+  titleOnlyCard: boolean,
+): boolean {
+  const requestsKnown = useTaskRequests(epicId) !== null;
+  return titleOnlyCard && !requestsKnown;
 }
 
 function disclosureOf(
@@ -395,4 +406,20 @@ function sessionOf(
 ): "active" | "rest" | null {
   if (tab.kind !== "sample-workspace") return null;
   return isActive ? "active" : "rest";
+}
+
+function TitleOnlyCard(props: {
+  readonly title: string;
+  readonly taskId: string | null;
+}): ReactNode {
+  return (
+    <div data-testid="side-tab-hover-card-body" className="flex flex-col gap-2">
+      <div className="text-ui-sm font-medium break-words text-foreground">
+        {props.title}
+      </div>
+      {props.taskId === null ? null : (
+        <TaskCardRequests taskId={props.taskId} />
+      )}
+    </div>
+  );
 }

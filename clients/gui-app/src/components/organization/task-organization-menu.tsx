@@ -1,4 +1,5 @@
 import { TaskAppearancePicker } from "./task-appearance-picker";
+import { TaskLifecycleMenuItems } from "@/components/tasks/task-lifecycle-menu-items";
 import { TaskProjectSubmenu } from "@/components/projects/task-project-submenu";
 import type { HistoryItem } from "@/components/home/data/home-page.data";
 import {
@@ -14,8 +15,6 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Check,
-  CircleCheck,
-  CircleDashed,
   Group,
   Palette,
   Pencil,
@@ -38,8 +37,6 @@ import {
 import { OrganizationDot } from "./organization-metadata";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { useGroupEditorTarget } from "@/stores/tabs/group-editor-store";
-import { useTaskDone } from "@/hooks/organization/use-task-done";
-import { useEpicLocalHome } from "@/lib/epic-selectors";
 
 /** The group a task is in, as the organization view has it. */
 function taskGroupIdOf(
@@ -66,39 +63,19 @@ function useEditGroupAction(
     : () => onEditGroup(anchorId);
 }
 
-/** "Mark as done" or "Mark as not done", and none for a task still local. */
-function TaskDoneMenuItem(props: {
-  readonly taskId: string;
-  readonly canEdit: boolean;
-  readonly localHomed: boolean;
-  readonly dropdown: boolean;
-}) {
-  const localHome = useEpicLocalHome(props.taskId, props.localHomed);
-  const task = useTaskDone(props.taskId);
-  const MenuItem = props.dropdown ? DropdownMenuItem : ContextMenuItem;
-  if (localHome) return null;
-  return (
-    <MenuItem
-      disabled={!props.canEdit || !task.canChange}
-      onSelect={() => {
-        void task.setDone(!task.done);
-      }}
-    >
-      {task.done ? <CircleDashed /> : <CircleCheck />}
-      {task.done ? "Mark as not done" : "Mark as done"}
-    </MenuItem>
-  );
-}
-
 export function TaskOrganizationMenu(props: {
   readonly taskId: string;
   readonly canEdit: boolean;
+  /** Whether `canEdit` is an answer yet, or false for want of one. */
+  readonly roleKnown: boolean;
   /** What the menu's host knows of a task with no open session. */
   readonly localHomed: boolean;
   readonly title: string | undefined;
   readonly dropdown?: boolean;
   /** Opens the editor on an anchor, where the menu's host has one to open; else `null`. */
   readonly onEditGroup: ((anchorId: string) => void) | null;
+  /** Closes the window the menu is in before the task reopens; `null` without one. */
+  readonly onReopen: (() => void) | null;
 }) {
   const MenuItem = props.dropdown ? DropdownMenuItem : ContextMenuItem;
   const MenuSeparator = props.dropdown
@@ -116,6 +93,17 @@ export function TaskOrganizationMenu(props: {
   const editGroup = useEditGroupAction(groupId, props.onEditGroup);
   if (organization === null) return null;
   const view = organization.view;
+  const lifecycleEntries = (
+    <TaskLifecycleMenuItems
+      taskId={props.taskId}
+      title={props.title ?? ""}
+      canEdit={props.canEdit}
+      roleKnown={props.roleKnown}
+      localHomed={props.localHomed}
+      dropdown={props.dropdown === true}
+      onReopen={props.onReopen}
+    />
+  );
   // Projects are kept by the app, so the entry asks nothing of the host.
   const projectEntry = (
     <TaskProjectSubmenu
@@ -131,6 +119,7 @@ export function TaskOrganizationMenu(props: {
   if (view === undefined)
     return (
       <>
+        {lifecycleEntries}
         {organization.hostSupport === false ? (
           <MenuItem disabled>
             <Group />
@@ -144,12 +133,7 @@ export function TaskOrganizationMenu(props: {
   const canEditOrganization = organization.supported;
   return (
     <>
-      <TaskDoneMenuItem
-        taskId={props.taskId}
-        canEdit={props.canEdit}
-        localHomed={props.localHomed}
-        dropdown={props.dropdown === true}
-      />
+      {lifecycleEntries}
       <MenuItem
         disabled={!canEditOrganization}
         onSelect={() =>
@@ -290,7 +274,9 @@ export function TaskOrganizationMenu(props: {
 export function TaskOrganizationDropdown(props: {
   readonly taskId: string;
   readonly canEdit: boolean;
+  readonly roleKnown: boolean;
   readonly title: string;
+  readonly onReopen: (() => void) | null;
 }) {
   const organization = useOrganization();
   // The trigger appears when the menu has something to put behind it: Project
@@ -324,9 +310,11 @@ export function TaskOrganizationDropdown(props: {
 export function HistoryTaskOrganizationMenu({
   item,
   canEdit,
+  onReopen,
 }: {
   readonly item: HistoryItem;
   readonly canEdit: boolean;
+  readonly onReopen: (() => void) | null;
 }) {
   if (item.taskType === "phase" || item.isLocalHome || item.isPreservedOrphan)
     return null;
@@ -334,9 +322,11 @@ export function HistoryTaskOrganizationMenu({
     <TaskOrganizationMenu
       taskId={item.epicId}
       canEdit={canEdit}
+      roleKnown={item.permissionRole !== null}
       localHomed={false}
       title={item.title}
       onEditGroup={null}
+      onReopen={onReopen}
     />
   );
 }
@@ -344,9 +334,11 @@ export function HistoryTaskOrganizationMenu({
 export function HistoryOrganizationDropdown({
   item,
   canEdit,
+  onReopen,
 }: {
   readonly item: HistoryItem;
   readonly canEdit: boolean;
+  readonly onReopen: (() => void) | null;
 }) {
   if (item.taskType === "phase" || item.isLocalHome || item.isPreservedOrphan)
     return null;
@@ -354,7 +346,9 @@ export function HistoryOrganizationDropdown({
     <TaskOrganizationDropdown
       taskId={item.epicId}
       canEdit={canEdit}
+      roleKnown={item.permissionRole !== null}
       title={item.title}
+      onReopen={onReopen}
     />
   );
 }

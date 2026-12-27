@@ -13,6 +13,7 @@ import {
 } from "@/lib/epics/deleted-epic-events";
 import {
   clearDeletedEpicRunSettings,
+  forgetDeletedEpicRequests,
   epicIdsLostInWindow,
 } from "@/lib/epics/deleted-epic-scope";
 import { activeHostIdOrNull } from "@/lib/host/runtime";
@@ -32,6 +33,7 @@ import {
 } from "@/stores/epics/canvas/store";
 import { useAuthStore } from "@/stores/auth/auth-store";
 import { useComposerRunSettingsStore } from "@/stores/composer/composer-run-settings-store";
+import { useLastRequestStore } from "@/stores/session-summary/last-request-store";
 import { tabCommandCoordinator } from "@/stores/tabs/tab-command-coordinator";
 import type { OpenEpicState } from "@/stores/epics/open-epic/store";
 
@@ -236,6 +238,7 @@ export function EpicAccessCoordinator() {
       // reports it, which has always cleared the epic on every host.
       if (reason.kind === "deleted") {
         useComposerRunSettingsStore.getState().clearEpicRunSettings([epicId]);
+        useLastRequestStore.getState().forgetTasks([epicId]);
       }
       tabCommandCoordinator.handleEpicAccessLoss([epicId], ownerUserId);
       if (wasActive) {
@@ -279,6 +282,7 @@ export function EpicAccessCoordinator() {
       // epic's settings must not silently survive it, and a same-id Task on
       // another host keeps its own - matching `useEpicBatchDelete`.
       clearDeletedEpicRunSettings(scopes);
+      forgetDeletedEpicRequests(scopes);
       // Only what this window lost: a same-id Task it holds on a host that
       // did not delete it stays open (`epicIdsLostInWindow`).
       const lostIds = epicIdsLostInWindow(scopes, activeHostIdOrNull());

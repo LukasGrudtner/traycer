@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { OrganizationView } from "@traycer/protocol/host/organization/contracts";
 import { useOrganization } from "@/hooks/organization/organization-context";
-import { isDoneLabel } from "@/hooks/organization/use-task-done";
+import { isCloseLabel } from "@/hooks/organization/use-task-lifecycle";
 import {
   carriesMainChatRole,
   withMainChatRoleBlock,
@@ -28,7 +28,7 @@ function labelNamesFor(
       (label) =>
         label.kind === "custom" &&
         label.ownerId === userId &&
-        !isDoneLabel(label, userId),
+        !isCloseLabel(label, userId),
     )
     .map((label) => label.name);
 }
