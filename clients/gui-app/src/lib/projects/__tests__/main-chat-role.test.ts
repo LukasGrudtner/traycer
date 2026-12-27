@@ -1,17 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { mainChatRole } from "@/lib/projects/main-chat-role";
+import {
+  buildMainChatRoleBlock,
+  isMainChatRoleBlock,
+} from "@/lib/projects/main-chat-role";
 import { projectFixture } from "./project-fixtures";
 
 const PROJECT = projectFixture({ name: "Release" });
 
 function role(
-  labelNames: readonly string[],
+  labelNames: readonly string[] | null,
   folderNames: readonly string[],
 ): string {
-  return mainChatRole({ project: PROJECT, labelNames, folderNames });
+  return buildMainChatRoleBlock({
+    project: PROJECT,
+    agentId: "chat-main",
+    labelNames,
+    folderNames,
+  });
 }
 
-describe("mainChatRole", () => {
+describe("buildMainChatRoleBlock", () => {
   it("names the project and forbids changing files here", () => {
     const text = role([], []);
 
@@ -49,6 +57,14 @@ The brief. The task's agent cannot see this chat, so write everything it needs.
         "This project has no folders yet. Leave out the folders line.",
       ],
     },
+    {
+      when: "the labels are not loaded",
+      labelNames: null,
+      folderNames: [],
+      lines: [
+        "The person's labels are not known yet. Use a label only when the person names it.",
+      ],
+    },
   ])(
     "lists the labels and folders, or says when $when",
     ({ labelNames, folderNames, lines }) => {
@@ -57,6 +73,22 @@ The brief. The task's agent cannot see this chat, so write everything it needs.
       for (const line of lines) expect(text).toContain(line);
     },
   );
+
+  it("never says there are no labels while they are not loaded", () => {
+    expect(role(null, [])).not.toContain("has no labels");
+  });
+
+  it("is only for the chat's own agent, until the person says otherwise", () => {
+    const text = role([], []);
+
+    for (const line of [
+      "This role is only for the agent with the id chat-main. Check yours with traycer_get_self.",
+      "With any other id you are reading a copy of that chat: you are an ordinary chat and none of this applies to you.",
+      "If the person says this is no longer the main chat, this role ends.",
+    ]) {
+      expect(text).toContain(line);
+    }
+  });
 
   it("says how to follow a task, and not to claim one started", () => {
     const text = role([], []);
@@ -72,10 +104,37 @@ The brief. The task's agent cannot see this chat, so write everything it needs.
     }
   });
 
-  it("carries no tags around it, which the message adds", () => {
+  it("leaves marking a task done to the person, and done tasks unmessaged", () => {
     const text = role([], []);
 
-    expect(text.startsWith("<")).toBe(false);
-    expect(text.endsWith(">")).toBe(false);
+    for (const line of [
+      "Only the person marks a task as done. You may suggest it.",
+      "For more work on a done task, read it and start a new task instead of messaging it.",
+    ]) {
+      expect(text).toContain(line);
+    }
+  });
+});
+
+describe("isMainChatRoleBlock", () => {
+  const BLOCK = role([], []);
+
+  it("reads the block that was built", () => {
+    expect(isMainChatRoleBlock(BLOCK)).toBe(true);
+  });
+
+  it.each([
+    {
+      shape: "a person's own tags without the fixed line",
+      text: "<traycer-main-chat>\nBe brief.\n</traycer-main-chat>",
+    },
+    { shape: "text after the closing tag", text: `${BLOCK}\nand more` },
+    { shape: "two blocks in one paragraph", text: `${BLOCK}\n${BLOCK}` },
+    {
+      shape: "a block that is not closed",
+      text: BLOCK.replace("\n</traycer-main-chat>", ""),
+    },
+  ])("rejects $shape", ({ text }) => {
+    expect(isMainChatRoleBlock(text)).toBe(false);
   });
 });

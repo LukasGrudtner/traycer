@@ -1,4 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
+import { ProjectMainChatStartControls } from "@/components/projects/project-main-chat-card";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useProjectComputerLabel } from "@/hooks/projects/use-project-computer-label";
 import type { Project } from "@/lib/projects/project-model";
@@ -17,6 +19,10 @@ export function ProjectMainChatSettings(props: {
   const computerLabel = useProjectComputerLabel();
   const [now] = useState(() => Date.now());
   const hintId = useId();
+  // Which chat a new one was asked to replace: the controls close by
+  // themselves once another chat is the main one.
+  const [replacedChatId, setReplacedChatId] = useState<string | null>(null);
+  const replacing = mainChat !== null && replacedChatId === mainChat.chatId;
 
   return (
     <section
@@ -46,11 +52,38 @@ export function ProjectMainChatSettings(props: {
         />
       </div>
       {mainChat === null ? null : (
-        <div>
-          <p className="text-ui-sm">Main chat</p>
-          <p className="text-ui-xs text-muted-foreground">
-            {`Started ${formatShortDate(mainChat.startedAt, now)} on ${computerLabel(mainChat.hostId)}.`}
-          </p>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-ui-sm">Main chat</p>
+              <p className="text-ui-xs text-muted-foreground">
+                {`Started ${formatShortDate(mainChat.startedAt, now)} on ${computerLabel(mainChat.hostId)}.`}
+                {project.archived
+                  ? null
+                  : " Starting a new one keeps the old chat as an ordinary task."}
+              </p>
+            </div>
+            {project.archived || replacing ? null : (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setReplacedChatId(mainChat.chatId);
+                }}
+              >
+                Start a new one
+              </Button>
+            )}
+          </div>
+          {project.archived || !replacing ? null : (
+            <ProjectMainChatStartControls
+              project={project}
+              onCancel={() => {
+                setReplacedChatId(null);
+              }}
+            />
+          )}
         </div>
       )}
     </section>

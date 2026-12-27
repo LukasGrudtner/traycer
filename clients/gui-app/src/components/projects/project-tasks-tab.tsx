@@ -10,6 +10,7 @@ import {
   type HistoryItem,
 } from "@/components/home/data/home-page.data";
 import { MainChatGlyph } from "@/components/projects/main-chat-label";
+import { ProjectMainChatCard } from "@/components/projects/project-main-chat-card";
 import { Button } from "@/components/ui/button";
 import { useEpicDeleteInFlightReader } from "@/hooks/epic/use-epic-batch-delete-mutation";
 import { useEpicGetTaskContexts } from "@/hooks/epic/use-epic-get-task-contexts-query";
@@ -184,6 +185,7 @@ export function ProjectTasksTab(props: {
   if (newestFirst.length === 0) {
     return (
       <div className="flex flex-col items-start gap-3">
+        <ProjectMainChatCard project={project} />
         <p className="text-ui-sm text-muted-foreground">
           No tasks in this project yet.
         </p>
@@ -252,6 +254,7 @@ export function ProjectTasksTab(props: {
 
   return (
     <div className="flex flex-col gap-3">
+      <ProjectMainChatCard project={project} />
       {open.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-ui-sm text-muted-foreground">No open tasks.</p>

@@ -121,7 +121,13 @@ async function renderTab(): Promise<RouterHistory> {
       })}
     />,
   );
-  await screen.findByRole("list", { name: "Tasks" });
+  // The list of tasks, or what stands in for it while there are none.
+  await waitFor(() => {
+    expect(
+      screen.queryByRole("list", { name: "Tasks" }) ??
+        screen.queryByText("No tasks in this project yet."),
+    ).not.toBeNull();
+  });
   return history;
 }
 
@@ -214,5 +220,20 @@ describe("the Tasks tab's main chat", () => {
       "NewerRemove from project",
       "OlderRemove from project",
     ]);
+  });
+
+  it.each([
+    { state: "with tasks", tasks: PROJECT.tasks },
+    { state: "without any", tasks: [] },
+  ])("offers to start one on a project $state", async ({ tasks }) => {
+    useProjectsStore.setState({
+      projects: [{ ...PROJECT, tasks, mainChat: null }],
+    });
+
+    await renderTab();
+
+    expect(
+      screen.getByRole("button", { name: "Start main chat" }),
+    ).toBeTruthy();
   });
 });

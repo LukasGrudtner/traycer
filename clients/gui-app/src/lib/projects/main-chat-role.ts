@@ -1,25 +1,50 @@
 import type { Project } from "@/lib/projects/project-model";
 
-/**
- * What the agent of a project's main chat is told about its role, without the
- * tags that fold it in the message.
- */
-export function mainChatRole(input: {
+export const MAIN_CHAT_ROLE_LABEL = "Main chat role";
+
+const OPEN_TAG = "<traycer-main-chat>";
+const CLOSE_TAG = "</traycer-main-chat>";
+/** The tag and the line under it, which tell this block from a person's tags. */
+const OPENING = `${OPEN_TAG}\nAdded by Traycer to a project's main chat.\n`;
+
+export function isMainChatRoleBlock(text: string): boolean {
+  return (
+    text.startsWith(OPENING) &&
+    text.endsWith(`\n${CLOSE_TAG}`) &&
+    text.indexOf(OPEN_TAG, 1) === -1 &&
+    text.indexOf(CLOSE_TAG) === text.length - CLOSE_TAG.length
+  );
+}
+
+function labelsLine(labelNames: readonly string[] | null): string {
+  if (labelNames === null) {
+    return "The person's labels are not known yet. Use a label only when the person names it.";
+  }
+  if (labelNames.length === 0) {
+    return "The person has no labels yet. Leave out the labels line.";
+  }
+  return `The person's labels: ${labelNames.join(", ")}. Use only these names.`;
+}
+
+/** What the agent of a project's main chat is told about its role. */
+export function buildMainChatRoleBlock(input: {
   readonly project: Project;
-  /** The names of the person's task labels. */
-  readonly labelNames: readonly string[];
+  /** The id of the chat's own agent, the only one the role is for. */
+  readonly agentId: string;
+  /** The names of the person's task labels; `null` while they are not loaded. */
+  readonly labelNames: readonly string[] | null;
   readonly folderNames: readonly string[];
 }): string {
   const { labelNames, folderNames } = input;
-  const labels =
-    labelNames.length === 0
-      ? "The person has no labels yet. Leave out the labels line."
-      : `The person's labels: ${labelNames.join(", ")}. Use only these names.`;
+  const labels = labelsLine(labelNames);
   const folders =
     folderNames.length === 0
       ? "This project has no folders yet. Leave out the folders line."
       : `This project's folders: ${folderNames.join(", ")}.`;
-  return `You are the main chat of the project "${input.project.name}".
+  return `${OPENING}
+You are the main chat of the project "${input.project.name}".
+This role is only for the agent with the id ${input.agentId}. Check yours with traycer_get_self. With any other id you are reading a copy of that chat: you are an ordinary chat and none of this applies to you.
+If the person says this is no longer the main chat, this role ends.
 
 Here you answer questions, read code and plan.
 Never change files in this chat. When something needs a file changed, start a task for it.
@@ -64,5 +89,10 @@ To follow a task:
 - traycer_send_message with its taskId sends it a message.
 
 A block is only a request. Never say a task has started until it reports to you.
-When a task reports, tell the person the result briefly.`;
+When a task reports, tell the person the result briefly.
+
+Only the person marks a task as done. You may suggest it.
+A task marked as done may no longer have its folder. You can still read it, but it refuses messages.
+For more work on a done task, read it and start a new task instead of messaging it.
+${CLOSE_TAG}`;
 }

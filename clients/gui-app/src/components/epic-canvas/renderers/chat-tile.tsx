@@ -12,6 +12,8 @@ import {
   ChatStateLineContext,
 } from "./chat-state-line";
 import { ChatSandboxFooter } from "@/components/chat/chat-sandbox-footer";
+import { keepingMainChatRole } from "@/lib/composer/added-blocks";
+import { useMainChatSendContent } from "@/hooks/projects/use-main-chat-send-content";
 import { useChatSandboxState } from "@/hooks/sandboxes/use-chat-sandbox-state";
 import { useLiveChatSandboxState } from "@/hooks/sandboxes/use-live-chat-sandbox-state";
 import { TaskSandboxEndDetails } from "@/components/hosts/task-sandbox-end-details";
@@ -3313,6 +3315,7 @@ function useChatTileSessionViewModel(
     pendingSubmitRef.current = null;
   }, [node.id]);
 
+  const mainChatSendContent = useMainChatSendContent(currentEpicId, node.id);
   const dispatchUserSend = useCallback(
     (input: ChatComposerSubmitInput): boolean => {
       if (!canAct) return false;
@@ -3328,18 +3331,20 @@ function useChatTileSessionViewModel(
       // only this handler reads - and reading it at SUBMIT time is what the
       // question is about anyway.
       const titleState = handle.store.getState();
-      const shouldMarkTitlePending = shouldGenerateChatTitleForSubmittedMessage(
-        {
+      const outgoing = mainChatSendContent(input.content, titleState);
+      // The main chat was named when it started, so no title is awaited.
+      const shouldMarkTitlePending =
+        !outgoing.isMainChat &&
+        shouldGenerateChatTitleForSubmittedMessage({
           chat: titleState.chat,
           messages: titleState.messages,
           pendingUserMessages: titleState.pendingUserMessages,
           transcriptWindow: titleState.transcriptWindow,
           transcriptDerived: titleState.transcriptDerived,
           content: input.content,
-        },
-      );
+        });
       const sent = chatActions.sendMessage({
-        content: input.content,
+        content: outgoing.content,
         sender,
         settings: input.settings,
         attachments: input.attachments,
@@ -3358,6 +3363,7 @@ function useChatTileSessionViewModel(
       canAct,
       chatActions,
       handle.store,
+      mainChatSendContent,
       node.id,
       node.name,
       profile,
@@ -3448,7 +3454,13 @@ function useChatTileSessionViewModel(
         // the draft stays where it is.
         const actionId = chatActions.submitQueueEdit({
           queueItemId: activeEditingQueueItemId,
-          content: input.content,
+          content:
+            editingQueueItem === null
+              ? input.content
+              : keepingMainChatRole(
+                  input.content,
+                  editingQueueItem.message.content,
+                ),
           restore: input.restore,
           settings: input.settings,
           intent:
@@ -3466,8 +3478,13 @@ function useChatTileSessionViewModel(
         dispatchUi({ type: "setEditingQueueItemId", editingQueueItemId: null });
         return true;
       }
-      if (props.restingSandbox !== undefined)
-        return submitBoundSandboxMessage(input);
+      if (props.restingSandbox !== undefined) {
+        const { content } = mainChatSendContent(
+          input.content,
+          handle.store.getState(),
+        );
+        return submitBoundSandboxMessage({ ...input, content });
+      }
       if (!canAct) return false;
       return submitThroughRebindGate({
         submit: input,
@@ -3477,7 +3494,10 @@ function useChatTileSessionViewModel(
     },
     [
       activeEditingQueueItemId,
+      editingQueueItem,
       props.restingSandbox,
+      mainChatSendContent,
+      handle.store,
       submitBoundSandboxMessage,
       canAct,
       chatActions,

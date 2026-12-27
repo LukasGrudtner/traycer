@@ -26,7 +26,10 @@ const DONE_LABEL_NAME = "Done";
 const DONE_LABEL_COLOR = TAB_COLORS[4].value;
 
 /** The account's own "Done" label. Someone else's on a shared task is theirs. */
-function isDoneLabel(label: LabelDefinition, userId: string | null): boolean {
+export function isDoneLabel(
+  label: LabelDefinition,
+  userId: string | null,
+): boolean {
   return (
     label.kind === "custom" &&
     label.ownerId === userId &&

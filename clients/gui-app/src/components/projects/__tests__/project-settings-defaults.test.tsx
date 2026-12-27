@@ -375,7 +375,9 @@ describe("a project's main chat settings", () => {
     });
 
     expect(
-      screen.getByText("Started Mar 5, 2020 on This computer."),
+      screen.getByText(
+        "Started Mar 5, 2020 on This computer. Starting a new one keeps the old chat as an ordinary task.",
+      ),
     ).toBeTruthy();
   });
 });

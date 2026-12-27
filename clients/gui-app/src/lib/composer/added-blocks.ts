@@ -11,6 +11,10 @@ import {
   parseLeadingSlashCommand,
 } from "@/lib/composer/tiptap-json-content";
 import {
+  isMainChatRoleBlock,
+  MAIN_CHAT_ROLE_LABEL,
+} from "@/lib/projects/main-chat-role";
+import {
   isTaskInstructionsBlock,
   TASK_INSTRUCTIONS_LABEL,
 } from "@/lib/composer/task-instructions-block";
@@ -19,7 +23,10 @@ import {
   projectNameInContextBlock,
 } from "@/lib/projects/project-context-block";
 
-type AddedBlockKind = "project-context" | "task-instructions";
+type AddedBlockKind =
+  | "project-context"
+  | "task-instructions"
+  | "main-chat-role";
 
 export interface AddedBlock {
   readonly kind: AddedBlockKind;
@@ -50,6 +57,10 @@ const KNOWN_BLOCKS: ReadonlyArray<KnownBlock> = [
     kind: "task-instructions",
     label: (text) =>
       isTaskInstructionsBlock(text) ? TASK_INSTRUCTIONS_LABEL : null,
+  },
+  {
+    kind: "main-chat-role",
+    label: (text) => (isMainChatRoleBlock(text) ? MAIN_CHAT_ROLE_LABEL : null),
   },
 ];
 
@@ -139,6 +150,43 @@ export function changingAroundAddedBlocks(
     change(split.rest),
     split.blocks.map((block) => block.text),
   );
+}
+
+export function carriesMainChatRole(content: JsonContent): boolean {
+  return splitAddedBlocks(content).blocks.some(
+    (block) => block.kind === "main-chat-role",
+  );
+}
+
+/**
+ * `content` with the main chat's role among the blocks it already has. The
+ * role is last in {@link KNOWN_BLOCKS}, so it goes after them.
+ */
+export function withMainChatRoleBlock(
+  content: JsonContent,
+  role: string,
+): JsonContent {
+  const split = splitAddedBlocks(content);
+  return withAddedBlocks(split.rest, [
+    ...split.blocks.map((block) => block.text),
+    role,
+  ]);
+}
+
+/**
+ * `content` with the main chat role `earlier` carries, if any: an edit of a
+ * message the agent has not read yet must not drop it.
+ */
+export function keepingMainChatRole(
+  content: JsonContent,
+  earlier: JsonContent,
+): JsonContent {
+  const role = splitAddedBlocks(earlier).blocks.find(
+    (block) => block.kind === "main-chat-role",
+  );
+  return role === undefined
+    ? content
+    : withMainChatRoleBlock(content, role.text);
 }
 
 /** The name of the project whose context `content` carries, or `null`. */

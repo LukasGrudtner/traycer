@@ -23,6 +23,7 @@ import {
   customLabel,
   type OrganizationAccount,
 } from "@/hooks/organization/__tests__/organization-account-fixture";
+import { HostRuntimeTestProvider } from "@/lib/host/__tests__/host-runtime-test-provider";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 
@@ -112,9 +113,11 @@ function renderTab(
 ): void {
   const project = file(titles);
   render(
-    <organization.Provider>
-      <ProjectTasksTab project={project} onNewTask={onNewTask} />
-    </organization.Provider>,
+    <HostRuntimeTestProvider>
+      <organization.Provider>
+        <ProjectTasksTab project={project} onNewTask={onNewTask} />
+      </organization.Provider>
+    </HostRuntimeTestProvider>,
   );
 }
 
@@ -183,9 +186,11 @@ describe("a project's done tasks", () => {
       },
     };
     render(
-      <organization.Provider>
-        <ProjectTasksTab project={project} onNewTask={() => undefined} />
-      </organization.Provider>,
+      <HostRuntimeTestProvider>
+        <organization.Provider>
+          <ProjectTasksTab project={project} onNewTask={() => undefined} />
+        </organization.Provider>
+      </HostRuntimeTestProvider>,
     );
 
     expect(titlesIn("Tasks")).toEqual(["Main chat", "c"]);
@@ -231,9 +236,11 @@ describe("a project's done tasks", () => {
     host.tasksById.delete("unanswered");
 
     render(
-      <organization.Provider>
-        <ProjectTasksTab project={project} onNewTask={() => undefined} />
-      </organization.Provider>,
+      <HostRuntimeTestProvider>
+        <organization.Provider>
+          <ProjectTasksTab project={project} onNewTask={() => undefined} />
+        </organization.Provider>
+      </HostRuntimeTestProvider>,
     );
 
     expect(titlesIn("Tasks")).toEqual([
