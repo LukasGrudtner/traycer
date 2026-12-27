@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import {
   useMutation,
   useQueryClient,
@@ -21,6 +21,8 @@ import { useHostSupportsMethod } from "@/hooks/host/use-host-supports-method";
 import { useIsMutatingOf } from "@/hooks/use-mutation-state-of";
 import { useRegisteredEpicLocalHome } from "@/lib/epic-selectors";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
+import { createReportIssueContext } from "@/lib/report-issue-context";
+import { reportableErrorToast } from "@/lib/reportable-error-toast";
 import { TAB_COLORS } from "@/stores/tabs/tab-groups";
 
 export type TaskLifecycle = "open" | "done" | "dismissed";
@@ -75,11 +77,11 @@ export function taskLifecycleOf(
   userId: string | null,
   taskId: string,
 ): TaskLifecycle {
-  const intents = labelsOf(view, taskId)?.map((label) =>
-    closeIntentOf(label, userId),
+  const intents = closingLabels(labelsOf(view, taskId) ?? [], userId).map(
+    ({ intent }) => intent,
   );
-  if (intents?.includes("dismissed")) return "dismissed";
-  return intents?.includes("done") ? "done" : "open";
+  if (intents.includes("dismissed")) return "dismissed";
+  return intents.includes("done") ? "done" : "open";
 }
 
 /** Whether the account's labels can be changed right now, for any task. */
@@ -109,10 +111,84 @@ function pendingFor(taskId: string) {
   };
 }
 
+/** The labels that close the task, each with the state it stands for. */
+function closingLabels(
+  labels: readonly TaskLabel[],
+  userId: string | null,
+): readonly {
+  readonly label: TaskLabel;
+  readonly intent: TaskCloseIntent;
+}[] {
+  return labels.flatMap((label) => {
+    const intent = closeIntentOf(label, userId);
+    return intent === null ? [] : [{ label, intent }];
+  });
+}
+
+/** The account's label for `intent`, created the first time it is needed. */
+async function closeLabelId(
+  { userId, command }: OrganizationContextValue,
+  catalog: readonly LabelDefinition[],
+  intent: TaskCloseIntent,
+): Promise<string> {
+  const existing = catalog.find(
+    (label) => closeIntentOf(label, userId) === intent,
+  );
+  if (existing !== undefined) return existing.labelId;
+  const labelId = crypto.randomUUID();
+  await command({
+    kind: "catalog",
+    command: { operation: "create", labelId, ...CLOSE_LABELS[intent] },
+  });
+  return labelId;
+}
+
+/** What takes a task with these labels to `next`, creating a label it needs. */
+async function labelOperations(
+  organization: OrganizationContextValue,
+  held: {
+    readonly catalog: readonly LabelDefinition[];
+    readonly labels: readonly TaskLabel[];
+  },
+  next: TaskLifecycle,
+): Promise<LabelOperation[]> {
+  const operations: LabelOperation[] = [];
+  const closing = closingLabels(held.labels, organization.userId);
+  if (next !== "open" && !closing.some(({ intent }) => intent === next)) {
+    operations.push({
+      operation: "attach",
+      labelId: await closeLabelId(organization, held.catalog, next),
+    });
+  }
+  for (const { label, intent } of closing) {
+    if (intent === next) continue;
+    operations.push({
+      operation: "remove",
+      ownerId: label.ownerId,
+      labelId: label.labelId,
+    });
+  }
+  return operations;
+}
+
+function toastUnreadableLabels(): void {
+  reportableErrorToast(
+    "Couldn't read this task's labels. Try again.",
+    undefined,
+    createReportIssueContext({
+      title: "Couldn't read task labels",
+      message: null,
+      code: null,
+      source: "Host",
+    }),
+  );
+}
+
 /**
  * Sets a task's state by its labels, and nothing else. Resolves `true` once
  * the host accepted the change or there was nothing to change, `false` when it
- * was refused or not attempted.
+ * was refused or not attempted. A refusal, or labels that couldn't be read, has
+ * already been shown to the person.
  *
  * It takes any task, so it cannot know whether one is still local to this
  * computer or may be edited: the caller checks both.
@@ -122,6 +198,12 @@ export function useSetTaskLifecycle(): (
   next: TaskLifecycle,
 ) => Promise<boolean> {
   const organization = useOrganization();
+  // The organization of the last render, for a change still under way when the
+  // app moves to another host: each host has a client of its own.
+  const latestOrganization = useRef(organization);
+  useLayoutEffect(() => {
+    latestOrganization.current = organization;
+  }, [organization]);
   const queryClient = useQueryClient();
   const canRead = useHostSupportsMethod(
     organization?.client.getActiveHostId() ?? null,
@@ -134,46 +216,13 @@ export function useSetTaskLifecycle(): (
     options: { mutationKey: organizationKeys.read() },
   });
 
-  /** The host's answer as of now, `null` when there is none. */
-  async function readNow(taskIds: string[]): Promise<OrganizationView | null> {
+  /** What the host holds as of now, `null` when it cannot say. */
+  async function readNow(taskId: string): Promise<OrganizationView | null> {
     if (!canRead) return null;
-    return readOrganization({ taskIds }).catch(() => null);
-  }
-
-  /** The account's label for `intent`, created the first time it is needed. */
-  async function closeLabelId(
-    { client, userId, command }: OrganizationContextValue,
-    view: OrganizationView,
-    intent: TaskCloseIntent,
-  ): Promise<string> {
-    const existing = view.catalog.find(
-      (label) => closeIntentOf(label, userId) === intent,
+    const answer = await readOrganization({ taskIds: [taskId] }).catch(
+      () => null,
     );
-    if (existing !== undefined) return existing.labelId;
-    const hostId = client.getActiveHostId();
-    const labelId = crypto.randomUUID();
-    await command({
-      kind: "catalog",
-      command: { operation: "create", labelId, ...CLOSE_LABELS[intent] },
-    });
-    // A command resolves once the host accepts it, and the cached catalog
-    // changes only with a later frame. Read it now, so that the next change
-    // finds this label. A failed read leaves this change to go on.
-    const latest = await readNow([]);
-    if (
-      latest !== null &&
-      client.getActiveHostId() === hostId &&
-      client.getRequestContextUserId() === userId
-    ) {
-      queryClient.setQueryData<OrganizationView>(
-        organizationKeys.view(hostId, userId),
-        (current) =>
-          current === undefined
-            ? current
-            : { ...current, catalog: latest.catalog },
-      );
-    }
-    return labelId;
+    return answer?.ready === true ? answer : null;
   }
 
   const { mutateAsync } = useMutation({
@@ -181,46 +230,37 @@ export function useSetTaskLifecycle(): (
     // One at a time, so a second change finds the label the first one created.
     scope: { id: "organization-task-lifecycle" },
     mutationFn: async ({ taskId, next }: SetTaskLifecycleVariables) => {
-      // The view as of now: the render that offered this may be long gone.
-      const view =
-        organization === null
-          ? undefined
-          : queryClient.getQueryData<OrganizationView>(
-              organizationKeys.view(
-                organization.client.getActiveHostId(),
-                organization.userId,
-              ),
-            );
-      if (organization === null || view === undefined)
-        throw new Error("Task labels are not loaded.");
-      const { userId, command } = organization;
+      if (organization === null) throw new Error("Task labels are not loaded.");
+      const { client, userId, command } = organization;
+      const hostId = client.getActiveHostId();
+      // A command resolves once the host accepts it, and the view changes only
+      // with a later frame. Asking the host lets a change made right after
+      // another one see its labels.
+      const answer = await readNow(taskId);
+      const current = latestOrganization.current?.client;
+      if (
+        current?.getActiveHostId() !== hostId ||
+        current.getRequestContextUserId() !== userId
+      )
+        return false;
 
-      // Only tasks on screen have their labels in the view. Without them the
-      // opposite label would stay on the task.
-      const labels =
-        labelsOf(view, taskId) ?? labelsOf(await readNow([taskId]), taskId);
+      const view = queryClient.getQueryData<OrganizationView>(
+        organizationKeys.view(hostId, userId),
+      );
+      const catalog = (answer ?? view)?.catalog;
+      if (catalog === undefined) throw new Error("Task labels are not loaded.");
+      const labels = labelsOf(answer, taskId) ?? labelsOf(view, taskId);
       // Reopening is only removing, and there is nothing known to remove.
-      if (labels === undefined && next === "open") return false;
+      if (labels === undefined && next === "open") {
+        toastUnreadableLabels();
+        return false;
+      }
 
-      const closing = (labels ?? []).flatMap((label) => {
-        const intent = closeIntentOf(label, userId);
-        return intent === null ? [] : [{ label, intent }];
-      });
-      const operations: LabelOperation[] = [];
-      if (next !== "open" && !closing.some(({ intent }) => intent === next)) {
-        operations.push({
-          operation: "attach",
-          labelId: await closeLabelId(organization, view, next),
-        });
-      }
-      for (const { label, intent } of closing) {
-        if (intent === next) continue;
-        operations.push({
-          operation: "remove",
-          ownerId: label.ownerId,
-          labelId: label.labelId,
-        });
-      }
+      const operations = await labelOperations(
+        organization,
+        { catalog, labels: labels ?? [] },
+        next,
+      );
       if (operations.length > 0)
         await command({ kind: "labels", taskId, operations });
       return true;

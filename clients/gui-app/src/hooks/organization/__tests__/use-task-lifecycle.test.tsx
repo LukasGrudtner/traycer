@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { createStore } from "zustand/vanilla";
 import { recordNegotiatedHostMethods } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
 import { mockLocalHostEntry } from "@traycer-clients/shared/host-client/mock/mock-host-directory";
@@ -18,6 +19,7 @@ import {
   applied,
   createOrganizationAccount,
   customLabel,
+  REFUSED_MESSAGE,
   type OrganizationAccount,
 } from "./organization-account-fixture";
 
@@ -104,7 +106,7 @@ function account(
 
 /** The setter as a list would hold it, beside the state of two tasks. */
 function mount(host: OrganizationAccount) {
-  const { result } = renderHook(
+  const { result, rerender, unmount } = renderHook(
     () => ({
       set: useSetTaskLifecycle(),
       first: useTaskLifecycle("task-1"),
@@ -114,6 +116,8 @@ function mount(host: OrganizationAccount) {
   );
   return {
     result,
+    rerender,
+    unmount,
     setLifecycle: async (taskId: string, next: TaskLifecycle) => {
       let accepted = false;
       await act(async () => {
@@ -139,7 +143,27 @@ beforeEach(() => {
   sessions.handles.clear();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const UNREADABLE_MESSAGE = "Couldn't read this task's labels. Try again.";
+
+/** The text of every error shown from here on. */
+function watchErrors(): () => readonly unknown[] {
+  const error = vi.spyOn(toast, "error");
+  return () => error.mock.calls.map(([text]) => text);
+}
+
+/** Holds back the host's answer to a read until it is told to give it. */
+function holdRead(host: OrganizationAccount): () => void {
+  let answer: () => void = () => undefined;
+  host.state.readAnswer = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  return answer;
+}
 
 describe("useSetTaskLifecycle", () => {
   it.each([
@@ -320,7 +344,7 @@ describe("useSetTaskLifecycle", () => {
     expect(host.state.reads).toEqual([]);
   });
 
-  it("still closes the task when the catalog read fails", async () => {
+  it("still creates the label and closes the task when the read fails", async () => {
     const host = account([], []);
     host.state.readFails = true;
 
@@ -347,10 +371,13 @@ describe("useSetTaskLifecycle", () => {
   it("answers false when the host refuses to reopen the task", async () => {
     const host = account([DONE], [DONE]);
     host.state.refuses = () => true;
+    const errors = watchErrors();
 
     expect(await mount(host).setLifecycle("task-1", "open")).toBe(false);
 
     expect(labelIdsHeld(host, "task-1")).toEqual(["l-done"]);
+    // The command has said so already.
+    expect(errors()).toEqual([REFUSED_MESSAGE]);
   });
 
   it("does nothing for a task whose change is still out, and takes another's", async () => {
@@ -423,6 +450,122 @@ describe("useSetTaskLifecycle", () => {
   });
 });
 
+describe("a change before the host's next frame", () => {
+  it.each([
+    { steps: ["done", "open"], left: [] },
+    { steps: ["done", "dismissed"], left: ["l-gone"] },
+    { steps: ["done", "open", "done"], left: ["l-done"] },
+  ] as const)(
+    "works from the labels the host has, through $steps",
+    async ({ steps, left }) => {
+      const host = account([DONE, GONE], []);
+      const { setLifecycle } = mount(host);
+
+      for (const next of steps) {
+        expect(await setLifecycle("task-1", next)).toBe(true);
+      }
+
+      expect(host.view().taskLabels["task-1"].labels).toEqual([]);
+      expect(labelIdsHeld(host, "task-1")).toEqual(left);
+    },
+  );
+
+  it("sends nothing for a state the task got elsewhere", async () => {
+    const host = account([DONE, GONE], []);
+    host.holdUnseen("task-1", [applied(DONE)]);
+
+    expect(await mount(host).setLifecycle("task-1", "done")).toBe(true);
+
+    expect(host.state.sent).toEqual([]);
+  });
+
+  it("works from the view when the host cannot be read", async () => {
+    const host = account([DONE, GONE], [DONE]);
+    host.state.readFails = true;
+    const errors = watchErrors();
+
+    expect(await mount(host).setLifecycle("task-1", "open")).toBe(true);
+
+    expect(labelIdsHeld(host, "task-1")).toEqual([]);
+    expect(errors()).toEqual([]);
+  });
+
+  it("works from the view when the host has not loaded its own yet", async () => {
+    const host = account([DONE, GONE], [DONE]);
+    host.state.answerUnready = true;
+
+    expect(await mount(host).setLifecycle("task-1", "dismissed")).toBe(true);
+
+    expect(host.state.sent).toEqual([
+      {
+        kind: "labels",
+        taskId: "task-1",
+        operations: [
+          { operation: "attach", labelId: "l-gone" },
+          { operation: "remove", ownerId: ACCOUNT_ID, labelId: "l-done" },
+        ],
+      },
+    ]);
+  });
+});
+
+describe("while a task's labels are being read", () => {
+  it.each([
+    {
+      what: "account",
+      change: (host: OrganizationAccount) => {
+        host.signIn("user-2");
+      },
+    },
+    {
+      what: "host",
+      change: (host: OrganizationAccount) => {
+        host.switchHost();
+      },
+    },
+  ])("a change of $what sends nothing", async ({ change }) => {
+    const host = account([DONE], [DONE]);
+    const answer = holdRead(host);
+    const { result, rerender } = mount(host);
+    let outcome: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      outcome = result.current.set("task-1", "open");
+    });
+    await waitFor(() => {
+      expect(host.state.reads).toHaveLength(1);
+    });
+
+    change(host);
+    rerender();
+    await act(async () => {
+      answer();
+      await outcome;
+    });
+
+    expect(await outcome).toBe(false);
+    expect(host.state.sent).toEqual([]);
+  });
+
+  it("the change goes on after the control that asked for it is gone", async () => {
+    const host = account([DONE], [DONE]);
+    const answer = holdRead(host);
+    const { result, unmount } = mount(host);
+    let outcome: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      outcome = result.current.set("task-1", "open");
+    });
+    await waitFor(() => {
+      expect(host.state.reads).toHaveLength(1);
+    });
+
+    unmount();
+    answer();
+
+    expect(await outcome).toBe(true);
+    expect(labelIdsHeld(host, "task-1")).toEqual([]);
+  });
+});
+
 describe("a task whose labels aren't in the view", () => {
   it.each([
     {
@@ -469,14 +612,16 @@ describe("a task whose labels aren't in the view", () => {
     ]);
   });
 
-  it("is not reported open when they cannot be read", async () => {
+  it("is not reported open when they cannot be read, and says so once", async () => {
     const host = account([DONE, GONE], []);
     host.holdUnseen("unseen", [applied(DONE)]);
     host.state.readFails = true;
+    const errors = watchErrors();
 
     expect(await mount(host).setLifecycle("unseen", "open")).toBe(false);
 
     expect(host.state.sent).toEqual([]);
+    expect(errors()).toEqual([UNREADABLE_MESSAGE]);
   });
 });
 

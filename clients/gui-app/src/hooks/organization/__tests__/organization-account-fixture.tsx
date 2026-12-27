@@ -5,6 +5,7 @@
  * changes when a frame, a read or a refresh brings that state over.
  */
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import {
   QueryClient,
   QueryClientProvider,
@@ -31,11 +32,15 @@ import {
   type HostRpcRegistry,
 } from "@traycer/protocol/host/index";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
-import { mockLocalHostEntry } from "@traycer-clients/shared/host-client/mock/mock-host-directory";
+import {
+  mockLocalHostEntry,
+  mockRemoteHostEntry,
+} from "@traycer-clients/shared/host-client/mock/mock-host-directory";
 import { recordNegotiatedHostMethods } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
 import { createRequestContextFixture } from "@traycer-clients/shared/test-fixtures/request-context";
 
 export const ACCOUNT_ID = "user-1";
+export const REFUSED_MESSAGE = "Couldn't save organization changes.";
 
 export function customLabel(
   labelId: string,
@@ -76,8 +81,12 @@ export interface OrganizationAccount {
     refuses: (action: OrganizationAction) => boolean;
     /** What the host waits for before it answers a command. */
     answer: Promise<void>;
+    /** What the host waits for before it answers a read. */
+    readAnswer: Promise<void>;
     /** Whether the host fails a read of its view. */
     readFails: boolean;
+    /** Whether the host answers a read before it has loaded the account. */
+    answerUnready: boolean;
     /** The task ids of each read the host was asked for. */
     reads: (readonly string[])[];
   };
@@ -89,8 +98,12 @@ export interface OrganizationAccount {
   readonly frame: () => void;
   /** Takes `view` as the host's and delivers it: a change made elsewhere. */
   readonly receive: (view: OrganizationView) => void;
-  /** Gives the host a task's labels without the client having asked for them. */
+  /** Gives the host labels for a task that the client's view doesn't show. */
   readonly holdUnseen: (taskId: string, labels: TaskLabel[]) => void;
+  /** Signs another account in on the same host. */
+  readonly signIn: (userId: string) => void;
+  /** Moves the app to another host, which the next render hands out. */
+  readonly switchHost: () => void;
   readonly Provider: (props: { readonly children: ReactNode }) => ReactNode;
 }
 
@@ -120,7 +133,9 @@ export function createOrganizationAccount(
     registered: new Map(),
     refuses: () => false,
     answer: Promise.resolve(),
+    readAnswer: Promise.resolve(),
     readFails: false,
+    answerUnready: false,
     reads: [],
   };
 
@@ -128,14 +143,19 @@ export function createOrganizationAccount(
     registry: hostRpcRegistry,
     invalidator: { invalidateHostScope: () => undefined },
     findHostById: (hostId) =>
-      hostId === mockLocalHostEntry.hostId ? mockLocalHostEntry : null,
+      [mockLocalHostEntry, mockRemoteHostEntry].find(
+        (entry) => entry.hostId === hostId,
+      ) ?? null,
     messenger: new MockHostMessenger<HostRpcRegistry>({
       registry: hostRpcRegistry,
       requestId: () => "fixture-request",
       handlers: {
-        "organization.read": ({ taskIds }) => {
+        "organization.read": async ({ taskIds }) => {
           state.reads.push(taskIds);
+          await state.readAnswer;
           if (state.readFails) throw new Error("The host did not answer.");
+          if (state.answerUnready)
+            return { ...hostView, catalog: [], taskLabels: {}, ready: false };
           // Only the labels of the tasks asked for, as the host answers.
           return {
             ...hostView,
@@ -149,21 +169,20 @@ export function createOrganizationAccount(
       },
     }),
   });
-  spine.setRequestContext(
-    createRequestContextFixture({
-      identity: {
-        userId: ACCOUNT_ID,
-        username: ACCOUNT_ID,
-        providerHandle: null,
-      },
-      origin: "renderer",
-    }),
-  );
+  function signIn(userId: string): void {
+    spine.setRequestContext(
+      createRequestContextFixture({
+        identity: { userId, username: userId, providerHandle: null },
+        origin: "renderer",
+      }),
+    );
+  }
+  signIn(ACCOUNT_ID);
   recordNegotiatedHostMethods(mockLocalHostEntry.hostId, [
     "organization.command",
     "organization.read",
   ]);
-  const client = spine.createRequester(mockLocalHostEntry);
+  let client = spine.createRequester(mockLocalHostEntry);
   const queryClient = new QueryClient();
   const viewKey = organizationKeys.view(client.getActiveHostId(), ACCOUNT_ID);
   queryClient.setQueryData<OrganizationView>(viewKey, hostView);
@@ -223,7 +242,11 @@ export function createOrganizationAccount(
   async function command(action: OrganizationAction): Promise<void> {
     state.sent.push(action);
     await state.answer;
-    if (state.refuses(action)) throw new Error("The host refused that change.");
+    if (state.refuses(action)) {
+      // The provider's command says so itself before it rejects.
+      toast.error(REFUSED_MESSAGE);
+      throw new Error(REFUSED_MESSAGE);
+    }
     apply(action);
   }
 
@@ -270,6 +293,10 @@ export function createOrganizationAccount(
           [taskId]: { labels, removed: [] },
         },
       };
+    },
+    signIn,
+    switchHost: () => {
+      client = spine.createRequester(mockRemoteHostEntry);
     },
     Provider: (props: { readonly children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>
