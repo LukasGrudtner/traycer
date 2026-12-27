@@ -9,6 +9,7 @@ A project is a lasting place for one product or codebase. It holds:
 - instructions and notes for your agents
 - the choices a new Task starts with
 - the Tasks you file in it
+- a [main chat](#main-chat) that starts Tasks, if you start one
 
 A Task is in one project at most. Projects don't replace [labels](/concepts/history#labels-groups-and-appearance): a Task can carry several labels, and your projects are only yours. The project context sent with a message is part of the conversation, though, so if you [share that agent](/concepts/sync-and-offline#private-and-shared-agents), treat the context as visible to your collaborators.
 
@@ -39,6 +40,7 @@ The sidebar list needs the Task tabs on the left or right: set **Placement** und
 
 To list your open Tasks under their project, set **Side tab view** under **Task tabs** to **By project**. In each project:
 
+- The [main chat](#main-chat) comes first.
 - Tasks that need a reply or an approval come first, then finished and failed ones, then working ones. Idle Tasks fold into one line you can open.
 - A finished Task stays marked **Done** or **Failed** after you open it, until you click **Mark reviewed** or it runs again. Right-click one for **Mark all finished as reviewed**.
 - The button above the list opens the Task that has waited for you longest, then the next one. When none is waiting, it goes through the finished ones.
@@ -49,12 +51,12 @@ An open project has four tabs:
 
 | Tab | What's there |
 |---|---|
-| **Tasks** | The Tasks filed in the project, most recently filed first. Click one to open it, or click **Remove from project**. Tasks [marked as done](/concepts/history#mark-a-task-as-done) are folded under **Done**. A Task you delete stays listed until you remove it, and shows **No longer available** once Traycer confirms it's gone. |
+| **Tasks** | The [main chat](#main-chat), or the box to start one, then the other Tasks filed in the project, most recently filed first. Click one to open it, or click **Remove from project**. Tasks [marked as done](/concepts/history#mark-a-task-as-done) are folded under **Done**. A Task you delete stays listed until you remove it, and shows **No longer available** once Traycer confirms it's gone. |
 | **Knowledge** | Instructions and notes. |
 | **Repositories** | The project's folders. |
-| **Settings** | Name, color, description, new Task defaults, archive, export and delete. |
+| **Settings** | Name, color, description, **Start tasks automatically**, the main chat, new Task defaults, archive, export and delete. |
 
-Click **Save** to keep changes to the name, color, description, instructions or a note. Folders and new Task defaults save as you change them.
+Click **Save** to keep changes to the name, color, description, instructions or a note. Folders, new Task defaults and **Start tasks automatically** save as you change them.
 
 ## Folders
 
@@ -117,6 +119,38 @@ Each one starts as **Last used**, which keeps whatever you used last. **Use what
 - If the defaults can't be read from the computer, it says "This project's defaults couldn't be applied. Your usual choice is selected."
 - A folder choice that no longer works, such as a branch that was deleted, is skipped.
 
+## Main Chat
+
+A project can have one main chat, where you talk about the project. It answers questions and plans, and starts a separate Task for each piece of work. It is told not to change files itself. It works in the project's folders on its computer, not in a worktree.
+
+To start it, open the project's **Tasks** tab. In the **Main chat** box, pick a computer beside **Runs on** and an agent and model, then click **Start main chat**.
+
+To open it, click **Main chat** in the **Tasks** tab or in the **By project** side tab view, or right-click the project in the sidebar and choose **Open main chat**.
+
+To replace it, open the project's **Settings** tab, click **Start a new one** and start it the same way. The old chat stays as an ordinary Task. **Remove from project** on the main chat leaves the project without one.
+
+### What Starts By Itself
+
+Each Task the main chat asks for shows as a card in its reply. It starts by itself when all of these are true:
+
+- **Start tasks automatically** is on in the project's **Settings** tab. It is on by default.
+- The reply answers your own message, and no Task reports back while it is being written.
+- Traycer is open and stays connected to the main chat's computer, and the reply isn't stopped or cut off.
+- The main chat has started fewer than 6 Tasks by itself in the last hour. Ones you start with **Start now** don't count.
+
+Otherwise the card says why and offers **Start now** or **Dismiss**. Started Tasks use your provider plan.
+
+### What A Started Task Gets
+
+The Task runs on the main chat's computer and is filed in the project.
+
+- Each Git folder it works in gets its own worktree and a new branch. Uncommitted changes in your folders aren't carried over.
+- It gets a label with the project's name, and any of your labels that the main chat asks for.
+- It uses the project's [new Task defaults](#new-task-defaults) for agent, model and permission mode, and the main chat's where a default isn't set.
+- It sends the main chat a short message when it starts, when it is blocked and when it finishes.
+
+When the work is finished, [mark the Task as done](/concepts/history#mark-a-task-as-done), which also covers what happens to its worktrees.
+
 ## File Existing Tasks
 
 Right-click a Task's tab, or a Task in [History](/concepts/history) or in the start page's task list, and choose **Project**:
@@ -136,7 +170,7 @@ A filed Task shows its project's name and color in History, in the start page's 
 
 ## Export And Import
 
-To save a project to a file, open its **Settings** tab, click **Export…**, then **Export**. The file includes the name, color, description, instructions, notes, folder paths and new Task defaults, and a note saved from a spec, ticket, story or review keeps that artifact's title even without the task list. Turn on **Include the task list** to add the list of Tasks; they only work with the account they belong to.
+To save a project to a file, open its **Settings** tab, click **Export…**, then **Export**. The file includes the name, color, description, instructions, notes, folder paths and new Task defaults, and a note saved from a spec, ticket, story or review keeps that artifact's title even without the task list. Turn on **Include the task list** to add the list of Tasks; they only work with the account they belong to. The main chat isn't included.
 
 To load a file, click **+** beside **Projects** in the sidebar and choose **Import…**, or click **Import…** in the **New project** window. Importing always adds a new project, marked "(imported)" if the name is taken. A Task already filed in another project stays there. An imported project doesn't take the file's permission mode: new Tasks in it use the mode you used last. The agent, model, reasoning effort and worktree choices in the file are kept.
 
@@ -149,3 +183,4 @@ To load a file, click **+** beside **Projects** in the sidebar and choose **Impo
 | Notes in a project | 50 |
 | Instructions, and each note | 20,000 characters |
 | Tasks in a project | 2,000 |
+| Tasks a main chat starts by itself | 6 an hour |
