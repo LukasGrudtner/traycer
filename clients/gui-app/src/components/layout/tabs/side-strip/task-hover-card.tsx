@@ -10,6 +10,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
+import { TaskRequestsSummary } from "@/components/session-summary/task-requests-summary";
 import { ThreadGlyph } from "@/components/task-bots/thread-glyph";
 import { useStore } from "zustand";
 import { TaskCardStatus } from "./task-card-status";
@@ -140,9 +141,10 @@ interface TaskCardTask {
 }
 
 /**
- * The card beside a task row: the task's bots and their states, and at its
- * foot the task's sync status and status actions. An open task reads its own
- * store; any other task reads its chat records when hovered.
+ * The card beside a task row: the person's last request in the task, the
+ * task's bots and their states, and at its foot the task's sync status and
+ * status actions. An open task reads its own store; any other task reads its
+ * chat records when hovered.
  */
 export function TaskHoverCard(props: {
   readonly task: TaskCardTask;
@@ -422,6 +424,7 @@ function cardBotsShown(
 
 function TaskCardViewBody(props: TaskCardViewProps): ReactNode {
   const { task } = props;
+  const effectiveHostId = useEffectiveHostId();
   const activity = useEpicAgentActivity(task.id);
   const needsYouPrompts = useNeedsYouPrompts(task.id);
   const failures = useTaskChatFailures(task.id, props.chats);
@@ -496,6 +499,13 @@ function TaskCardViewBody(props: TaskCardViewProps): ReactNode {
         environmentName={task.environmentName}
       />
       {task.counts}
+      <TaskRequestsSummary
+        taskId={task.id}
+        place="card"
+        hostId={effectiveHostId}
+        beforeOpen={task.onOpen}
+        whenUnknown={null}
+      />
       {bots.length === 0 ? (
         <CardNoBots loading={props.loading} unavailable={props.unavailable} />
       ) : null}

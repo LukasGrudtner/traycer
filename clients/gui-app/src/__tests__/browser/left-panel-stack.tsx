@@ -54,6 +54,7 @@ const TAB_ID = "left-panel-stack-tab";
 const EPIC_ID = "left-panel-stack-epic";
 
 const SEEDED_RAIL: ReadonlyArray<RailEntry> = [
+  { kind: "panel", id: "railSummary" },
   { kind: "panel", id: "railBots" },
   {
     kind: "stack",

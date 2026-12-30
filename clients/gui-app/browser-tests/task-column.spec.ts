@@ -209,10 +209,10 @@ test("the lit rail icon collapses the column, and any strip icon reopens it with
 }) => {
   await openColumn(page);
   const column = page.getByTestId("epic-sidebar-column");
-  // Bots is the panel a task opens on, so its icon is the lit one.
+  // Bots is the panel a task opens on, so its stack's icon is the lit one.
   await expect(panel(page)).toHaveAttribute("data-left-panel-id", "bots");
 
-  await page.getByTestId("epic-rail-bots").click();
+  await page.getByTestId("epic-rail-summary").click();
   await expect(column).toBeHidden();
   await expect(page.getByTestId("epic-sidebar-task-header")).toHaveCount(0);
   await expect(page.getByTestId("epic-sidebar-rail")).toHaveAttribute(
@@ -294,7 +294,7 @@ test.describe("collapsed", () => {
   });
 
   for (const [testId, panelId] of [
-    ["epic-rail-bots", "bots"],
+    ["epic-rail-summary", "bots"],
     ["epic-rail-terminals", "terminals"],
     ["epic-rail-git-diff", "git-diff"],
   ] as const) {
@@ -1194,7 +1194,7 @@ test.describe("right-edge column drag-to-collapse", () => {
     await expect(column).toBeHidden();
     await expect(rail).toHaveAttribute("data-orientation", "vertical");
 
-    await page.getByTestId("epic-rail-bots").click();
+    await page.getByTestId("epic-rail-summary").click();
     await expect(column).toBeVisible();
     await expect(rail).toHaveAttribute("data-orientation", "horizontal");
     await expect

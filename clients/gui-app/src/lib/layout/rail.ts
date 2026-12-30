@@ -43,8 +43,8 @@ export type RailEntry =
  * The rail's panels in canonical order, which is the sidebar's own.
  *
  * The order is also where `normalizeRail` puts a panel a stored rail never
- * named: after its nearest canonical predecessor the rail does name. So Bots,
- * first, arrives at the top of any stored rail.
+ * named: after its nearest canonical predecessor the rail does name. So Session
+ * summary, first, arrives at the top of any stored rail.
  *
  * A stored rail may still name `railAgents`, the Workers panel's region; it
  * names no panel now (the Bots panel lists the workers), so the readers drop
@@ -54,6 +54,7 @@ export type RailEntry =
  * members ({@link railStackMembers}).
  */
 export const RAIL_REGION_IDS: ReadonlyArray<RailRegionId> = [
+  "railSummary",
   "railBots",
   "railArtifacts",
   "railTerminals",
@@ -74,6 +75,7 @@ export const RAIL_REGION_IDS: ReadonlyArray<RailRegionId> = [
  * reader checks it by looking.
  */
 const PANEL_BY_RAIL_REGION: Readonly<Record<RailRegionId, RailPanelId>> = {
+  railSummary: "summary",
   railBots: "bots",
   railArtifacts: "artifacts",
   railTerminals: "terminals",
@@ -93,6 +95,7 @@ const PANEL_BY_RAIL_REGION: Readonly<Record<RailRegionId, RailPanelId>> = {
  */
 export const RAIL_REGION_BY_PANEL: Readonly<Record<RailPanelId, RailRegionId>> =
   {
+    summary: "railSummary",
     bots: "railBots",
     artifacts: "railArtifacts",
     terminals: "railTerminals",
@@ -302,7 +305,7 @@ export function railStackOf(
 
 /**
  * The shipped rail: every panel in canonical order, no dividers (L-155), and
- * three stacks (L-166): Bots with Artifacts, Browsers with Simulators, and Git
+ * three stacks (L-166): Session summary with Bots and Artifacts, Browsers with Simulators, and Git
  * Diff with Pull Requests; Terminals stands alone. A stack shares one body so
  * that a panel with little to show in a task takes no rail slot of its own, and
  * the rail names it by its top member. Where Simulators or Pull Requests does
@@ -312,7 +315,7 @@ export function railStackOf(
  * still has one is moved onto this one (`layout-persisted.ts`).
  */
 const DEFAULT_RAIL_STACKS: ReadonlyArray<ReadonlyArray<RailRegionId>> = [
-  ["railBots", "railArtifacts"],
+  ["railSummary", "railBots", "railArtifacts"],
   ["railBrowsers", "railSimulators"],
   ["railGitDiff", "railPullRequests"],
 ];

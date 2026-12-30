@@ -95,6 +95,7 @@ import { publishDeletedEpicNotification } from "@/lib/epics/deleted-epic-events"
 import {
   clearDeletedEpicRunSettings,
   epicIdsLostInWindow,
+  forgetDeletedEpicRequests,
 } from "@/lib/epics/deleted-epic-scope";
 import { tabCommandCoordinator } from "@/stores/tabs/tab-command-coordinator";
 import { pickNeighborAfterRemovingTabs } from "@/stores/tabs/neighbor";
@@ -1159,6 +1160,7 @@ function settleDeletedEpics(input: {
       includes: ({ epicId }) =>
         epicId !== null && accountWideIds.includes(epicId),
     });
+    forgetDeletedEpicRequests(scopes);
   });
   tabCommandCoordinator.handleEpicAccessLoss(lostIds, userId);
   if (userId !== null) {

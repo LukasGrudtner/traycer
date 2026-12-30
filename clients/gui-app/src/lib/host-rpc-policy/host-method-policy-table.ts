@@ -28,6 +28,7 @@ import { HOST_SERVICE_REGISTER_RESPONSE_TIMEOUT_MS } from "@/lib/host-rpc-policy
 import { PROVIDER_PACK_DISCOVERY_CHECK_TIMEOUT_MS } from "@/lib/host-rpc-policy/provider-pack-discovery-check-timeout";
 import { SIMULATOR_OPEN_RESPONSE_TIMEOUT_MS } from "@/lib/host-rpc-policy/simulator-open-response-timeout";
 import { RATE_LIMIT_USAGE_RESPONSE_TIMEOUT_MS } from "@/lib/rate-limits/rate-limit-timing";
+import { ONE_OFF_SHELL_RESPONSE_TIMEOUT_MS } from "@/lib/session-summary/summary-response-timeout";
 import { USAGE_SUMMARY_RESPONSE_TIMEOUT_MS } from "@/lib/usage-analytics/usage-summary-timing";
 
 const SECOND_MS = 1_000;
@@ -1137,7 +1138,7 @@ export const HOST_METHOD_POLL_TABLE = {
   },
   "host.oneOffShell.run": {
     mode: "fifo",
-    joinResponseTimeoutMs: null,
+    joinResponseTimeoutMs: ONE_OFF_SHELL_RESPONSE_TIMEOUT_MS,
     poll: null,
   },
   // Guest repair (1.0) and combined settings retry (1.1) mutate the sandbox;

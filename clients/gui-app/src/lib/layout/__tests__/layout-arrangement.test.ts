@@ -150,10 +150,11 @@ function withRail(rail: ReadonlyArray<RailEntry>): LayoutArrangement {
 }
 
 describe("the shipped rail (L-155, L-166)", () => {
-  it("is the ten panels in order, with three stacks and no dividers", () => {
+  it("is the eleven panels in order, with three stacks and no dividers", () => {
     expect(idsOfAll(SHIPPED_DEFAULT_RAIL)).toEqual([
+      "railSummary",
+      "stack:railSummary+railBots+railArtifacts",
       "railBots",
-      "stack:railBots+railArtifacts",
       "railArtifacts",
       "railTerminals",
       "railBrowsers",
@@ -172,7 +173,7 @@ describe("the shipped rail (L-155, L-166)", () => {
     expect(
       SHIPPED_DEFAULT_RAIL.filter((entry) => entry.kind === "stack"),
     ).toEqual([
-      { kind: "stack", id: "stack:railBots+railArtifacts" },
+      { kind: "stack", id: "stack:railSummary+railBots+railArtifacts" },
       { kind: "stack", id: "stack:railBrowsers+railSimulators" },
       { kind: "stack", id: "stack:railGitDiff+railPullRequests" },
     ]);
@@ -196,6 +197,7 @@ describe("the shipped rail (L-155, L-166)", () => {
 
   it("reads back as the ten panel ids", () => {
     expect(panelIdsOf(SHIPPED_DEFAULT_RAIL)).toEqual([
+      "summary",
       "bots",
       "artifacts",
       "terminals",
@@ -243,6 +245,7 @@ describe("new rail members in an arranged rail", () => {
     ];
 
     expect(idsOfAll(normalizeRail(arranged))).toEqual([
+      "railSummary",
       "railBots",
       "railArtifacts",
       "stack:railArtifacts+railTerminals",
@@ -431,6 +434,7 @@ describe("railFromPanelIdOrder", () => {
     // Comments stays ahead of Bots as handed; every panel the order never
     // named lands after its canonical neighbour, and no divider appears.
     expect(idsOf(rail)).toEqual([
+      "railSummary",
       "railComments",
       "railBots",
       "railArtifacts",
@@ -457,6 +461,7 @@ describe("normalizeRail", () => {
     );
 
     expect(panelIds).toEqual([
+      "railSummary",
       "railBots",
       "railArtifacts",
       "railTerminals",
@@ -481,6 +486,7 @@ describe("normalizeRail", () => {
     // eat the two the user is most likely to have parked.
     const rail = normalizeRail([
       divider("divider:20"),
+      panel("railSummary"),
       ...DEFAULT_RAIL,
       divider("divider:21"),
     ]);
@@ -488,6 +494,7 @@ describe("normalizeRail", () => {
     expect(idsOf(rail).at(0)).toBe("divider:20");
     expect(idsOf(rail).at(-1)).toBe("divider:21");
     expect(panelIdsOf(rail)).toEqual([
+      "summary",
       "bots",
       "artifacts",
       "terminals",
@@ -1171,8 +1178,9 @@ describe("resolvePersistedArrangement", () => {
     // piling up at the end. The stored divider survives with its id.
     expect(
       arrangement.rail.filter((entry) => entry.kind === "panel"),
-    ).toHaveLength(10);
+    ).toHaveLength(11);
     expect(idsOf(arrangement.rail)).toEqual([
+      "railSummary",
       "railBots",
       "railArtifacts",
       "railTerminals",
@@ -1200,6 +1208,7 @@ describe("resolvePersistedArrangement", () => {
     });
 
     expect(idsOfAll(arrangement.rail)).toEqual([
+      "railSummary",
       "railBots",
       "railArtifacts",
       "railTerminals",
@@ -1228,6 +1237,7 @@ describe("resolvePersistedArrangement", () => {
     });
 
     expect(idsOfAll(arrangement.rail)).toEqual([
+      "railSummary",
       "railBots",
       "railArtifacts",
       "railTerminals",
@@ -1259,7 +1269,8 @@ describe("readRailEntries", () => {
       { kind: "panel", id: "railArtifacts" },
       { kind: "panel", id: "railTerminals" },
     ]);
-    expect(idsOf(normalizeRail(readRailEntries(stored))).slice(0, 3)).toEqual([
+    expect(idsOf(normalizeRail(readRailEntries(stored))).slice(0, 4)).toEqual([
+      "railSummary",
       "railBots",
       "railArtifacts",
       "railTerminals",
@@ -1453,6 +1464,7 @@ describe("a stack link, normalised (L-166)", () => {
     }).rail;
 
     expect(idsOf(normalizeRail(moved))).toEqual([
+      "railSummary",
       "railBots",
       "railTerminals",
       "railBrowsers",
@@ -1482,6 +1494,7 @@ describe("a stack link, normalised (L-166)", () => {
     ];
 
     expect(idsOf(normalizeRail(stored))).toEqual([
+      "railSummary",
       "railBots",
       "stack:railBots+railArtifacts+railBrowsers",
       "railArtifacts",
@@ -1510,6 +1523,7 @@ describe("a stack link, normalised (L-166)", () => {
     ];
 
     expect(idsOf(normalizeRail(traded))).toEqual([
+      "railSummary",
       "railArtifacts",
       "stack:railArtifacts+railBots",
       "railBots",
@@ -1525,7 +1539,7 @@ describe("a stack link, normalised (L-166)", () => {
       idsOf(
         normalizeRail([stack("stack:railBots+railArtifacts"), ...FLAT_RAIL]),
       ),
-    ).toEqual(idsOf(ONE_STACK_RAIL));
+    ).toEqual(["railSummary", ...idsOf(ONE_STACK_RAIL)]);
   });
 
   it("is broken by a divider between its two panels", () => {
@@ -1537,6 +1551,7 @@ describe("a stack link, normalised (L-166)", () => {
     ];
 
     expect(idsOf(normalizeRail(parted))).toEqual([
+      "railSummary",
       "railBots",
       "divider:1",
       ...idsOf(FLAT_RAIL).slice(1),
@@ -1552,7 +1567,10 @@ describe("a stack link, normalised (L-166)", () => {
       ...FLAT_RAIL.slice(2),
     ];
 
-    expect(idsOf(normalizeRail(three))).toEqual(idsOf(ONE_STACK_RAIL));
+    expect(idsOf(normalizeRail(three))).toEqual([
+      "railSummary",
+      ...idsOf(ONE_STACK_RAIL),
+    ]);
   });
 
   it("is dropped when its id is not a pair this build can read", () => {
@@ -1562,7 +1580,10 @@ describe("a stack link, normalised (L-166)", () => {
       ...FLAT_RAIL.slice(1),
     ];
 
-    expect(idsOf(normalizeRail(foreign))).toEqual(idsOf(FLAT_RAIL));
+    expect(idsOf(normalizeRail(foreign))).toEqual([
+      "railSummary",
+      ...idsOf(FLAT_RAIL),
+    ]);
   });
 
   it("survives a persisted round trip", () => {
@@ -1570,9 +1591,10 @@ describe("a stack link, normalised (L-166)", () => {
       JSON.stringify({ ...DEFAULT_ARRANGEMENT, rail: DEFAULT_RAIL }),
     );
 
-    expect(idsOf(resolvePersistedArrangement(stored).rail)).toEqual(
-      idsOf(DEFAULT_RAIL),
-    );
+    expect(idsOf(resolvePersistedArrangement(stored).rail)).toEqual([
+      "railSummary",
+      ...idsOf(DEFAULT_RAIL),
+    ]);
   });
 });
 
@@ -1586,6 +1608,7 @@ describe("stacking and unstacking (L-168)", () => {
     );
 
     expect(idsOf(normalizeRail(stacked.rail))).toEqual([
+      "railSummary",
       "railBots",
       "stack:railBots+railArtifacts",
       "railArtifacts",
@@ -1604,6 +1627,7 @@ describe("stacking and unstacking (L-168)", () => {
   it("joins a target that is already stacked, growing the stack, instead of refusing it (L-181)", () => {
     const arrangement = withRail(ONE_STACK_RAIL);
     const expected = [
+      "railSummary",
       "railBots",
       "stack:railBots+railArtifacts+railTerminals",
       "railArtifacts",
@@ -1660,6 +1684,7 @@ describe("stacking and unstacking (L-168)", () => {
         ),
       ),
     ).toEqual([
+      "railSummary",
       "railBots",
       "stack:railBots+railArtifacts+railTerminals+railBrowsers+railGitDiff",
       "railArtifacts",
@@ -1687,6 +1712,7 @@ describe("stacking and unstacking (L-168)", () => {
     );
 
     expect(idsOf(normalizeRail(arrangement.rail))).toEqual([
+      "railSummary",
       "railBots",
       "stack:railBots+railArtifacts+railTerminals+railBrowsers",
       "railArtifacts",
@@ -1714,6 +1740,7 @@ describe("stacking and unstacking (L-168)", () => {
     );
 
     expect(idsOf(normalizeRail(joined.rail))).toEqual([
+      "railSummary",
       "railArtifacts",
       "railTerminals",
       "stack:railTerminals+railBots",
@@ -1748,6 +1775,7 @@ describe("stacking and unstacking (L-168)", () => {
     }).rail;
 
     expect(idsOf(normalizeRail(after))).toEqual([
+      "railSummary",
       "railBots",
       "stack:railBots+railArtifacts",
       "railArtifacts",
@@ -1773,6 +1801,7 @@ describe("stacking and unstacking (L-168)", () => {
       ).rail;
 
       expect(idsOf(normalizeRail(result))).toEqual([
+        "railSummary",
         "railBots",
         "stack:railBots+railTerminals",
         "railTerminals",
@@ -1786,10 +1815,10 @@ describe("stacking and unstacking (L-168)", () => {
 
       expect(
         idsOf(normalizeRail(unstackRailPanel(paired, "railBots").rail)),
-      ).toEqual(idsOf(FLAT_RAIL));
+      ).toEqual(["railSummary", ...idsOf(FLAT_RAIL)]);
       expect(
         idsOf(normalizeRail(unstackRailPanel(paired, "railArtifacts").rail)),
-      ).toEqual(idsOf(FLAT_RAIL));
+      ).toEqual(["railSummary", ...idsOf(FLAT_RAIL)]);
     });
 
     it("does nothing for a panel that is not in a stack", () => {
@@ -1822,6 +1851,7 @@ describe("stacking and unstacking (L-168)", () => {
       }).rail;
 
       expect(idsOf(normalizeRail(moved))).toEqual([
+        "railSummary",
         "railTerminals",
         "railBrowsers",
         "railBots",
@@ -1868,6 +1898,7 @@ describe("stacking and unstacking (L-168)", () => {
       ).toBe("join");
       const joined = stackRailPanels(arrangement, "bots", "file-tree", "stack");
       expect(idsOf(normalizeRail(joined.rail))).toEqual([
+        "railSummary",
         "railBrowsers",
         "railSimulators",
         "railGitDiff",
@@ -1893,6 +1924,7 @@ describe("stacking and unstacking (L-168)", () => {
           ),
         ),
       ).toEqual([
+        "railSummary",
         "railBrowsers",
         "railSimulators",
         "railGitDiff",
@@ -1916,6 +1948,7 @@ describe("stacking and unstacking (L-168)", () => {
       }).rail;
 
       expect(idsOf(normalizeRail(moved))).toEqual([
+        "railSummary",
         "railBots",
         "stack:railBots+railTerminals",
         "railTerminals",
@@ -1936,6 +1969,7 @@ describe("stacking and unstacking (L-168)", () => {
       }).rail;
 
       expect(idsOf(normalizeRail(moved))).toEqual([
+        "railSummary",
         "railArtifacts",
         "stack:railArtifacts+railBots",
         "railBots",
@@ -1952,6 +1986,7 @@ describe("stacking and unstacking (L-168)", () => {
       }).rail;
 
       expect(idsOf(normalizeRail(moved))).toEqual([
+        "railSummary",
         "railBots",
         "stack:railBots+railArtifacts",
         "railArtifacts",
@@ -1997,6 +2032,7 @@ describe("stacking and unstacking (L-168)", () => {
       }).rail;
 
       expect(idsOf(normalizeRail(moved))).toEqual([
+        "railSummary",
         "railTerminals",
         "stack:railTerminals+railBots+railArtifacts",
         "railBots",
@@ -2080,6 +2116,7 @@ describe("stacking and unstacking (L-168)", () => {
       ).rail;
 
       expect(idsOf(normalizeRail(joined))).toEqual([
+        "railSummary",
         "railBots",
         "stack:railBots+railArtifacts+railTerminals",
         "railArtifacts",
@@ -2099,13 +2136,13 @@ describe("stacking and unstacking (L-168)", () => {
 });
 
 describe("what a rail SURFACE draws (L-166, L-167)", () => {
-  it("draws the Bots and Artifacts stack as one entry named for both", () => {
+  it("draws the Session summary, Bots and Artifacts stack as one entry named for all three", () => {
     expect(
       railDisplayEntries(SHIPPED_DEFAULT_RAIL, () => true, "spacing")[0],
     ).toEqual({
       kind: "stack",
-      id: "stack:railBots+railArtifacts",
-      members: ["railBots", "railArtifacts"],
+      id: "stack:railSummary+railBots+railArtifacts",
+      members: ["railSummary", "railBots", "railArtifacts"],
     });
   });
 
@@ -2211,6 +2248,7 @@ describe("what a rail SURFACE draws (L-166, L-167)", () => {
 
 describe("the last shown rail panel (T3)", () => {
   const ONLY_BOTS_SHOWN = effectiveLayoutValues("default", {
+    railSummary: { shown: "hidden" },
     railArtifacts: { shown: "hidden" },
     railTerminals: { shown: "hidden" },
     railBrowsers: { shown: "hidden" },
