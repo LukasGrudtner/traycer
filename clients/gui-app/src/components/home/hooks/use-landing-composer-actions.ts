@@ -34,10 +34,7 @@ import {
   type CreateEpicChatSeedV14,
   type CreateEpicResponseV17,
   type CreateEpicRequestV15,
-  type CreateEpicWorkspaceIdentifier,
-  type TaskRepoIdentifier,
 } from "@traycer/protocol/host/epic/unary-schemas";
-import type { WorktreeBindingSelectorRowV12 } from "@traycer/protocol/host/worktree-schemas";
 import { SANDBOX_DISK_FULL_LINE } from "@traycer/protocol/host/agent/gui/sandbox-refusal-copy";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { RunHistoryOverride } from "@/stores/composer/composer-toolbar-store";
@@ -47,13 +44,12 @@ import {
   HostRequestAbortedError,
   HostRpcError,
 } from "@traycer-clients/shared/host-transport/host-messenger";
-import { CURRENT_EPIC_VERSION } from "@traycer-clients/shared/epic/epic-version";
 
 import { useHostBinding, type HostRpcRegistry } from "@/lib/host";
 import { useSetupFixFilePreparation } from "@/hooks/sandbox-setup/use-setup-fix-file-preparation";
 import { useSupplyMessageFiles } from "@/hooks/composer/use-supply-message-files";
 import { draftMirrorAttemptSignal } from "@/lib/drafts/draft-mirror-write-lifetime";
-import { authQueryKeys, hostQueryKeys } from "@/lib/query-keys";
+import { authQueryKeys } from "@/lib/query-keys";
 import { useHostOwnership } from "@/hooks/auth/use-host-ownership";
 import { SupersededAuthEraError } from "@/lib/auth/auth-service";
 import { readLocalHostIdSnapshot } from "@/lib/host/local-host-id-snapshot";
@@ -134,6 +130,7 @@ import {
   fileHeldProjectTask,
   holdProjectFiling,
   landingDraftLastUsedSettings,
+  restoreLandingDraftFolders,
 } from "@/stores/projects/landing-project-store";
 import {
   markEpicCreatedThisSession,
@@ -259,12 +256,12 @@ import {
   useAccountContextStore,
   type AccountContext,
 } from "@/stores/auth/account-context-store";
+import { seedEpicCreate } from "@/lib/worktree/seed-epic-create";
 import {
-  armEpicCreateSeedHoldTimer,
-  clearEpicCreateSeedPending,
-  clearUnheldEpicCreateSeed,
-  markEpicCreateSeedPending,
-} from "@/lib/worktree/pending-epic-create-seeds";
+  buildEpicLight,
+  buildRepoIdentifiers,
+  buildWorkspaceAssociations,
+} from "@/lib/epics/epic-create-request";
 import { shouldDeferWorktreeProvisioning } from "@/lib/worktree/defer-worktree-provisioning";
 import { buildOptimisticWorkspaceBindingRows } from "@/lib/worktree/optimistic-binding-rows";
 import { getNegotiatedHostMethodVersion } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
@@ -1378,93 +1375,23 @@ export function useLandingComposerActions(
     }): Promise<CreateEpicResponseV17> => {
       const owner = epicCreateOwnerFor(input.owner);
       const hostId = input.hostId;
-      const optimisticRows = buildOptimisticWorkspaceBindingRows(
-        input.workspaceFolders,
-        input.workspaceFolderInfoByPath,
+      const seed = seedEpicCreate({
+        queryClient,
+        epicId: input.epicId,
         hostId,
-      );
-      // The seed is keyed by the composer's PLACEMENT host - the same host the
-      // new epic's chat / terminal tabs bind to, so the tab-scoped readers
-      // (e.g. chat-tile's availability query, which resolves via the tab host)
-      // read this seed. Keep the create-time tab binding and the placement
-      // host in lockstep, or seed under the host the initial tabs bind to
-      // instead. (Before the redesign this was the app-wide active host, which the
-      // picker rebound; it is now the surface pin's resolved host.)
-      const seededBindingsKey =
-        optimisticRows.length > 0
-          ? hostQueryKeys.method<
-              HostRpcRegistry,
-              "worktree.listBindingsForEpic"
-            >(hostId, "worktree.listBindingsForEpic", {
-              epicId: input.epicId,
-            })
-          : null;
-      const seedBindings = () => {
-        if (seededBindingsKey === null) return;
-        queryClient.setQueryData<{
-          readonly rows: WorktreeBindingSelectorRowV12[];
-        }>(seededBindingsKey, { rows: [...optimisticRows] });
-      };
-      // Seed the binding-list query cache with the folders the user just picked
-      // BEFORE the create resolves, so the in-epic chip and the command-palette
-      // Files/Diff openers show them immediately instead of flashing empty
-      // during the in-flight create.
-      seedBindings();
-      const seedChatId = input.chat?.chatId ?? null;
-      // EVERY landing create registers an entry now, not only one that wrote
-      // rows. Two independent facts ride it and they are not the same question:
-      // `seedRows` is the `worktree.changed` burst guard's (does an optimistic
-      // seed need protecting?), while `heldForDeferredCreate` is the
-      // create-path refetch hold's (will the host have no binding row to answer
-      // with until a post-response `git worktree add` lands?). A deferred
-      // create whose picked folder produced no rows is the pair that needs
-      // both answers to differ.
-      //
-      // While the create is in flight the seed is authoritative: a
-      // `worktree.changed` burst refetch could return pre-binding
-      // `{ rows: [] }` and clobber it, so the burst invalidation only MARKS
-      // this epic's binding queries until the create settles - and, on the
-      // deferred path, until the chat's own provisioning outcome.
-      // Built once and used twice - at submit, and by the recovery below. The
-      // two must be the SAME entry: a recovery that re-registered with, say,
-      // `heldForDeferredCreate: false` would hand a deferred create's epic to
-      // the first refetch that asked, which is the whole condition the hold
-      // exists to prevent.
-      const seedEntry = {
-        hostId,
-        seededMessageId: input.chat?.initialMessage?.messageId ?? null,
-        seedRows: seededBindingsKey !== null,
-        heldForDeferredCreate: input.chat?.deferWorktreeProvisioning === true,
-        // The release IS an invalidate and nothing else: scoped to this epic's
-        // own key (not the host-wide method scope the success path uses) and at
-        // the default `refetchType: "active"`, so a mounted chip refetches now
-        // and an unmounted one is marked - which is what lands the worktree row
-        // on the next mount of a tile the user closed mid-window.
-        release: () => {
-          void queryClient.invalidateQueries({
-            queryKey: hostQueryKeys.method<
-              HostRpcRegistry,
-              "worktree.listBindingsForEpic"
-            >(hostId, "worktree.listBindingsForEpic", {
-              epicId: input.epicId,
-            }),
-          });
-        },
-      };
-      markEpicCreateSeedPending(input.epicId, seedChatId, seedEntry);
-      input.captureSeedRecovery(() => {
-        // The seeded rows first, so a chip that mounts between these two lines
-        // reads folders rather than the empty listing the teardown left.
-        seedBindings();
-        markEpicCreateSeedPending(input.epicId, seedChatId, seedEntry);
-        // ARMED HERE, and this is the part a plain re-registration would miss.
-        // The backstop is normally armed by `useEpicCreateForClient.onSuccess`
-        // - which never ran, because the response is exactly what was lost. An
-        // entry with no timer and no response to release it would hold this
-        // epic's binding listing until something unrelated refetched it, which
-        // is a worse outcome than the teardown this is undoing.
-        armEpicCreateSeedHoldTimer(input.epicId, seedChatId);
+        chat:
+          input.chat === null
+            ? null
+            : {
+                chatId: input.chat.chatId,
+                initialMessageId: input.chat.initialMessage?.messageId ?? null,
+                deferWorktreeProvisioning:
+                  input.chat.deferWorktreeProvisioning === true,
+              },
+        workspaceFolders: input.workspaceFolders,
+        workspaceFolderInfoByPath: input.workspaceFolderInfoByPath,
       });
+      input.captureSeedRecovery(seed.recover);
       const issueCurrent = input.issueCurrent;
       const wire = {
         epic: buildEpicLight({
@@ -1556,42 +1483,15 @@ export function useLandingComposerActions(
           // into `onError`'s generic "Couldn't create task." toast, discarding
           // the host's message and the repair the typed arm exists to offer.
           if (epicCreateResponseUncommitted(response)) {
-            // UNCONDITIONAL, and it has to be: `onSuccess` returned at the
-            // refusal before any hold or timer, and `onError` never touches the
-            // marker, so nothing else would ever remove this entry.
-            clearEpicCreateSeedPending(input.epicId, seedChatId);
-            if (seededBindingsKey !== null) {
-              queryClient.removeQueries({ queryKey: seededBindingsKey });
-            }
+            seed.discard();
             return response;
           }
-          // Re-assert the seed after success to overwrite a racing first fetch
-          // that returned `[]` before the host's warm-slot create seed landed
-          // (no flicker). `useEpicCreateForClient`'s invalidation then
-          // reconciles to the host's truth, including later removals, so the
-          // chip can't get stuck showing removed folders.
-          seedBindings();
-          // UNHELD ONLY. A held entry has to survive its own response: the hold
-          // was established at submit and `onSuccess` armed its timer before
-          // this arm runs, so an unconditional delete here would leave nothing
-          // that ever invalidates the epic's key - the chip would sit on the
-          // seeded folders with no worktree row to follow. The tile driver (or
-          // that timer) releases it.
-          clearUnheldEpicCreateSeed(input.epicId, seedChatId);
+          seed.confirm();
           return response;
         })
         .catch((error: unknown) => {
-          // Unconditional, like the refusal arm. A lifecycle throw inside
-          // `onSuccess` AFTER the timer arm also rejects `mutateAsync` into
-          // here, so this delete is what cancels that orphaned timer; for a
-          // seeded entry the `removeQueries` below then makes the lost hold a
-          // cold refetch of host truth rather than a stuck chip.
-          clearEpicCreateSeedPending(input.epicId, seedChatId);
-          // Roll back the seed so a failed create can't leave the chip showing
-          // folders for an epic that never existed.
-          if (seededBindingsKey !== null) {
-            queryClient.removeQueries({ queryKey: seededBindingsKey });
-          }
+          // Unconditional, like the refusal arm.
+          seed.discard();
           throw error;
         });
     },
@@ -4368,9 +4268,7 @@ function ensureSubmissionDraft(
     useLandingDraftStore
       .getState()
       .setDraftAccountFollowsDefault(createdDraftId, !accountChosen);
-  useLandingDraftStore
-    .getState()
-    .restoreDraftWorkspaceForHost(createdDraftId, hostId);
+  restoreLandingDraftFolders(createdDraftId, hostId);
   useLandingDraftStore
     .getState()
     .setDraftContent(createdDraftId, content, null);
@@ -4797,67 +4695,6 @@ function stagedIssueCurrentAtDispatch(
       return false;
   }
   return cheapCurrent();
-}
-
-function buildEpicLight(input: {
-  readonly id: string;
-  readonly title: string;
-  readonly initialUserPrompt: string;
-  readonly now: number;
-}) {
-  const profile = useAuthStore.getState().profile;
-  return {
-    id: input.id,
-    title: input.title,
-    initialUserPrompt: input.initialUserPrompt,
-    ticketCount: 0,
-    specCount: 0,
-    storyCount: 0,
-    reviewCount: 0,
-    status: "todo",
-    createdAt: input.now,
-    updatedAt: input.now,
-    createdBy: profile?.email ?? profile?.userName ?? "unknown",
-    version: CURRENT_EPIC_VERSION,
-  };
-}
-
-function buildWorkspaceAssociations(
-  workspaceFolders: ReadonlyArray<string>,
-  workspaceFolderInfoByPath: Readonly<
-    Record<string, { readonly repoIdentifier: TaskRepoIdentifier | null }>
-  >,
-): CreateEpicWorkspaceIdentifier[] {
-  return workspaceFolders.flatMap((workspacePath) =>
-    Object.hasOwn(workspaceFolderInfoByPath, workspacePath)
-      ? [{ workspacePath }]
-      : [],
-  );
-}
-
-function buildRepoIdentifiers(
-  workspaceFolders: ReadonlyArray<string>,
-  workspaceFolderInfoByPath: Readonly<
-    Record<string, { readonly repoIdentifier: TaskRepoIdentifier | null }>
-  >,
-): TaskRepoIdentifier[] {
-  return Array.from(
-    new Map(
-      workspaceFolders.flatMap((folderPath) => {
-        if (!Object.hasOwn(workspaceFolderInfoByPath, folderPath)) return [];
-        const repoIdentifier =
-          workspaceFolderInfoByPath[folderPath].repoIdentifier;
-        return repoIdentifier === null
-          ? []
-          : [
-              [
-                `${repoIdentifier.owner}/${repoIdentifier.repo}`,
-                repoIdentifier,
-              ] as const,
-            ];
-      }),
-    ).values(),
-  );
 }
 
 /**

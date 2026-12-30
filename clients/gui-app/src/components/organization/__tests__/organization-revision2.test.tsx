@@ -53,8 +53,8 @@ const state = vi.hoisted(() => {
     pending: [],
     failures: [],
   };
-  const command = vi.fn<(action: OrganizationAction) => Promise<void>>(() =>
-    Promise.resolve(),
+  const command = vi.fn<(action: OrganizationAction) => Promise<string>>(() =>
+    Promise.resolve("command-1"),
   );
   // What a case changes of the published context, for the connection states
   // the account's ready context cannot express (no view yet, no support).
@@ -166,7 +166,7 @@ function resetOrganization(): void {
   state.moveMenuVisible = false;
   useEpicCanvasStore.setState(useEpicCanvasStore.getInitialState(), true);
   state.command.mockReset();
-  state.command.mockImplementation(() => Promise.resolve());
+  state.command.mockImplementation(() => Promise.resolve("command-1"));
   state.view.catalog = [];
   state.view.groups = {
     version: "0",
@@ -203,9 +203,9 @@ describe("organization Revision 2", () => {
       if (action.kind === "labels") {
         return new Promise<void>((resolve) => {
           resolves.push(resolve);
-        });
+        }).then(() => "command-1");
       }
-      return Promise.resolve();
+      return Promise.resolve("command-1");
     });
     const dialog = { kind: "labels" as const, taskId: "task-1", canEdit: true };
     const rendered = renderDialog(dialog);
@@ -292,9 +292,9 @@ describe("organization Revision 2", () => {
       if (action.kind === "labels") {
         return new Promise<void>((resolve) => {
           resolveToggle = resolve;
-        });
+        }).then(() => "command-1");
       }
-      return Promise.resolve();
+      return Promise.resolve("command-1");
     });
     renderDialog({ kind: "labels", taskId: "task-1", canEdit: true });
 

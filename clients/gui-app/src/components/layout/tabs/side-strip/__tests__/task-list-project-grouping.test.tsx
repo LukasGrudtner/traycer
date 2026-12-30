@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TaskContextResult } from "@traycer/protocol/host/epic/unary-schemas";
 import type { HostNotificationsIndicatorState } from "@traycer/protocol/host/notifications/contracts";
 import { TestRouterProvider } from "@/__tests__/with-test-router";
 import { NotificationConsumptionContext } from "@/components/notifications/notification-consumption-context";
@@ -32,10 +33,13 @@ import { cloudRow } from "./strip-sections-fixture";
 import {
   controller,
   epicTab,
+  HOST_A,
   mine,
   openItems,
   openTabs,
   resetWorld,
+  rowsOf,
+  sectionKeys,
   splitOf,
   world,
 } from "./task-list-sections-world";
@@ -45,6 +49,26 @@ import {
 const queryClient = new QueryClient();
 const markAsRead = vi.hoisted(() => vi.fn());
 const consume = vi.fn();
+const openMainChat = vi.hoisted(() => vi.fn());
+/** What the current computer answers of the tasks asked about. */
+const taskAnswers = vi.hoisted(() => new Map<string, TaskContextResult>());
+
+// Opening routes through the host runtime; the row's part is what it asks for.
+vi.mock("@/hooks/projects/use-open-project-main-chat", () => ({
+  useOpenProjectMainChat: () => openMainChat,
+}));
+vi.mock("@/hooks/epic/use-epic-get-task-contexts-query", async (load) => ({
+  ...(await load<object>()),
+  useEpicGetTaskContexts: () => ({
+    tasksById: new Map(),
+    resolutionsById: taskAnswers,
+    localHomedTaskIds: new Set<string>(),
+  }),
+}));
+vi.mock("@/hooks/host/use-effective-host-id", async (load) => ({
+  ...(await load<object>()),
+  useEffectiveHostId: () => "host-a",
+}));
 
 // The real actions need the host runtime.
 vi.mock("@/stores/notifications/merged-notifications", async (load) => ({
@@ -234,6 +258,8 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   markAsRead.mockReset();
+  openMainChat.mockReset();
+  taskAnswers.clear();
   consume.mockReset();
   useProjectsStore.setState({ projects: [] });
   useTaskReviewsStore.setState({ reviews: {} });
@@ -421,5 +447,125 @@ describe("a project's fold", () => {
       "q",
       "p",
     ]);
+  });
+});
+
+describe("a project's main chat", () => {
+  const CHAT = {
+    taskId: "main",
+    chatId: "chat-main",
+    hostId: HOST_A,
+    startedAt: 1,
+  };
+
+  /** Project "p", holding `taskIds` beside its main chat's task. */
+  function fileWithMainChat(
+    taskIds: readonly string[],
+    archived: boolean,
+  ): void {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          id: "p",
+          name: "p",
+          archived,
+          mainChat: CHAT,
+          tasks: [CHAT.taskId, ...taskIds].map((taskId) => ({
+            taskId,
+            title: taskId,
+            addedAt: 1,
+            startedByMainChat: false,
+          })),
+        }),
+      ],
+    });
+  }
+
+  function mainChatRow(): HTMLElement | null {
+    return screen.queryByTestId("task-list-main-chat-p");
+  }
+
+  function glyph(epicId: string): Element | null {
+    return row(epicId).querySelector(".lucide-message-square");
+  }
+
+  it("leads its project with its tab, which carries the glyph", async () => {
+    fileWithMainChat(["a"], false);
+    openTasks(["a", "main"], null);
+    await renderList();
+
+    expect(rowsOf("project:p").map(([, testId]) => testId)).toEqual([
+      "tab-epic-main",
+      "tab-epic-a",
+    ]);
+    expect(glyph("main")).not.toBeNull();
+    expect(glyph("a")).toBeNull();
+    expect(mainChatRow()).toBeNull();
+  });
+
+  it.each([
+    { name: "beside the project's open tabs", open: ["a"] },
+    { name: "where the project has no open tab", open: [] },
+  ])("has a row that opens it $name", async ({ open }) => {
+    fileWithMainChat(["a"], false);
+    openTasks(open, null);
+    await renderList();
+
+    expect(sectionKeys()).toEqual(["project:p"]);
+    fireEvent.click(screen.getByRole("button", { name: "Main chat in p" }));
+
+    expect(openMainChat).toHaveBeenCalledExactlyOnceWith(CHAT);
+  });
+
+  it("gives an archived project with no open tab no section", async () => {
+    fileWithMainChat([], true);
+    openTasks(["b"], null);
+    await renderList();
+
+    expect(sectionKeys()).toEqual(["no-project"]);
+    expect(mainChatRow()).toBeNull();
+  });
+
+  it("is hidden with its folded project", async () => {
+    fileWithMainChat([], false);
+    useSideTabStripStore.setState({ foldedProjectIds: ["p"] });
+    openTasks([], null);
+    await renderList();
+
+    expect(sectionKeys()).toEqual(["project:p"]);
+    expect(mainChatRow()).toBeNull();
+  });
+
+  it("says its task is gone, and Remove from project takes it out", async () => {
+    fileWithMainChat(["a"], false);
+    taskAnswers.set(CHAT.taskId, { status: "confirmed-absent" });
+    openTasks(["a"], null);
+    await renderList();
+
+    expect(mainChatRow()?.textContent).toContain("No longer available");
+    expect(screen.queryByRole("button", { name: "Main chat in p" })).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Main chat from p" }),
+    );
+
+    expect(mainChatRow()).toBeNull();
+    expect(useProjectsStore.getState().projects[0]).toMatchObject({
+      mainChat: null,
+      tasks: [{ taskId: "a" }],
+    });
+  });
+
+  it("has neither glyph nor row under another grouping", async () => {
+    useSideTabStripStore.setState({ groupBy: "kind" });
+    fileWithMainChat([], false);
+    openTasks(["main"], null);
+    await renderList();
+    expect(glyph("main")).toBeNull();
+
+    cleanup();
+    openTasks(["b"], null);
+    await renderList();
+    expect(mainChatRow()).toBeNull();
   });
 });

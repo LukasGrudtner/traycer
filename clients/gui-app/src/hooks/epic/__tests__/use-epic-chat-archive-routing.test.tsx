@@ -88,6 +88,8 @@ import {
   openStoreForTest,
   type OpenedStoreForTest,
 } from "@/stores/epics/open-epic/test-support/open-store-for-test";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useAuthStore } from "@/stores/auth/auth-store";
 import { hostQueryKeys } from "@/lib/query-keys";
 import { chatProjection } from "@/components/layout/tabs/side-strip/__tests__/warm-epic-fixture";
@@ -1536,6 +1538,115 @@ describe("remote delete", () => {
     expect(
       fixture.localRecords.some((row) => row.chatId === LOCAL_CHAT_ID),
     ).toBe(true);
+  });
+});
+
+describe("a project's main chat", () => {
+  const MAIN_CHAT = {
+    taskId: EPIC_ID,
+    chatId: REMOTE_CHAT_ID,
+    hostId: REMOTE.hostId,
+    startedAt: 1,
+  };
+
+  beforeEach(() => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [
+            {
+              taskId: EPIC_ID,
+              title: "Main chat",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
+          mainChat: MAIN_CHAT,
+        }),
+      ],
+    });
+    seedRemoteChat();
+  });
+
+  afterEach(() => {
+    useProjectsStore.setState({ projects: [] });
+  });
+
+  it("is cleared when its agent is deleted, and its task stays filed", async () => {
+    const { result } = renderHook(() => useEpicDeleteChat(), {
+      wrapper: fixture.wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        epicId: EPIC_ID,
+        chatId: REMOTE_CHAT_ID,
+        hostId: REMOTE.hostId,
+      });
+    });
+
+    const [project] = useProjectsStore.getState().projects;
+    expect(project.mainChat).toBeNull();
+    expect(project.tasks.map((task) => task.taskId)).toEqual([EPIC_ID]);
+  });
+
+  it("is kept when another agent of its task is deleted", async () => {
+    fixture.remoteRecords.push(
+      record({ chatId: "chat-other", originHostId: REMOTE.hostId }),
+    );
+    const { result } = renderHook(() => useEpicDeleteChat(), {
+      wrapper: fixture.wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        epicId: EPIC_ID,
+        chatId: "chat-other",
+        hostId: REMOTE.hostId,
+      });
+    });
+
+    expect(fixture.deleteCalls).toHaveLength(1);
+    expect(useProjectsStore.getState().projects[0].mainChat).toEqual(MAIN_CHAT);
+  });
+
+  it("is kept when deleting its agent fails", async () => {
+    const refused = Promise.reject(lostAnswer("epic.deleteChat"));
+    refused.catch(() => undefined);
+    fixture.holdRemoteDelete = refused;
+    const { result } = renderHook(() => useEpicDeleteChat(), {
+      wrapper: fixture.wrapper,
+    });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          epicId: EPIC_ID,
+          chatId: REMOTE_CHAT_ID,
+          hostId: REMOTE.hostId,
+        }),
+      ).rejects.toBeInstanceOf(HostRpcError);
+    });
+
+    expect(useProjectsStore.getState().projects[0].mainChat).toEqual(MAIN_CHAT);
+  });
+
+  it("is kept when its agent is archived", async () => {
+    const { result } = renderHook(() => useEpicArchiveChat(), {
+      wrapper: fixture.wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        epicId: EPIC_ID,
+        chatId: REMOTE_CHAT_ID,
+        hostId: REMOTE.hostId,
+        archived: true,
+      });
+    });
+
+    expect(fixture.archiveCalls).toHaveLength(1);
+    expect(useProjectsStore.getState().projects[0].mainChat).toEqual(MAIN_CHAT);
   });
 });
 

@@ -19,6 +19,7 @@ export const PLAIN_FIND_RENDERING: Parameters<typeof buildChatFindRows>[3] = {
   hideReasoning: false,
   queuePauseReasonProtocolSupported: null,
   splitLongTurns: true,
+  mainChat: false,
   drawnReplyQuote: null,
   isBotConversationRow: () => false,
   markdownText: drawnMarkdownText,

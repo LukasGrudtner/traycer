@@ -293,7 +293,7 @@ function createOrganization(
       onRegister(ids);
       return () => undefined;
     },
-    command: () => Promise.resolve(undefined),
+    command: () => Promise.resolve("command-1"),
     refresh: () => Promise.resolve(undefined),
     openDialog: () => undefined,
   };

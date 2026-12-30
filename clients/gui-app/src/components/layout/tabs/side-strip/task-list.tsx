@@ -122,7 +122,10 @@ import {
   type TaskListGroupInput,
   type TaskListHeading,
   type TaskListSection,
+  type TaskListSectionMainChat,
 } from "./task-list-grouping";
+import { TaskListMainChatContext } from "./task-list-main-chat-context";
+import { TaskListMainChatRow } from "./task-list-main-chat-row";
 import { useTaskListInDrawer } from "./task-list-in-drawer";
 import { useIsMobileViewport } from "@/hooks/ui/use-mobile-viewport";
 import {
@@ -644,6 +647,10 @@ interface DrawnSection {
   readonly rows: readonly TaskListTabRow[];
   /** Every open row hidden by the fold across pinned and unpinned slices. */
   readonly hidden: readonly TaskListTabRow[];
+  /** `listed` where one of the section's open tabs holds it. */
+  readonly mainChat:
+    | (TaskListSectionMainChat & { readonly listed: boolean })
+    | null;
 }
 
 /** The section holding the tab `itemId`, pinned or not. */
@@ -668,6 +675,19 @@ function drawnSections(
     const hidden = folded
       ? [...section.pinnedEntries.map((entry) => entry.row), ...section.rows]
       : [];
+    const mainChatTaskId = section.mainChat?.chat.taskId ?? null;
+    const holdsMainChat = (row: TaskListTabRow): boolean =>
+      row.memberTabs.some(
+        (tab) => tab.kind === "epic" && tab.epicId === mainChatTaskId,
+      );
+    // The main chat's tab comes first among the section's unpinned rows.
+    const rows = [
+      ...section.rows.filter(holdsMainChat),
+      ...section.rows.filter((row) => !holdsMainChat(row)),
+    ];
+    const listed =
+      section.pinnedEntries.some((entry) => holdsMainChat(entry.row)) ||
+      section.rows.some(holdsMainChat);
     return {
       key: section.key,
       heading: section.heading,
@@ -676,8 +696,10 @@ function drawnSections(
         section.pinnedEntries.length +
         section.rows.filter((row) => !row.draft).length,
       pinnedEntries: folded ? [] : section.pinnedEntries,
-      rows: folded ? [] : section.rows,
+      rows: folded ? [] : rows,
       hidden,
+      mainChat:
+        section.mainChat === null ? null : { ...section.mainChat, listed },
     };
   });
 }
@@ -1746,8 +1768,12 @@ function SectionRows(props: {
   readonly context: RowContext;
 }): ReactNode {
   const { section, context } = props;
+  const { mainChat } = section;
   return (
-    <>
+    <TaskListMainChatContext value={mainChat?.chat.taskId ?? null}>
+      {mainChat === null || mainChat.listed ? null : (
+        <TaskListMainChatRow project={mainChat.project} chat={mainChat.chat} />
+      )}
       {section.pinnedEntries.length > 0 ? (
         <SectionPinnedSlice
           sectionKey={section.key}
@@ -1760,7 +1786,7 @@ function SectionRows(props: {
         lane={section.key}
         context={context}
       />
-    </>
+    </TaskListMainChatContext>
   );
 }
 

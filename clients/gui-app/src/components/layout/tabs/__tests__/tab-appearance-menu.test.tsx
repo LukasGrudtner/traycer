@@ -241,7 +241,7 @@ function organizationFixture(
     createsTeamLabels: true,
     ...organizationViewSource(view),
     register: () => () => undefined,
-    command: () => Promise.resolve(undefined),
+    command: () => Promise.resolve("command-1"),
     refresh: () => Promise.resolve(undefined),
     openDialog: vi.fn(),
   };

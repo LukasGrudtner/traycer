@@ -1,5 +1,6 @@
 import type { OpenMessage } from "@traycer/protocol/host/agent/gui/open-harness-wire";
 import { queueSteerRowId } from "@traycer/protocol/persistence/chat-transcript/row-projection";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 import { composerDisplayPlainText } from "@/lib/composer/composer-display-plain-text";
 import { isPersonReactionRecord } from "@/lib/chat/person-reaction-rows";
 import { useAuthStore } from "@/stores/auth/auth-store";
@@ -118,7 +119,10 @@ export function recordLastRequests(
     if (projected?.message !== message) {
       projected = {
         message,
-        text: requestExcerpt(composerDisplayPlainText(message.message.content)),
+        // The person's part: not what Traycer added to the message.
+        text: requestExcerpt(
+          composerDisplayPlainText(withoutAddedBlocks(message.message.content)),
+        ),
       };
     }
     return projected.text;

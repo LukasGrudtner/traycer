@@ -893,6 +893,29 @@ function keepUnsentFollowUps(
 }
 
 /**
+ * The waiting opening this window may send now, `null` where it may not.
+ * Another holder of the chat may have sent it since this render.
+ */
+function openingToSend(input: ApplyInitialChatHandoffStepInput): {
+  readonly handoff: InitialChatHandoff;
+  readonly owner: string;
+  readonly messageId: string;
+  readonly clientActionId: string;
+} | null {
+  const { handoff } = input;
+  if (handoff === null) return null;
+  const { userId: owner, messageId, clientActionId } = handoff;
+  if (owner === null || !sendsAsQueueOwner(input.sender, owner)) return null;
+  if (messageId === null || clientActionId === null) return null;
+  const current = selectInitialChatHandoff(
+    useInitialChatHandoffStore.getState(),
+    input.scope,
+  );
+  if (current?.status !== "waitingChat") return null;
+  return { handoff, owner, messageId, clientActionId };
+}
+
+/**
  * A handoff finishes for the account that registered it, once that account
  * signs back in or the app reloads, and never goes out under another
  * (`sendsAsQueueOwner`, asked with no await before the send). Another
@@ -905,15 +928,9 @@ function applyInitialChatHandoffStep(
     case "noop":
       return;
     case "send": {
-      if (input.handoff === null) return;
-      const owner = input.handoff.userId;
-      if (owner === null || !sendsAsQueueOwner(input.sender, owner)) return;
-      if (
-        input.handoff.messageId === null ||
-        input.handoff.clientActionId === null
-      ) {
-        return;
-      }
+      const opening = openingToSend(input);
+      if (opening === null) return;
+      const { handoff, owner, messageId, clientActionId } = opening;
       // Its images are still being resolved, or its files supplied. Holding is
       // the whole point of the `null`: the transition fires again when that
       // settles.
@@ -927,7 +944,7 @@ function applyInitialChatHandoffStep(
         return;
       const sender: UserMessageSender = { type: "user", userId: owner };
       if (seededSend.kind === "stopped") {
-        returnStoppedOpening(live, input, input.handoff, {
+        returnStoppedOpening(live, input, handoff, {
           sender,
           refusal: seededSend.refusal,
         });
@@ -937,15 +954,15 @@ function applyInitialChatHandoffStep(
       // optimistic seed in place (and matches the host turn-overlap
       // idempotency gate) rather than rendering a second user message.
       const sent = live.sendSeededUserMessage({
-        draftDeliveries: input.handoff.draftDeliveries,
-        messageId: input.handoff.messageId,
-        clientActionId: input.handoff.clientActionId,
+        draftDeliveries: handoff.draftDeliveries,
+        messageId,
+        clientActionId,
         content: seededSend.content,
-        browserAnnotations: input.handoff.browserAnnotations,
-        accountContext: input.handoff.accountContext,
+        browserAnnotations: handoff.browserAnnotations,
+        accountContext: handoff.accountContext,
         sender,
-        settings: input.handoff.settings,
-        worktreeIntent: input.handoff.worktreeIntent,
+        settings: handoff.settings,
+        worktreeIntent: handoff.worktreeIntent,
       });
       if (sent === null) return;
       useInitialChatHandoffStore

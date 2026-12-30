@@ -9,6 +9,7 @@ A project is a lasting place for one product or codebase. It holds:
 - instructions and notes for your bots
 - the choices a new Task starts with
 - the Tasks you file in it
+- a [main chat](#main-chat) that starts Tasks, if you start one
 
 A Task is in one project at most. Projects don't replace [labels](/concepts/history#labels): a Task can carry several labels, which others with access to it can see, while its project is only yours. The project file sent with a message is part of the conversation, though, so collaborators can read it if you [share that bot](/concepts/sync-and-offline#private-and-shared-agents).
 
@@ -41,12 +42,12 @@ An open project has four tabs:
 
 | Tab | What's there |
 |---|---|
-| **Tasks** | The Tasks filed in the project, most recently filed first. Click one to open it, or click **Remove from project**. Tasks [marked as done](/concepts/history#close-a-task) are folded under **Done**. A Task that can't be found shows **No longer available** until you remove it. |
+| **Tasks** | The [main chat](#main-chat), or the box to start one, then the other Tasks filed in the project, most recently filed first. Click one to open it, or click **Remove from project**. Tasks [marked as done](/concepts/history#close-a-task) are folded under **Done**. A Task that can't be found shows **No longer available** until you remove it. |
 | **Knowledge** | Instructions and notes. |
 | **Repositories** | The project's folders. |
-| **Settings** | Name, color, description, new Task defaults, archive, export and delete. |
+| **Settings** | Name, color, description, **Start tasks automatically**, the main chat, new Task defaults, archive, export and delete. |
 
-Click **Save** to keep changes to the name, color, description, instructions or a note. Folders and new Task defaults save as you change them.
+Click **Save** to keep changes to the name, color, description, instructions or a note. Folders, new Task defaults and **Start tasks automatically** save as you change them.
 
 ## Folders
 
@@ -77,12 +78,16 @@ The button shows when the project has something to attach. It isn't shown on pho
 
 ## Start A Task In A Project
 
-- **From the project.** Click **New task** on its page, or use the **+** or command palette entry described above. The new Task has the project picked and the project's folders on this computer selected.
-- **From the start page.** Click a project's **+** under **Projects**, which keeps what you have written and selects the project's folders on this computer. Or click **No project** below the composer and choose a project, or **New project…** to create one. The project's folders are then selected if you haven't selected any. When your folders match only one project, **Add to _name_?** appears; click it to pick that project.
+- **From the project.** Click **New task** on its page, or use the **+** or command palette entry described above. The new Task has the project picked and the project's folders on this computer selected. Each folder that is a repository starts in a new worktree from its main branch.
+- **From the start page.** Click a project's **+** under **Projects**, which keeps what you have written and selects the project's folders on this computer. Or click **No project** below the composer and choose a project, or **New project…** to create one. The project's folders on this computer are selected in place of the ones kept from your last Task. If you added or removed a folder in this draft yourself, your folders stay. When your folders match only one project, **Add to _name_?** appears; click it to pick that project.
+
+When you send, each of the project's repository folders gets a new worktree from its main branch, unless the project's [new Task defaults](#new-task-defaults) say otherwise or you choose otherwise below the composer. A folder that isn't a repository is worked in directly.
+
+If the project has no folder on the computer the Task will run on, the composer says so. Click **Add folder to project** to choose one. You can also send without it.
 
 Picking a project attaches its file and applies its new Task defaults. The defaults don't replace what you chose yourself in this draft, whether you chose it before picking the project or after: the agent and model, reasoning effort, permission mode, and how each folder is worked in. If you chose an agent or model, the project's default agent, model and reasoning effort are all left out. The Task is filed in the project when you send it.
 
-If you switch to another project, its file replaces the first one's. What the first project's defaults set for the agent, model, reasoning effort and permission mode is undone, and the new project's defaults apply, again keeping your own choices. The folders change too, unless you changed them; a folder that stays keeps its worktree choice unless the new project has a default for it.
+If you switch to another project, its context replaces the first one's. What the first project's defaults set for the agent, model, reasoning effort and permission mode is undone, and the new project's defaults apply, again keeping your own choices. The folders change too, unless you changed them. A folder that stays keeps the way it's worked in if you chose it yourself. Otherwise it starts as the new project has it.
 
 **No project** removes the file and undoes the agent, model, reasoning effort and permission mode the project set. The folders stay, including a worktree choice that came from the project, and so do your own choices.
 
@@ -98,13 +103,45 @@ In a project's **Settings** tab, **New task defaults** sets what a new Task star
 | **Permission mode** | The bot's [permission mode](/settings/permissions). |
 | Each folder, by name | Whether the Task works in the local folder or a worktree, and on which branch. |
 
-Each one starts as **Last used**, which keeps whatever you used last. **Use what I used last** resets them all.
+Until you choose, the agent, model and permission mode read **Last used**, which keeps whatever you used last. A repository folder reads **New worktree from** its main branch, and a folder that isn't a repository reads **Last used**. **Reset all** puts them all back.
 
 - You can still change any of them in the composer before you send.
 - A project's defaults don't become your last used choices for other Tasks.
 - If the default model is missing, the composer says "This project's default model isn't available on this computer. Your usual choice is selected."
 - If the defaults can't be read from the computer, it says "This project's defaults couldn't be applied. Your usual choice is selected."
-- A folder choice that no longer works, such as a branch that was deleted, is skipped.
+- A folder choice that no longer works, such as a branch that was deleted, is skipped, and a repository folder starts in a new worktree from its main branch.
+
+## Main Chat
+
+A project can have one main chat, where you talk about the project. It answers questions and plans, and starts a separate Task for each piece of work. It is told not to change files itself. It works in the project's folders on its computer, not in a worktree.
+
+To start it, open the project's **Tasks** tab. In the **Main chat** box, pick a computer beside **Runs on** and an agent and model, then click **Start main chat**.
+
+To open it, click **Main chat** in the **Tasks** tab or in the [task list grouped by project](#group-open-tasks-by-project), or right-click the project in the sidebar and choose **Open main chat**.
+
+To replace it, open the project's **Settings** tab, click **Start a new one** and start it the same way. The old chat stays as an ordinary Task. **Remove from project** on the main chat leaves the project without one.
+
+### What Starts By Itself
+
+Each Task the main chat asks for shows as a card in its reply. It starts by itself when all of these are true:
+
+- **Start tasks automatically** is on in the project's **Settings** tab. It is on by default.
+- The reply answers your own message, and no Task reports back while it is being written.
+- Traycer is open and stays connected to the main chat's computer, and the reply isn't stopped or cut off.
+- The main chat has started fewer than 6 Tasks by itself in the last hour. Ones you start with **Start now** don't count.
+
+Otherwise the card says why and offers **Start now** or **Dismiss**. Started Tasks use your provider plan.
+
+### What A Started Task Gets
+
+The Task runs on the main chat's computer and is filed in the project.
+
+- Each Git folder it works in gets its own worktree and a new branch, from the branch set in the project's [new Task defaults](#new-task-defaults), or else the repository's main branch. It gets a worktree even where the default is the local folder. Uncommitted changes in your folders aren't carried over.
+- It gets a label with the project's name, and any of your labels that the main chat asks for.
+- It uses the project's [new Task defaults](#new-task-defaults) for agent, model and permission mode, and the main chat's where a default isn't set.
+- It sends the main chat a short message when it starts, when it is blocked and when it finishes.
+
+When the work is finished, [mark the Task as done](/concepts/history#close-a-task), which also covers what happens to its worktrees.
 
 ## File Existing Tasks
 
@@ -117,9 +154,13 @@ Right-click a Task's tab, or a Task in [History](/concepts/history) or in the st
 
 A filed Task shows its project's name and color in History, in the start page's task list, and on the card that appears when you hover it in the sidebar.
 
+To see where a Task works, hover it in the sidebar or open its [Session summary](/panels/session-summary): both name each folder, its worktree and its branch.
+
 ## Group Open Tasks By Project
 
 With tabs on the side, click **View options** above the task list and choose **Project** under **Group by**. Each open Task is listed under its project, and the rest under **No project**.
+
+A project's [main chat](#main-chat) comes first under it, marked with a chat icon. While its Task isn't open, a **Main chat** row opens it.
 
 In this view, a Task that finished says **Finished**, or **Failed**, until you right-click it and choose **Mark reviewed**, or it runs again. **Mark all finished as reviewed** clears them all.
 
@@ -131,7 +172,7 @@ In this view, a Task that finished says **Finished**, or **Failed**, until you r
 
 ## Export And Import
 
-To save a project to a file, open its **Settings** tab, click **Export…**, then **Export**. The file includes the instructions, notes, folder paths and new Task defaults, and a note saved from a spec, ticket, story or review keeps that title even without the task list. Turn on **Include the task list** to add the list of Tasks; they only work with the account they belong to.
+To save a project to a file, open its **Settings** tab, click **Export…**, then **Export**. The file includes the instructions, notes, folder paths and new Task defaults, and a note saved from a spec, ticket, story or review keeps that title even without the task list. Turn on **Include the task list** to add the list of Tasks; they only work with the account they belong to. The main chat isn't included.
 
 To load a file, click **+** beside **Projects** in the sidebar and choose **Import…**, or click **Import…** in the **New project** window. Importing always adds a new project, marked "(imported)" if the name is taken. A Task already filed in another project stays there. An imported project doesn't take the file's permission mode: new Tasks in it use the mode you used last. The agent, model, reasoning effort and worktree choices in the file are kept.
 
@@ -144,3 +185,4 @@ To load a file, click **+** beside **Projects** in the sidebar and choose **Impo
 | Notes in a project | 50 |
 | Instructions, and each note | 20,000 characters |
 | Tasks in a project | 2,000 |
+| Tasks a main chat starts by itself | 6 an hour |

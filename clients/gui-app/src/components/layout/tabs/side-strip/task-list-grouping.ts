@@ -11,7 +11,7 @@ import {
   type ListedTaskKind,
 } from "@/lib/epics/listed-task-kind";
 import { hostNameFromLabel } from "@/lib/host/host-name";
-import type { Project } from "@/lib/projects/project-model";
+import type { Project, ProjectMainChat } from "@/lib/projects/project-model";
 import { TASK_LIST_BADGE_COLORS } from "@traycer-clients/shared/landing-draft-intro";
 
 export { TASK_LIST_BADGE_COLORS } from "@traycer-clients/shared/landing-draft-intro";
@@ -246,6 +246,13 @@ export interface TaskListSection<
   readonly pinnedEntries: readonly Pinned[];
   /** Unpinned open rows belonging to this section, in strip order. */
   readonly rows: readonly Row[];
+  /** A project's section: its main chat, which leads it. */
+  readonly mainChat: TaskListSectionMainChat | null;
+}
+
+export interface TaskListSectionMainChat {
+  readonly project: Project;
+  readonly chat: ProjectMainChat;
 }
 
 export interface TaskListModel<
@@ -624,7 +631,8 @@ function drawnSectionsFor<
 /**
  * Each row under its task's project, a draft under the one it is bound to:
  * the active projects in the person's order, then the archived ones, then
- * "No project" for the rest. A project that holds no row has no section.
+ * "No project" for the rest. A project that holds neither a row nor, unless it
+ * is archived, a main chat has no section.
  */
 function sectionsByProject<
   Row extends TaskListGroupInput,
@@ -649,15 +657,17 @@ function sectionsByProject<
   const sectionFor = (
     key: string,
     heading: TaskListHeading,
-    projectId: string | null,
+    project: Project,
   ): readonly TaskListSection<Row, Pinned>[] => {
     const pinned = pinnedEntries.filter(
-      (entry) => projectIdOf(entry.row) === projectId,
+      (entry) => projectIdOf(entry.row) === project.id,
     );
-    const open = rows.filter((row) => projectIdOf(row) === projectId);
-    return pinned.length === 0 && open.length === 0
-      ? []
-      : [sectionOf(key, heading, pinned, open)];
+    const open = rows.filter((row) => projectIdOf(row) === project.id);
+    const mainChat =
+      project.mainChat === null ? null : { project, chat: project.mainChat };
+    const empty = pinned.length === 0 && open.length === 0;
+    if (empty && (mainChat === null || project.archived)) return [];
+    return [{ ...sectionOf(key, heading, pinned, open), mainChat }];
   };
   // A draft bound to a project that is gone has no section to stand under.
   const known = new Set(filing.projects.map((project) => project.id));
@@ -681,7 +691,7 @@ function sectionsByProject<
           color: project.color,
           archived: project.archived,
         },
-        project.id,
+        project,
       ),
     )
     .concat(
@@ -955,6 +965,7 @@ function sectionOf<
     heading,
     pinnedEntries,
     rows,
+    mainChat: null,
   };
 }
 

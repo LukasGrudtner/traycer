@@ -11,6 +11,19 @@ const computerMock = vi.hoisted(() => ({
   client: null as object | null,
 }));
 
+vi.mock("@/hooks/host/use-host-credential-refusal", () => ({
+  useHostCredentialRefusal: () => null,
+}));
+vi.mock("@/hooks/host/use-addressable-host-id", () => ({
+  useAddressableHostId: () => "mock-local",
+}));
+vi.mock("@/hooks/host/use-host-directory-list-query", () => {
+  const useHostDirectoryList = () => ({ data: [] });
+  return {
+    useHostDirectoryList,
+    useHostDirectoryListQuery: useHostDirectoryList,
+  };
+});
 vi.mock("@/hooks/providers/use-providers-list-query", () => ({
   useProvidersList: () => ({ data: { providers: scene.providers } }),
   useProvidersListForClient: (client: unknown) => ({
@@ -48,7 +61,7 @@ vi.mock("@/hooks/worktree/use-worktree-list-by-workspace-paths-query", () => ({
           worktrees: [
             {
               worktreePath: "/work/app",
-              branch: "development",
+              branch: "feature/checked-out",
               head: "abc123",
               isMain: true,
               isLocked: false,
@@ -69,7 +82,7 @@ vi.mock("@/hooks/projects/use-project-export-mutation", () => ({
   useProjectExport: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -179,7 +192,7 @@ afterEach(() => {
 });
 
 describe("a project's new task defaults", () => {
-  it("store the agent and model as they are chosen, until 'Use what I used last' clears them", async () => {
+  it("store the agent and model as they are chosen, until 'Reset all' clears them", async () => {
     const user = renderSettings();
 
     await user.click(
@@ -196,14 +209,16 @@ describe("a project's new task defaults", () => {
     });
 
     await user.keyboard("{Escape}{Escape}");
-    await user.click(
-      screen.getByRole("button", { name: "Use what I used last" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
 
     expect(storedDefaults()).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Use what I used last" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset all" })).toBeNull();
+  });
+
+  it("says a repository folder starts from the main branch until one is chosen", () => {
+    renderSettings();
+
+    expect(row("app").getByText("New worktree from development")).toBeDefined();
   });
 
   it("store a folder's worktree choice under the folder, naming the branch it starts from", async () => {
@@ -242,5 +257,57 @@ describe("a project's new task defaults", () => {
     expect(selectProject(useProjectsStore.getState(), "project-a")?.name).toBe(
       "Project A",
     );
+  });
+});
+
+describe("a project's main chat settings", () => {
+  function automatic(): HTMLElement {
+    return screen.getByRole("switch", { name: "Start tasks automatically" });
+  }
+
+  it("saves the switch as it is made", async () => {
+    const user = renderSettings();
+
+    await user.click(automatic());
+
+    expect(
+      selectProject(useProjectsStore.getState(), "project-a")
+        ?.startTasksAutomatically,
+    ).toBe(false);
+    expect(automatic().getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("cannot be changed on an archived project", () => {
+    useProjectsStore.setState({
+      projects: [projectFixture({ archived: true })],
+    });
+    renderSettings();
+
+    expect(automatic()).toHaveProperty("disabled", true);
+  });
+
+  it("says when and where the main chat was started, only while there is one", () => {
+    renderSettings();
+    expect(screen.queryByText(/^Started /)).toBeNull();
+
+    act(() => {
+      useProjectsStore.getState().setProjectMainChat({
+        projectId: "project-a",
+        mainChat: {
+          taskId: "task-main",
+          chatId: "chat-main",
+          hostId: mockLocalHostEntry.hostId,
+          startedAt: Date.UTC(2020, 2, 5, 12),
+        },
+        title: "Main chat",
+        now: 2,
+      });
+    });
+
+    expect(
+      screen.getByText(
+        "Started Mar 5, 2020 on This computer. Starting a new one keeps the old chat as an ordinary task.",
+      ),
+    ).toBeTruthy();
   });
 });

@@ -162,7 +162,7 @@ export function useEpicSweepWorktrees(): UseMutationResult<
  * slots and remembered defaults are touched - an identically-named path or
  * branch on another host still materializes there and keeps its pick.
  */
-function purgeIntentsForRemovedWorktrees(
+export function purgeIntentsForRemovedWorktrees(
   hostId: string,
   targets: ReadonlyArray<SweepTargetWorktree>,
   removedPaths: ReadonlyArray<string>,

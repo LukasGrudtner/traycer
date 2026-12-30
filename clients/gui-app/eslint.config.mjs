@@ -1810,6 +1810,10 @@ const appChromeAppWideReadExemptions = [
   // default agent, model and folder choices are read from the computer the
   // app is pointed at, so the effective host is the only right read.
   "src/components/projects/project-task-defaults-group.tsx",
+  // The project page's main chat card: the same root-level dialog. Of the
+  // computers the project has folders on it offers the one the app is pointed
+  // at first, and that one where the project has no folder.
+  "src/components/projects/project-main-chat-card.tsx",
 ];
 
 // Hook directories whose every RPC now takes the caller's client, because

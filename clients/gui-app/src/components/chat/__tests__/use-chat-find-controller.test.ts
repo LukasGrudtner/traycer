@@ -25,6 +25,9 @@ import { useTileFindStore, type TileFindAdapter } from "@/stores/tile-find";
 import { TileFindContext } from "@/components/epic-canvas/tile-find/tile-find-adapter-context";
 import { TileFindBar } from "@/components/epic-canvas/tile-find/tile-find-bar";
 import { useChatFindController } from "@/components/chat/use-chat-find-controller";
+import { ChatTranscriptProvider } from "@/components/chat/chat-transcript-context";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import {
   ChatFindForceStoreContext,
   ChatFindForceTileInstanceIdContext,
@@ -34,6 +37,7 @@ import {
 import {
   createChatCollapsibleKey,
   derivePromotedSubagentRenderId,
+  deriveStartBriefCollapsibleKey,
   serializeChatCollapsibleKey,
 } from "@/components/chat/chat-collapsible-key";
 import type { ChatMessage as ChatMessageModel } from "@/stores/composer/chat-store";
@@ -134,6 +138,7 @@ describe("useChatFindController - chain-open on reveal", () => {
 
   beforeEach(() => {
     registeredAdapter = null;
+    useProjectsStore.setState({ projects: [] });
     registersInStore = false;
     // Matches `issueFreeTimelineNavigation`'s real contract: `afterSettle`
     // fires once row landing is done and the reader has not taken over. A
@@ -238,7 +243,7 @@ describe("useChatFindController - chain-open on reveal", () => {
     } | null = null;
 
     function Wrapper(props: { readonly children: ReactNode }) {
-      return createElement(
+      const transcript = createElement(
         ChatFindForceTileInstanceIdContext.Provider,
         { value: TILE_INSTANCE_ID },
         createElement(
@@ -250,6 +255,17 @@ describe("useChatFindController - chain-open on reveal", () => {
             props.children,
           ),
         ),
+      );
+      return createElement(
+        ChatTranscriptProvider,
+        {
+          value: {
+            chatId: "find-main-chat",
+            hostId: "find-host",
+            payerHostId: "find-host",
+          },
+        },
+        transcript,
       );
     }
 
@@ -458,6 +474,57 @@ describe("useChatFindController - chain-open on reveal", () => {
     expect(ui()?.currentRequestId).toBe(searched);
     expect(ui()?.lastSnapshot).toMatchObject({ current: 0, total: 2 });
     expect(scrollToLocation).not.toHaveBeenCalled();
+  });
+
+  it("opens a start block's brief in a project's main chat", () => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          mainChat: {
+            taskId: "find-task",
+            chatId: "find-main-chat",
+            hostId: "find-host",
+            startedAt: 1,
+          },
+        }),
+      ],
+    });
+    const { getAdapter, forceStore } = renderController(
+      [
+        {
+          ...makeMessage(1, "assistant"),
+          id: "msg-assistant",
+          segments: [
+            {
+              id: "text-1",
+              kind: "text",
+              markdown: `<TRAYCER_START_TASK>\ntitle: x\n\n${UNIQUE_NEEDLE}\n</TRAYCER_START_TASK>`,
+              isStreaming: false,
+            },
+          ],
+        },
+      ],
+      TRANSCRIPT_SCOPE,
+    );
+
+    act(() => {
+      void getAdapter().search({
+        requestId: 3,
+        query: UNIQUE_NEEDLE,
+        matchCase: false,
+      });
+    });
+
+    const brief = deriveStartBriefCollapsibleKey(
+      TILE_INSTANCE_ID,
+      "text-1",
+      "start:0",
+    );
+    expect(
+      forceStore
+        .getState()
+        .forcedKeyIds.has(serializeChatCollapsibleKey(brief)),
+    ).toBe(true);
   });
 
   it("does not re-force-open on a passive reconcile of the same target", () => {

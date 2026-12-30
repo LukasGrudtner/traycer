@@ -14,6 +14,7 @@ import {
   projectFolderKey,
   type Project,
   type ProjectFolder,
+  type ProjectMainChat,
   type ProjectNote,
   type ProjectTaskDefaults,
   type ProjectsState,
@@ -109,6 +110,35 @@ export interface UnfileTaskInput {
 export interface RenameFiledTaskInput {
   readonly taskId: string;
   readonly title: string;
+  readonly now: number;
+}
+
+export interface SetProjectMainChatInput {
+  readonly projectId: string;
+  readonly mainChat: ProjectMainChat;
+  /** What its task is filed under. */
+  readonly title: string;
+  readonly now: number;
+}
+
+export interface SetProjectLabelInput {
+  readonly projectId: string;
+  readonly labelId: string;
+  readonly now: number;
+}
+
+export interface ForgetProjectMainChatInput {
+  readonly taskId: string;
+  /** `null` when the whole task is gone. */
+  readonly chatId: string | null;
+  /** The host it is gone from, or `null` for every host. */
+  readonly hostId: string | null;
+  readonly now: number;
+}
+
+export interface SetProjectStartTasksAutomaticallyInput {
+  readonly projectId: string;
+  readonly startTasksAutomatically: boolean;
   readonly now: number;
 }
 
@@ -379,6 +409,31 @@ export function fileTask(
   }));
 }
 
+/** {@link fileTask}, recording that the project's main chat started the task. */
+export function fileStartedTask(
+  state: ProjectsState,
+  input: FileTaskInput,
+): ProjectsState {
+  return changeProject(
+    fileTask(state, input),
+    input.projectId,
+    input.now,
+    (project) =>
+      project.tasks.some(
+        (task) => task.taskId === input.taskId && !task.startedByMainChat,
+      )
+        ? {
+            ...project,
+            tasks: project.tasks.map((task) =>
+              task.taskId === input.taskId
+                ? { ...task, startedByMainChat: true }
+                : task,
+            ),
+          }
+        : project,
+  );
+}
+
 export function unfileTask(
   state: ProjectsState,
   input: UnfileTaskInput,
@@ -410,6 +465,77 @@ export function renameFiledTask(
           ),
         }
       : project,
+  );
+}
+
+/**
+ * Files the chat's task in the project and makes the chat its main one, in
+ * place of any it had. The earlier chat's task stays filed.
+ */
+export function setProjectMainChat(
+  state: ProjectsState,
+  input: SetProjectMainChatInput,
+): ProjectsState {
+  const { taskId, chatId, hostId, startedAt } = input.mainChat;
+  const filed = fileTask(state, {
+    projectId: input.projectId,
+    taskId,
+    title: input.title,
+    now: input.now,
+  });
+  return changeProject(filed, input.projectId, input.now, (project) => {
+    const current = project.mainChat;
+    const unchanged =
+      current !== null &&
+      current.taskId === taskId &&
+      current.chatId === chatId &&
+      current.hostId === hostId &&
+      current.startedAt === startedAt;
+    return unchanged || mainChatAmong(input.mainChat, project.tasks) === null
+      ? project
+      : { ...project, mainChat: input.mainChat };
+  });
+}
+
+/** Remembers the task label that stands for the project. */
+export function setProjectLabel(
+  state: ProjectsState,
+  input: SetProjectLabelInput,
+): ProjectsState {
+  return changeProject(state, input.projectId, input.now, (project) =>
+    project.labelId === input.labelId
+      ? project
+      : { ...project, labelId: input.labelId },
+  );
+}
+
+/** For a main chat that was deleted. Its task, if it remains, stays filed. */
+export function forgetProjectMainChat(
+  state: ProjectsState,
+  input: ForgetProjectMainChatInput,
+): ProjectsState {
+  return changeProjectHolding(state, input.taskId, input.now, (project) => {
+    const { mainChat } = project;
+    return mainChat !== null &&
+      mainChat.taskId === input.taskId &&
+      (input.chatId === null || mainChat.chatId === input.chatId) &&
+      (input.hostId === null || mainChat.hostId === input.hostId)
+      ? { ...project, mainChat: null }
+      : project;
+  });
+}
+
+export function setProjectStartTasksAutomatically(
+  state: ProjectsState,
+  input: SetProjectStartTasksAutomaticallyInput,
+): ProjectsState {
+  return changeProject(state, input.projectId, input.now, (project) =>
+    project.startTasksAutomatically === input.startTasksAutomatically
+      ? project
+      : {
+          ...project,
+          startTasksAutomatically: input.startTasksAutomatically,
+        },
   );
 }
 

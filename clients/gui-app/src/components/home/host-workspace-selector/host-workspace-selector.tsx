@@ -21,6 +21,7 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useMemo,
+  use,
   useRef,
   useState,
   type ReactNode,
@@ -85,9 +86,9 @@ import { useWorkspaceRecordRecentWorkspace } from "@/hooks/workspace/use-workspa
 import {
   releaseAutomaticDraftProfile,
   useLandingDraftNamedHostId,
-  useLandingDraftStore,
   type LandingDraftWorkspaceSnapshot,
 } from "@/stores/home/landing-draft-store";
+import { projectFolderChoices } from "@/lib/projects/project-folder-choice";
 import { resolvePrimaryPath } from "@/lib/worktree/resolve-primary-path";
 import { locateReplaceBoundFolder } from "./locate-replace-bound-folder";
 import {
@@ -101,6 +102,14 @@ import {
   worktreeStagingKeyString,
   type WorktreeStagingKey,
 } from "@/stores/worktree/worktree-intent-staging-store";
+import {
+  keepsLandingDraftFolderList,
+  moveLandingDraftFolders,
+  noteProjectFolderPick,
+  useLandingDraftPickedFolders,
+  useLandingDraftProject,
+} from "@/stores/projects/landing-project-store";
+import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
 import {
   selectRememberedEpicIntent,
   selectWorktreeIntentMemoryBucket,
@@ -120,11 +129,6 @@ import {
   type SeedFolderContext,
 } from "@/lib/worktree/worktree-intent-seeding";
 import { useHostQueries } from "@/hooks/host/use-host-queries";
-import { projectFolderKey } from "@/lib/projects/project-model";
-import {
-  noteProjectFolderPick,
-  useLandingDraftWorktreeDefaults,
-} from "@/stores/projects/landing-project-store";
 import {
   buildDefaultBranchByPath,
   regenerateSingleWorkspaceBranchName,
@@ -545,6 +549,8 @@ export function ActiveHostWorkspaceControls(
     activeRows.listed,
     activeRows.hosts,
   );
+  // Set on a start page only, where it also names a page with no draft yet.
+  const landingDraftKey = use(LandingDraftKeyContext);
   const homeWorkspaceSource = useHomeWorkspaceSource(
     props.stagingKey,
     props.workspaceSeed,
@@ -607,14 +613,20 @@ export function ActiveHostWorkspaceControls(
     // draft on mount or react to lease-driven automatic failover.
     if (
       (hostId !== activeHostId || composerPin.selection !== hostId) &&
-      props.stagingKey.surface === "landing" &&
-      props.stagingKey.draftId !== null
+      props.stagingKey.surface === "landing"
     ) {
-      if (hostId !== activeHostId)
+      if (props.stagingKey.draftId !== null && hostId !== activeHostId)
         releaseAutomaticDraftProfile(props.stagingKey.draftId);
-      useLandingDraftStore
-        .getState()
-        .restoreDraftWorkspaceForHost(props.stagingKey.draftId, hostId);
+      // A page with no draft yet keeps its picks under its mount key.
+      const draftKey = props.stagingKey.draftId ?? landingDraftKey;
+      // Naming the computer already in use moves nothing they changed there.
+      if (
+        draftKey !== null &&
+        (hostId !== activeHostId ||
+          !keepsLandingDraftFolderList(draftKey, hostId))
+      ) {
+        moveLandingDraftFolders(draftKey, hostId);
+      }
     }
     if (composerPin.selection !== hostId) {
       composerPin.setSelection(hostId);
@@ -998,15 +1010,18 @@ function HomeWorkspaceRows(props: {
   const rowsHostId = props.activeHostId;
   const landingDraftId =
     stagingKey.surface === "landing" ? stagingKey.draftId : null;
+  // A page with no draft yet keeps its picks under its mount key.
+  const landingDraftKey = use(LandingDraftKeyContext);
+  const pickDraftKey = landingDraftId ?? landingDraftKey;
   const setFolderIntent = useCallback(
     (intent: WorktreeFolderIntent, updatedAt: number): void => {
       rememberFolderIntent(rowsHostId, intent, updatedAt);
       // The person's own choice: a project picked later leaves this folder.
-      if (landingDraftId !== null && rowsHostId !== null) {
-        noteProjectFolderPick(landingDraftId, rowsHostId, intent.workspacePath);
+      if (pickDraftKey !== null && rowsHostId !== null) {
+        noteProjectFolderPick(pickDraftKey, rowsHostId, intent.workspacePath);
       }
     },
-    [landingDraftId, rememberFolderIntent, rowsHostId],
+    [pickDraftKey, rememberFolderIntent, rowsHostId],
   );
   const folderIntentByPath = useWorktreeIntentMemoryStore(
     useCallback(
@@ -1255,16 +1270,20 @@ function HomeWorkspaceRows(props: {
     [epicIntent],
   );
 
-  // A start page in a project takes the project's choice for a folder over
-  // what is remembered for it.
-  const projectChoices = useLandingDraftWorktreeDefaults(landingDraftId);
-  const projectChoiceFor = useCallback(
-    (workspacePath: string): WorktreeFolderIntent | null => {
-      if (rowsHostId === null) return null;
-      const key = projectFolderKey(rowsHostId, workspacePath);
-      return Object.hasOwn(projectChoices, key) ? projectChoices[key] : null;
-    },
-    [projectChoices, rowsHostId],
+  // The project a Start page draft is for says how its folders start.
+  const folderProject = useLandingDraftProject(landingDraftId);
+  const pickedFolders = useLandingDraftPickedFolders(landingDraftId);
+  const projectChoicesFor = useCallback(
+    (
+      summary: WorktreeWorkspaceSummaryV15,
+    ): ReadonlyArray<WorktreeFolderIntent> =>
+      projectFolderChoices({
+        project: folderProject,
+        pickedFolders,
+        hostId: rowsHostId,
+        summary,
+      }),
+    [folderProject, pickedFolders, rowsHostId],
   );
 
   // A remembered existing-branch checkout (or a fork from a non-working-tree
@@ -1282,16 +1301,20 @@ function HomeWorkspaceRows(props: {
         if (seeded) return [];
         const currentBranch = branchForSummary(summary);
         return [
-          projectChoiceFor(summary.workspacePath),
+          ...projectChoicesFor(summary),
           epicEntryFor(summary.workspacePath) ??
             rememberedFor(summary.workspacePath),
         ].some((choice) =>
-          rememberedNeedsBranchValidation(choice, currentBranch),
+          rememberedNeedsBranchValidation(
+            choice,
+            currentBranch,
+            summary.mainBranch,
+          ),
         )
           ? [summary.workspacePath]
           : [];
       }),
-    [gitSummaries, rememberedFor, epicEntryFor, projectChoiceFor, seedIntent],
+    [gitSummaries, rememberedFor, epicEntryFor, projectChoicesFor, seedIntent],
   );
   const branchValidationQueries = useHostQueries<
     HostRpcRegistry,
@@ -1352,14 +1375,18 @@ function HomeWorkspaceRows(props: {
         ) ?? null;
       const epicEntry = epicEntryFor(summary.workspacePath);
       const remembered = rememberedFor(summary.workspacePath);
-      const projectChoice = projectChoiceFor(summary.workspacePath);
       // A seed (the source conversation's live binding) is authoritative and
       // staged verbatim, so it short-circuits the memory/default tiers AND their
       // branch-validation wait below.
+      const projectChoices = projectChoicesFor(summary);
       const needsBranches =
         seedEntry === null &&
-        [projectChoice, epicEntry ?? remembered].some((choice) =>
-          rememberedNeedsBranchValidation(choice, currentBranch),
+        [...projectChoices, epicEntry ?? remembered].some((choice) =>
+          rememberedNeedsBranchValidation(
+            choice,
+            currentBranch,
+            summary.mainBranch,
+          ),
         );
       const branches = needsBranches
         ? (branchesByValidationPath.get(summary.workspacePath) ?? null)
@@ -1368,9 +1395,9 @@ function HomeWorkspaceRows(props: {
       // valid remembered choice isn't dropped to the default on a missing list.
       if (needsBranches && branches === null) return;
       const entry = seedEntryForFolder({
-        projectChoice,
         seedFolderIntent: seedEntry,
         epicIntentEntry: epicEntry,
+        projectChoices,
         rememberedFolderIntent: remembered,
         branches,
         folder,
@@ -1380,7 +1407,7 @@ function HomeWorkspaceRows(props: {
     });
   }, [
     epicEntryFor,
-    projectChoiceFor,
+    projectChoicesFor,
     seedStageEntry,
     seedCapturedIntent,
     gitSummaries,

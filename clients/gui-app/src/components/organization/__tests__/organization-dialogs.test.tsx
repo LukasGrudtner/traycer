@@ -68,8 +68,8 @@ const state = vi.hoisted(() => {
   };
   return {
     view,
-    command: vi.fn<(action: OrganizationAction) => Promise<void>>(() =>
-      Promise.resolve(),
+    command: vi.fn<(action: OrganizationAction) => Promise<string>>(() =>
+      Promise.resolve("command-1"),
     ),
     openDialog: vi.fn<(dialog: OrganizationDialog) => void>(),
     createsTeamLabels: true,
@@ -149,7 +149,7 @@ function serveFromCloudWithOfflineComputer(): void {
 
 function resetOrganization(): void {
   state.command.mockReset();
-  state.command.mockImplementation(() => Promise.resolve());
+  state.command.mockImplementation(() => Promise.resolve("command-1"));
   state.openDialog.mockReset();
   state.createsTeamLabels = true;
   state.view.catalog = [];
@@ -408,14 +408,14 @@ describe("organization dialogs", () => {
             name: action.command.name,
           }),
         ];
-        return Promise.resolve();
+        return Promise.resolve("command-1");
       }
       if (action.kind === "labels") {
         return new Promise<void>((resolve) => {
           resolveAttach = resolve;
-        });
+        }).then(() => "command-1");
       }
-      return Promise.resolve();
+      return Promise.resolve("command-1");
     });
     const onClose = vi.fn();
     const dialog = { kind: "labels" as const, taskId: "task-1", canEdit: true };
@@ -466,7 +466,9 @@ describe("organization dialogs", () => {
       };
       const heldCreate = Promise.withResolvers<void>();
       state.command.mockImplementation((action) =>
-        action.kind === "catalog" ? heldCreate.promise : Promise.resolve(),
+        action.kind === "catalog"
+          ? heldCreate.promise.then(() => "command-1")
+          : Promise.resolve("command-1"),
       );
       const onClose = vi.fn();
       render(
@@ -501,7 +503,9 @@ describe("organization dialogs", () => {
       const user = userEvent.setup();
       state.view.taskLabels = { "task-1": { labels: [], removed: [] } };
       const heldCreate = Promise.withResolvers<void>();
-      state.command.mockReturnValueOnce(heldCreate.promise);
+      state.command.mockReturnValueOnce(
+        heldCreate.promise.then(() => "command-1"),
+      );
       render(
         <OrganizationDialogHost
           dialog={{ kind: "labels", taskId: "task-1", canEdit: true }}

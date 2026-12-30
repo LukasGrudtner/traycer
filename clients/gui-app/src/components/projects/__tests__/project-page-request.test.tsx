@@ -17,6 +17,11 @@ import { useProjectsStore } from "@/stores/projects/projects-store";
 vi.mock("@/components/projects/project-task-defaults-group", () => ({
   ProjectTaskDefaultsGroup: () => null,
 }));
+// The main chat card reads the host runtime, and is not under test.
+vi.mock("@/components/projects/project-main-chat-card", () => ({
+  ProjectMainChatCard: () => null,
+  ProjectMainChatStartControls: () => null,
+}));
 // The Tasks tab's reads of the host and the router.
 vi.mock(
   "@/hooks/epic/use-epic-get-task-contexts-query",

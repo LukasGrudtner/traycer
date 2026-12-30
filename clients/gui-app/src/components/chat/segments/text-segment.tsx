@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState, type ComponentType } from "react";
-import {
-  parseTraycerNextStepsMarkdown,
-  type TraycerNextStepsPart,
-} from "@/markdown/traycer-next-steps";
+import { parseTraycerReplyMarkdown } from "@/markdown/traycer-start-task";
+import type { TraycerNextStepsPart } from "@/markdown/traycer-next-steps";
+import { useMainChatProject } from "@/hooks/projects/use-main-chat-project";
 import { withMemberAdded } from "@/lib/immutable-set";
 import { SPOKEN_TEXT_ATTR } from "@/lib/speech/spoken-reply-dom";
 import { useOutsideConversation } from "@/components/courier/outside-conversation-context";
@@ -16,6 +15,8 @@ import {
   NextStepsActionGroup,
   type NextStepActionHandler,
 } from "./next-steps-action-group";
+import { MainChatStartTaskCard } from "./main-chat-start-task-card";
+import { StartTaskWritingView } from "./start-task-card";
 
 interface TextSegmentProps {
   findUnitId: string | null;
@@ -37,12 +38,31 @@ function nextStepOptionLockKey(blockId: string, optionId: string): string {
 }
 
 export function TextSegment(props: TextSegmentProps) {
+  return <ReplyTextSegment {...props} startTaskBlockId={null} />;
+}
+
+/**
+ * {@link TextSegment} for a turn's own reply. `startTaskBlockId` is the text
+ * block's id, so that a main chat's start blocks paint as cards; `null` for
+ * text that is not the agent's own, where a block is ordinary text.
+ */
+export function ReplyTextSegment(
+  props: TextSegmentProps & { readonly startTaskBlockId: string | null },
+) {
+  const { startTaskBlockId } = props;
+  const mainChat = useMainChatProject();
   const imageContext = props.imageContext ?? null;
   const markdownComponents =
     imageContext === null ? null : ASSISTANT_IMAGE_COMPONENTS;
+  const readStartTasks = startTaskBlockId !== null && mainChat !== null;
   const parts = useMemo(
-    () => parseTraycerNextStepsMarkdown(props.markdown, props.isStreaming),
-    [props.isStreaming, props.markdown],
+    () =>
+      parseTraycerReplyMarkdown(
+        props.markdown,
+        props.isStreaming,
+        readStartTasks,
+      ),
+    [props.isStreaming, props.markdown, readStartTasks],
   );
   const [lockedOptionKeys, setLockedOptionKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -60,18 +80,34 @@ export function TextSegment(props: TextSegmentProps) {
         {...{ [SPOKEN_TEXT_ATTR]: "" }}
         className="text-ui leading-7 text-foreground"
       >
-        {parts.map((part) => (
-          <TextSegmentPart
-            key={part.id}
-            part={part}
-            lockedOptionKeys={lockedOptionKeys}
-            isStreaming={props.isStreaming}
-            nextStepActions={props.nextStepActions}
-            onLockOption={lockOption}
-            markdownComponents={markdownComponents}
-            imageRendering={imageContext === null ? "standard" : "assistant"}
-          />
-        ))}
+        {parts.map((part) => {
+          if (part.kind === "start_task_writing") {
+            return <StartTaskWritingView key={part.id} title={part.title} />;
+          }
+          if (part.kind === "start_task") {
+            return mainChat === null || startTaskBlockId === null ? null : (
+              <MainChatStartTaskCard
+                key={part.id}
+                project={mainChat}
+                blockId={startTaskBlockId}
+                partId={part.id}
+                task={part.task}
+              />
+            );
+          }
+          return (
+            <TextSegmentPart
+              key={part.id}
+              part={part}
+              lockedOptionKeys={lockedOptionKeys}
+              isStreaming={props.isStreaming}
+              nextStepActions={props.nextStepActions}
+              onLockOption={lockOption}
+              markdownComponents={markdownComponents}
+              imageRendering={imageContext === null ? "standard" : "assistant"}
+            />
+          );
+        })}
       </div>
     </AssistantMarkdownImageProvider>
   );

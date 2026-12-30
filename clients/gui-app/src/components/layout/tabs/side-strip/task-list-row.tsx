@@ -18,6 +18,7 @@ import {
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
 import { useColumnOverlayPlacement } from "@/components/layout/column-edge-context";
 import { FAILURE_TONE } from "@/components/notifications/notification-indicator-tones";
+import { MainChatGlyph } from "@/components/projects/main-chat-label";
 import { FactoryBadge } from "@/components/task-bots/factory-badge";
 import { useCompactRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
@@ -46,6 +47,7 @@ import {
   type SideTabRowClose,
 } from "./side-tab-row";
 import { FLAGGED_FAILURE, type TaskFailures } from "./task-failures";
+import { TaskListMainChatContext } from "./task-list-main-chat-context";
 import { TaskReviewContext } from "./task-review-context";
 import { UnreadWord } from "./unread-word";
 import { useTouchPress } from "./use-touch-press";
@@ -329,8 +331,10 @@ function RowTitle(props: {
   // wider than one without: at its floor the name shows a little less text,
   // and the icon never pushes the marks out of a narrow row.
   const peopleMark = props.peopleMark && typeof props.title === "string";
+  const mainChat = use(TaskListMainChatContext) === props.row.id;
   return (
     <>
+      {mainChat ? <MainChatGlyph /> : null}
       {props.row.kind === "factory" ? (
         <FactoryBadge color={props.row.badgeColor} className={undefined} />
       ) : null}

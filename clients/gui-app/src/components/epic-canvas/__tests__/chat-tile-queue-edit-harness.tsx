@@ -77,6 +77,11 @@ import {
   tileSlashLookups,
 } from "./chat-tile-queue-edit-captures";
 import { NO_FILES } from "@/lib/composer/message-files";
+import type { Message } from "@traycer/protocol/persistence/epic/schemas";
+import {
+  OrganizationContext,
+  type OrganizationContextValue,
+} from "@/hooks/organization/organization-context";
 
 /** Classic chats always expose the queue. Bot chats expose it in Detailed view. */
 const classicChat = vi.hoisted(() => ({ forced: false }));
@@ -303,6 +308,10 @@ export const hostState: {
   spokenSendSupported: boolean;
   /** How long the chat's host takes to send its first snapshot. */
   firstSnapshotAfterMs: number;
+  /** The snapshot's transcript in place of the chat's usual one. */
+  transcript: ReadonlyArray<Message> | null;
+  /** The person's organization around the tile; `null` for no view of it. */
+  organization: OrganizationContextValue | null;
 } = {
   turnRunning: true,
   shells: [],
@@ -317,6 +326,8 @@ export const hostState: {
   deferredTriggerSupported: false,
   spokenSendSupported: false,
   firstSnapshotAfterMs: 0,
+  transcript: null,
+  organization: null,
 };
 
 export function emitChatSnapshot(
@@ -345,26 +356,28 @@ export function emitChatSnapshot(
         activeSessionChain: null,
         claudePendingWakes: [],
         messages: [
-          {
-            role: "user",
-            messageId: "message-1",
-            sender: { type: "user", userId: hostState.firstSenderUserId },
-            message: {
-              kind: "user",
-              content: {
-                type: "doc",
-                content: [
-                  {
-                    type: "paragraph",
-                    content: [{ type: "text", text: "Host chat content" }],
-                  },
-                ],
+          ...(hostState.transcript ?? [
+            {
+              role: "user" as const,
+              messageId: "message-1",
+              sender: { type: "user", userId: hostState.firstSenderUserId },
+              message: {
+                kind: "user",
+                content: {
+                  type: "doc",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [{ type: "text", text: "Host chat content" }],
+                    },
+                  ],
+                },
+                browserAnnotations: [],
               },
-              browserAnnotations: [],
+              timestamp: 1,
+              sessionAnchor: null,
             },
-            timestamp: 1,
-            sessionAnchor: null,
-          },
+          ]),
           ...hostState.begunQueuedMessageIds.map((messageId) => ({
             role: "user" as const,
             messageId,
@@ -592,6 +605,8 @@ export function resetQueueEditTileTest(): void {
   hostState.deferredTriggerSupported = false;
   hostState.spokenSendSupported = false;
   hostState.firstSnapshotAfterMs = 0;
+  hostState.transcript = null;
+  hostState.organization = null;
   classicChat.forced = false;
   useWorktreeIntentStagingStore.getState().resetForTests();
   hostState.turnRunning = true;
@@ -704,17 +719,19 @@ function renderChatTileIn(
       <QueryClientProvider client={queryClient}>
         <RunnerHostProvider runnerHost={runnerHost}>
           <TooltipProvider>
-            {session === null ? (
-              <TestEpicSessionWrapper epicId={EPIC_ID}>
-                {prewarm ? prewarm(tile()) : tile()}
-                <ChangeHostDialogMount tabId="tab-queue-edit-steer" />
-              </TestEpicSessionWrapper>
-            ) : (
-              <EpicSessionContext value={session}>
-                {tile()}
-                <ChangeHostDialogMount tabId="tab-queue-edit-steer" />
-              </EpicSessionContext>
-            )}
+            <OrganizationContext value={hostState.organization}>
+              {session === null ? (
+                <TestEpicSessionWrapper epicId={EPIC_ID}>
+                  {prewarm ? prewarm(tile()) : tile()}
+                  <ChangeHostDialogMount tabId="tab-queue-edit-steer" />
+                </TestEpicSessionWrapper>
+              ) : (
+                <EpicSessionContext value={session}>
+                  {tile()}
+                  <ChangeHostDialogMount tabId="tab-queue-edit-steer" />
+                </EpicSessionContext>
+              )}
+            </OrganizationContext>
           </TooltipProvider>
         </RunnerHostProvider>
       </QueryClientProvider>

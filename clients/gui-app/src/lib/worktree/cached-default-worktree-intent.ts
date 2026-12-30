@@ -5,16 +5,25 @@ import type {
 } from "@traycer/protocol/host/worktree-schemas";
 import type { HostRpcRegistry } from "@/lib/host";
 import { hostQueryKeys } from "@/lib/query-keys";
-import type { LandingDraftWorkspaceSnapshot } from "@/stores/home/landing-draft-store";
+import {
+  landingDraftProjectBinding,
+  useLandingDraftStore,
+  type LandingDraftWorkspaceSnapshot,
+} from "@/stores/home/landing-draft-store";
+import { projectFolderChoices } from "@/lib/projects/project-folder-choice";
+import {
+  selectProject,
+  useProjectsStore,
+} from "@/stores/projects/projects-store";
 import { useSettingsStore } from "@/stores/settings/settings-store";
 import { resolvePrimaryPath } from "./resolve-primary-path";
-import {
-  buildDefaultBranchByPath,
-  EMPTY_DEFAULT_BRANCH,
-} from "./default-branch-name";
+import { buildDefaultBranchByPath } from "./default-branch-name";
 import {
   defaultFolderIntent,
+  mainCheckoutBranch,
   mainCheckoutHasCommit,
+  resolveProjectFolderIntent,
+  type SeedFolderContext,
 } from "./worktree-intent-seeding";
 
 /** This host's cached folder summaries for `workspace`, by folder. */
@@ -59,59 +68,75 @@ export function cachedFolderSummariesSettled(
   );
 }
 
-/** Derive the landing launch's unstaged default from this host's cached summaries. */
+/**
+ * The worktree choices for the folders the picker has yet to stage, from this
+ * host's cached summaries: what the draft's project says, or else a new
+ * worktree off the working tree.
+ */
 export function readCachedDefaultWorktreeIntent(
   queryClient: QueryClient,
   hostId: string | null,
   workspace: LandingDraftWorkspaceSnapshot,
+  draftId: string | null,
 ): WorktreeIntent | null {
   const summariesByPath = cachedSummariesByPath(queryClient, hostId, workspace);
-  const worktreeDefaults = workspace.folders.flatMap((workspacePath) => {
+  const summaries = workspace.folders.flatMap((workspacePath) => {
     const summary = summariesByPath.get(workspacePath);
-    if (
-      summary === undefined ||
+    return summary === undefined ||
       summary.resolvedAt === null ||
       !summary.isGitRepo
-    ) {
-      return [];
-    }
-    const currentBranch = branchForCachedSummary(summary);
-    // A detached HEAD or a branch with no commit has no fork source: no default.
-    return currentBranch === null || !mainCheckoutHasCommit(summary)
       ? []
-      : [{ summary, currentBranch }];
+      : [summary];
   });
-  if (worktreeDefaults.length === 0) return null;
+  if (summaries.length === 0) return null;
 
+  const binding = landingDraftProjectBinding(
+    useLandingDraftStore.getState(),
+    draftId,
+  );
+  const projectId = binding?.projectId ?? null;
+  const project =
+    projectId === null
+      ? null
+      : selectProject(useProjectsStore.getState(), projectId);
   const defaultBranchByPath = buildDefaultBranchByPath(
-    worktreeDefaults.map((entry) => entry.summary),
-    worktreeDefaults.length > 1,
+    summaries,
+    summaries.length > 1,
     useSettingsStore.getState().worktreeBranchPrefix,
   );
   const primaryPath = resolvePrimaryPath(
     workspace.folders,
     workspace.primaryPath,
   );
-  return {
-    entries: worktreeDefaults.map(({ summary, currentBranch }) =>
-      defaultFolderIntent({
-        workspacePath: summary.workspacePath,
-        repoIdentifier: summary.repoIdentifier,
-        isPrimary: summary.workspacePath === primaryPath,
-        isGitRepo: true,
-        hasCommit: true,
-        currentBranch,
-        defaultNewBranchName: (
-          defaultBranchByPath[summary.workspacePath] ?? EMPTY_DEFAULT_BRANCH
-        ).name,
+  const entries = summaries.flatMap((summary) => {
+    const currentBranch = mainCheckoutBranch(summary);
+    const hasCommit = mainCheckoutHasCommit(summary);
+    const folder: SeedFolderContext = {
+      workspacePath: summary.workspacePath,
+      repoIdentifier: summary.repoIdentifier,
+      isPrimary: summary.workspacePath === primaryPath,
+      isGitRepo: true,
+      hasCommit,
+      currentBranch,
+      defaultNewBranchName: defaultBranchByPath[summary.workspacePath].name,
+      summary,
+    };
+    // No branch list here: a choice that needs one falls to the default.
+    const chosen = resolveProjectFolderIntent({
+      choices: projectFolderChoices({
+        project,
+        pickedFolders: binding?.picked.folders ?? [],
+        hostId,
+        summary,
       }),
-    ),
-  };
-}
-
-function branchForCachedSummary(
-  summary: WorktreeWorkspaceSummaryV14,
-): string | null {
-  const mainEntry = summary.worktrees.find((worktree) => worktree.isMain);
-  return mainEntry?.branch ?? summary.mainBranch ?? null;
+      branches: null,
+      folder,
+    });
+    if (chosen !== null) return [chosen];
+    // A detached HEAD or a branch with no commit has no fork source: no default.
+    return currentBranch === null || !hasCommit
+      ? []
+      : [defaultFolderIntent(folder)];
+  });
+  return entries.length === 0 ? null : { entries };
 }

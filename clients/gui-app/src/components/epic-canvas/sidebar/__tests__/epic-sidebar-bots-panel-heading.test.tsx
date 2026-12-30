@@ -130,6 +130,11 @@ vi.mock("@/hooks/chats/use-cloud-chat-queries", async (original) => ({
 const teammateRows = vi.hoisted(() => ({
   value: [] as ReadonlyArray<CloudChatSummaryV13>,
 }));
+// The Session summary's directories read the host runtime, and are not under test.
+vi.mock("@/components/session-summary/task-workspace-summary", () => ({
+  TaskWorkspaceSummary: () => null,
+}));
+
 vi.mock("@/hooks/epics/use-collaborator-display-name", () => ({
   useCollaboratorDisplayName: () => "Dana",
 }));

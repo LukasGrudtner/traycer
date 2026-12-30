@@ -127,6 +127,8 @@ To continue a closed Task, choose **Reopen** in any of the same places. That rem
 
 A Task that isn't in the cloud yet can't be closed. On a team Task, your team sees the label.
 
+Marking a Task the main chat started as done also deletes its worktrees when nothing can be lost: no uncommitted changes, every commit merged or pushed, no submodules, and no program running there. Otherwise Traycer asks first. A done Task that still has a worktree shows **Worktree kept** in its project's **Done** fold, where **Delete worktree…** deletes it. To write in a Task again after its worktree is deleted, pick another folder. Branches are not deleted. Reopening doesn't bring back a deleted worktree, and dismissing a Task deletes none.
+
 ### Delete Tasks
 
 Deleting asks for confirmation and can't be undone. Traycer looks for worktrees on the host it's connected to. **Remove local worktrees too?** lists only idle worktrees that belong exclusively to the Tasks you're deleting.

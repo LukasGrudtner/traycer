@@ -104,6 +104,7 @@ export function readLandingWorkspaceContext(
           queryClient,
           hostId,
           activeDraft.workspace,
+          exactDraftId,
         ),
       ),
       workspaceFolderInfoByPath: activeDraft.workspace.folderInfoByPath,
@@ -135,7 +136,12 @@ export function readLandingWorkspaceContext(
     ...canonicalLaunchWorkspace(
       globalWorkspace,
       stagedWorktreeIntent,
-      readCachedDefaultWorktreeIntent(queryClient, hostId, globalWorkspace),
+      readCachedDefaultWorktreeIntent(
+        queryClient,
+        hostId,
+        globalWorkspace,
+        null,
+      ),
     ),
     workspaceFolderInfoByPath: globalBucket.folderInfoByPath,
     folderSummariesSettled: cachedFolderSummariesSettled(

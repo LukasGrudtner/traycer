@@ -166,6 +166,8 @@ import {
 } from "@/components/chat/composer/composer-composition";
 import { ChatSandboxFooter } from "@/components/chat/chat-sandbox-footer";
 import { reportSentChatMessage } from "@/components/share-on-x/sent-messages";
+import { keepingMainChatRole } from "@/lib/composer/added-blocks";
+import { useMainChatSendContent } from "@/hooks/projects/use-main-chat-send-content";
 import { useChatSandboxState } from "@/hooks/sandboxes/use-chat-sandbox-state";
 import {
   useChatSandboxStart,
@@ -8042,6 +8044,7 @@ function useChatTileSessionViewModel(
     [currentEpicId, tileMaySubmit, node.id],
   );
 
+  const mainChatSendContent = useMainChatSendContent(currentEpicId, node.id);
   const dispatchUserSend = useCallback(
     (
       input: ChatComposerSubmitInput,
@@ -8050,29 +8053,31 @@ function useChatTileSessionViewModel(
       if (!canAct) return false;
       if (profile === null) return false;
       if (parked === null && !maySubmit(input, profile.userId)) return false;
-      const content = sendableOrTold(input.content, input.files);
+      // Read whole from the store rather than the tile's `useShallow`
+      // selection. The transcript window changes on every windowed frame, so
+      // subscribing the tile to it would widen a hot render path for a value
+      // only this handler reads - and reading it at SUBMIT time is what the
+      // question is about anyway.
+      const titleState = handle.store.getState();
+      const outgoing = mainChatSendContent(input.content, titleState);
+      const content = sendableOrTold(outgoing.content, input.files);
       if (content === null) return false;
       const sender: UserMessageSender = {
         type: "user",
         userId: profile.userId,
       };
       const expectedTitle = state.chat?.title ?? node.name;
-      // Read whole from the store rather than from the tile's `useShallow`
-      // selection. The transcript window changes on every windowed frame, so
-      // subscribing the tile to it would widen a hot render path for a value
-      // only this handler reads - and reading it at SUBMIT time is what the
-      // question is about anyway.
-      const titleState = handle.store.getState();
-      const shouldMarkTitlePending = shouldGenerateChatTitleForSubmittedMessage(
-        {
+      // The main chat was named when it started, so no title is awaited.
+      const shouldMarkTitlePending =
+        !outgoing.isMainChat &&
+        shouldGenerateChatTitleForSubmittedMessage({
           chat: titleState.chat,
           messages: titleState.messages,
           pendingUserMessages: titleState.pendingUserMessages,
           transcriptWindow: titleState.transcriptWindow,
           transcriptDerived: titleState.transcriptDerived,
           content: input.content,
-        },
-      );
+        });
       const sent = chatActions.sendMessage({
         desktopAttempt: input.desktopAttempt,
         submittedAt: parked === null ? input.submittedAt : undefined,
@@ -8105,6 +8110,7 @@ function useChatTileSessionViewModel(
       canAct,
       chatActions,
       handle.store,
+      mainChatSendContent,
       maySubmit,
       node.id,
       node.name,
@@ -8424,7 +8430,13 @@ function useChatTileSessionViewModel(
       const rebind =
         judgeGatedSend(STAGED_SEND_FOLDERS)?.commitsRebind === true;
       if (rebind && sandboxSleeps) onStartSandbox?.("send");
-      const held = !rebind && submitBoundSandboxMessage(submit);
+      const held =
+        !rebind &&
+        submitBoundSandboxMessage({
+          ...submit,
+          content: mainChatSendContent(submit.content, handle.store.getState())
+            .content,
+        });
       if (!held && source === "deferred-action")
         toast("Message not sent. Try again.");
       return held;
@@ -8433,6 +8445,8 @@ function useChatTileSessionViewModel(
       evictedSend?.awaitingAck,
       judgeGatedSend,
       maySendToSandbox,
+      handle.store,
+      mainChatSendContent,
       onStartSandbox,
       reconnectingQueue,
       sandboxSleeps,
@@ -8749,10 +8763,15 @@ function useChatTileSessionViewModel(
         return submitThroughRebindGate({
           submit: input,
           dispatch: (message) => {
-            const content = sendableOrTold(
+            const edited =
               replyQuote === null
                 ? message.content
-                : withHeldReplyQuote(replyQuote, message.content),
+                : withHeldReplyQuote(replyQuote, message.content);
+            // Around the quote: the role block has to stay where it is read.
+            const content = sendableOrTold(
+              editingQueueItem === null
+                ? edited
+                : keepingMainChatRole(edited, editingQueueItem.message.content),
               message.files,
             );
             if (content === null) return false;
@@ -8809,6 +8828,7 @@ function useChatTileSessionViewModel(
       activeEditingMessageId,
       uiState.queueEditReplyQuote,
       uiState.queueEditSessionId,
+      editingQueueItem,
       props.restingSandbox,
       submitHeldMessage,
       submitOrdinaryMessage,

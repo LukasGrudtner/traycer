@@ -23,6 +23,7 @@ import {
   customLabel,
   type OrganizationAccount,
 } from "@/hooks/organization/__tests__/organization-account-fixture";
+import { HostRuntimeTestProvider } from "@/lib/host/__tests__/host-runtime-test-provider";
 import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 
@@ -112,9 +113,11 @@ function renderTab(
 ): void {
   const project = file(titles);
   render(
-    <organization.Provider>
-      <ProjectTasksTab project={project} onNewTask={onNewTask} />
-    </organization.Provider>,
+    <HostRuntimeTestProvider>
+      <organization.Provider>
+        <ProjectTasksTab project={project} onNewTask={onNewTask} />
+      </organization.Provider>
+    </HostRuntimeTestProvider>,
   );
 }
 
@@ -171,6 +174,34 @@ describe("a project's done tasks", () => {
     ).toEqual(["a"]);
   });
 
+  it("leave a done main chat first in the list, marked done", () => {
+    const organization = account(["a", "b"]);
+    const project = {
+      ...file(["b", "c", "a"]),
+      mainChat: {
+        taskId: "a",
+        chatId: "chat-a",
+        hostId: "host-a",
+        startedAt: 1,
+      },
+    };
+    render(
+      <HostRuntimeTestProvider>
+        <organization.Provider>
+          <ProjectTasksTab project={project} onNewTask={() => undefined} />
+        </organization.Provider>
+      </HostRuntimeTestProvider>,
+    );
+
+    expect(titlesIn("Tasks")).toEqual(["Main chat", "c"]);
+    expect(
+      within(screen.getByRole("button", { name: /^Main chat/ })).getByText(
+        "Done",
+      ),
+    ).toBeTruthy();
+    expect(fold()?.textContent).toBe("Done1");
+  });
+
   it("draw no fold when there are none", () => {
     renderTab(account([]), ["a"], () => undefined);
 
@@ -205,9 +236,11 @@ describe("a project's done tasks", () => {
     host.tasksById.delete("unanswered");
 
     render(
-      <organization.Provider>
-        <ProjectTasksTab project={project} onNewTask={() => undefined} />
-      </organization.Provider>,
+      <HostRuntimeTestProvider>
+        <organization.Provider>
+          <ProjectTasksTab project={project} onNewTask={() => undefined} />
+        </organization.Provider>
+      </HostRuntimeTestProvider>,
     );
 
     expect(titlesIn("Tasks")).toEqual([

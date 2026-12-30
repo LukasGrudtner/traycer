@@ -91,8 +91,8 @@ const state = vi.hoisted(() => {
   };
   return {
     supported: true,
-    command: vi.fn<(action: OrganizationCommandAction) => Promise<void>>(() =>
-      Promise.resolve(),
+    command: vi.fn<(action: OrganizationCommandAction) => Promise<string>>(() =>
+      Promise.resolve("command-1"),
     ),
     openDialog: vi.fn<(dialog: OrganizationDialog) => void>(),
     register: vi.fn(
@@ -377,7 +377,7 @@ function hostTakesCommands(): void {
   state.command.mockImplementation((action) => {
     const current = viewSource.readView();
     if (current !== undefined) viewSource.publish(viewAfter(current, action));
-    return Promise.resolve();
+    return Promise.resolve("command-1");
   });
 }
 
@@ -387,7 +387,7 @@ function holdNextCommand(): () => Promise<void> {
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  state.command.mockImplementationOnce(() => held);
+  state.command.mockImplementationOnce(() => held.then(() => "command-1"));
   return async () => {
     await act(async () => {
       release();
@@ -448,7 +448,7 @@ function render(ui: ReactNode, initial: OrganizationDialog | null) {
 
 beforeEach(() => {
   state.command.mockReset();
-  state.command.mockImplementation(() => Promise.resolve());
+  state.command.mockImplementation(() => Promise.resolve("command-1"));
   state.openDialog.mockReset();
   state.supported = true;
   state.setTaskKind.mockReset();
@@ -985,6 +985,7 @@ describe("the Labels panel in a task's menu", () => {
         const current = viewSource.readView();
         if (current !== undefined)
           viewSource.publish(viewAfter(current, action));
+        return "command-1";
       });
       const user = openPanel(EDITOR);
       const form = await openNewLabelEditor(user);
@@ -1102,7 +1103,7 @@ describe("the Labels panel in a task's menu", () => {
         const current = viewSource.readView();
         if (current !== undefined)
           viewSource.publish(viewAfter(current, action));
-        return Promise.resolve();
+        return Promise.resolve("command-1");
       });
       const user = openPanel(EDITOR);
       const form = await openNewLabelEditor(user);

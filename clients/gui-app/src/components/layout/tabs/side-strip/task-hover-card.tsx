@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { TaskRequestsSummary } from "@/components/session-summary/task-requests-summary";
+import { TaskWorkspaceSummary } from "@/components/session-summary/task-workspace-summary";
 import { ThreadGlyph } from "@/components/task-bots/thread-glyph";
 import { useStore } from "zustand";
 import { TaskCardStatus } from "./task-card-status";
@@ -506,6 +507,9 @@ function TaskCardViewBody(props: TaskCardViewProps): ReactNode {
         beforeOpen={task.onOpen}
         whenUnknown={null}
       />
+      <div className="ps-3 pe-3 pb-1 empty:hidden">
+        <TaskWorkspaceSummary epicId={task.id} hostId={task.servingHostId} />
+      </div>
       {bots.length === 0 ? (
         <CardNoBots loading={props.loading} unavailable={props.unavailable} />
       ) : null}

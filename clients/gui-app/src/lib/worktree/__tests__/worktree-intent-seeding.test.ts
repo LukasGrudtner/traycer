@@ -232,25 +232,39 @@ describe("mainCheckoutHasCommit", () => {
 
 describe("rememberedNeedsBranchValidation", () => {
   it("is false for null / local / import / new-off-working-tree", () => {
-    expect(rememberedNeedsBranchValidation(null, "main")).toBe(false);
-    expect(rememberedNeedsBranchValidation(rememberedLocal, "main")).toBe(
+    expect(rememberedNeedsBranchValidation(null, "main", null)).toBe(false);
+    expect(rememberedNeedsBranchValidation(rememberedLocal, "main", null)).toBe(
       false,
     );
     expect(
-      rememberedNeedsBranchValidation(rememberedImport("/wt"), "main"),
+      rememberedNeedsBranchValidation(rememberedImport("/wt"), "main", null),
     ).toBe(false);
-    expect(rememberedNeedsBranchValidation(rememberedNew("main"), "main")).toBe(
-      false,
-    );
+    expect(
+      rememberedNeedsBranchValidation(rememberedNew("main"), "main", null),
+    ).toBe(false);
   });
 
   it("is true for an existing-branch checkout or a non-working-tree fork source", () => {
     expect(
-      rememberedNeedsBranchValidation(rememberedExisting("feat/y"), "main"),
+      rememberedNeedsBranchValidation(
+        rememberedExisting("feat/y"),
+        "main",
+        null,
+      ),
     ).toBe(true);
     expect(
-      rememberedNeedsBranchValidation(rememberedNew("develop"), "main"),
+      rememberedNeedsBranchValidation(rememberedNew("develop"), "main", null),
     ).toBe(true);
+  });
+
+  it("needs no list for a fork from the repository's main branch", () => {
+    expect(
+      rememberedNeedsBranchValidation(
+        rememberedNew("develop"),
+        "main",
+        "develop",
+      ),
+    ).toBe(false);
   });
 });
 
@@ -396,9 +410,9 @@ describe("seedEntryForFolder", () => {
     const seed = rememberedImport("/a/.worktrees/feature");
     expect(
       seedEntryForFolder({
-        projectChoice: null,
         seedFolderIntent: seed,
         epicIntentEntry: rememberedExisting("from-epic"),
+        projectChoices: [],
         rememberedFolderIntent: rememberedLocal,
         branches: null,
         folder: folderContext({}),
@@ -410,9 +424,9 @@ describe("seedEntryForFolder", () => {
   it("never overwrites a folder the user already staged", () => {
     expect(
       seedEntryForFolder({
-        projectChoice: null,
         seedFolderIntent: null,
         epicIntentEntry: null,
+        projectChoices: [],
         rememberedFolderIntent: rememberedLocal,
         branches: [],
         folder: folderContext({}),
@@ -424,9 +438,9 @@ describe("seedEntryForFolder", () => {
   it("replays a valid per-epic entry, beating per-folder memory and the default", () => {
     const epicEntry = rememberedExisting("from-epic");
     const result = seedEntryForFolder({
-      projectChoice: null,
       seedFolderIntent: null,
       epicIntentEntry: epicEntry,
+      projectChoices: [],
       rememberedFolderIntent: rememberedLocal,
       // The existing branch still exists on disk, so the epic pick is valid.
       branches: [branch("from-epic")],
@@ -444,9 +458,9 @@ describe("seedEntryForFolder", () => {
     // must fall back to a fresh worktree rather than stage a pick that fails at
     // worktree.create (the per-epic tier is validated like the per-folder tier).
     const entry = seedEntryForFolder({
-      projectChoice: null,
       seedFolderIntent: null,
       epicIntentEntry: rememberedExisting("gone-from-epic"),
+      projectChoices: [],
       rememberedFolderIntent: null,
       branches: [branch("main")],
       folder: folderContext({ defaultNewBranchName: "traycer/fallback" }),
@@ -461,9 +475,9 @@ describe("seedEntryForFolder", () => {
   it("replays a valid per-folder memory over the default", () => {
     expect(
       seedEntryForFolder({
-        projectChoice: null,
         seedFolderIntent: null,
         epicIntentEntry: null,
+        projectChoices: [],
         rememberedFolderIntent: rememberedLocal,
         branches: [],
         folder: folderContext({}),
@@ -475,9 +489,9 @@ describe("seedEntryForFolder", () => {
   it("falls back to a new worktree off the working tree when the memory is invalid", () => {
     // Remembered an existing-branch checkout that no longer exists.
     const entry = seedEntryForFolder({
-      projectChoice: null,
       seedFolderIntent: null,
       epicIntentEntry: null,
+      projectChoices: [],
       rememberedFolderIntent: rememberedExisting("gone"),
       branches: [branch("main")],
       folder: folderContext({ defaultNewBranchName: "traycer/fallback" }),
@@ -492,9 +506,9 @@ describe("seedEntryForFolder", () => {
 
   it("defaults to a new worktree off the working tree when nothing is remembered", () => {
     const entry = seedEntryForFolder({
-      projectChoice: null,
       seedFolderIntent: null,
       epicIntentEntry: null,
+      projectChoices: [],
       rememberedFolderIntent: null,
       branches: [],
       folder: folderContext({}),
@@ -510,9 +524,9 @@ describe("seedEntryForFolder", () => {
     });
     expect(
       seedEntryForFolder({
-        projectChoice: null,
         seedFolderIntent: null,
         epicIntentEntry: null,
+        projectChoices: [],
         rememberedFolderIntent: null,
         branches: [],
         folder: folderContext({
@@ -539,9 +553,9 @@ describe("seedEntryForFolder", () => {
     it("seeds local over a remembered per-epic worktree forked from the unborn branch", () => {
       expect(
         seedEntryForFolder({
-          projectChoice: null,
           seedFolderIntent: null,
           epicIntentEntry: rememberedNew("dev"),
+          projectChoices: [],
           rememberedFolderIntent: null,
           branches: [],
           folder: unbornFolder,
@@ -553,9 +567,9 @@ describe("seedEntryForFolder", () => {
     it("seeds local over a remembered per-folder worktree forked from the unborn branch", () => {
       expect(
         seedEntryForFolder({
-          projectChoice: null,
           seedFolderIntent: null,
           epicIntentEntry: null,
+          projectChoices: [],
           rememberedFolderIntent: rememberedNew("dev"),
           branches: [],
           folder: unbornFolder,
@@ -566,9 +580,9 @@ describe("seedEntryForFolder", () => {
 
     it("still replays a remembered fork from a different branch that has commits", () => {
       const entry = seedEntryForFolder({
-        projectChoice: null,
         seedFolderIntent: null,
         epicIntentEntry: null,
+        projectChoices: [],
         rememberedFolderIntent: rememberedNew("release"),
         branches: [branch("release")],
         folder: unbornFolder,
@@ -588,9 +602,9 @@ describe("seedEntryForFolder", () => {
   it("defaults a non-git folder to local", () => {
     expect(
       seedEntryForFolder({
-        projectChoice: null,
         seedFolderIntent: null,
         epicIntentEntry: null,
+        projectChoices: [],
         rememberedFolderIntent: null,
         branches: [],
         folder: folderContext({
@@ -633,9 +647,10 @@ describe("seedEntryForFolder with a project's choice", () => {
     isPrimary: true,
     worktreePath,
   });
+  const chosen = imported("/trees/a");
   const input = {
     seedFolderIntent: null,
-    projectChoice: imported("/trees/a"),
+    projectChoices: [chosen],
     epicIntentEntry: local,
     rememberedFolderIntent: local,
     branches: [],
@@ -657,8 +672,17 @@ describe("seedEntryForFolder with a project's choice", () => {
     expect(
       seedEntryForFolder({
         ...input,
-        projectChoice: imported("/trees/gone"),
+        projectChoices: [rememberedImport("/trees/gone")],
       }),
-    ).toEqual(seedEntryForFolder({ ...input, projectChoice: null }));
+    ).toEqual(seedEntryForFolder({ ...input, projectChoices: [] }));
+  });
+
+  it("takes its next choice before the folder's memory", () => {
+    expect(
+      seedEntryForFolder({
+        ...input,
+        projectChoices: [rememberedImport("/trees/gone"), chosen],
+      }),
+    ).toEqual(chosen);
   });
 });

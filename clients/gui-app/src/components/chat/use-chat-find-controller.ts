@@ -1,4 +1,5 @@
 import { announceChatTimelineReveal } from "@/components/chat/chat-timeline-follow-latch";
+import { useMainChatProject } from "@/hooks/projects/use-main-chat-project";
 import {
   buildChatFindRows,
   buildSubagentChatFindRows,
@@ -251,6 +252,11 @@ export function useChatFindController(
   // Read lazily by the adapter's suppliers, like `messagesRef`, so opening a
   // card does not re-register the adapter; the scope effect below keeps it.
   const openSubagentIdRef = useRef(openSubagentId);
+  const mainChatRef = useRef(false);
+  const mainChat = useMainChatProject() !== null;
+  useLayoutEffect(() => {
+    mainChatRef.current = mainChat;
+  }, [mainChat]);
 
   // One per transcript, outliving every adapter registration: the index query
   // subscribes to it before any adapter exists.
@@ -819,6 +825,7 @@ export function useChatFindController(
             queuePauseReasonProtocolSupported:
               latestRef.current.queuePauseReasonSupport,
             splitLongTurns,
+            mainChat: mainChatRef.current,
             drawnReplyQuote: latestRef.current.drawnReplyQuote,
             isBotConversationRow: latestRef.current.isBotConversationRow,
             ...reading,

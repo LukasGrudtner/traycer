@@ -10,6 +10,7 @@ import {
 import { setCourierDetailedView } from "@/stores/courier/courier-detailed-view-store";
 import {
   act,
+  cleanup,
   fireEvent,
   screen,
   waitFor,
@@ -42,6 +43,7 @@ import {
   renderPausedRowInBotChat,
   LOCAL_FOLDER,
   cleanUpQueueEditTileTest,
+  emitChatSnapshot,
   renderChatTile,
   waitForChatTileLoaded,
 } from "./chat-tile-queue-edit-harness";
@@ -50,6 +52,56 @@ import {
   projectTileChatAs,
 } from "./chat-tile-side-chat-support";
 import { NO_FILES } from "@/lib/composer/message-files";
+import { HostClient } from "@traycer-clients/shared/host-client/host-client";
+import { MockHostMessenger } from "@traycer-clients/shared/host-client/mock/mock-host-messenger";
+import {
+  hostRpcRegistry,
+  type HostRpcRegistry,
+} from "@traycer/protocol/host/index";
+import type { ChatQueuedPromptItem } from "@traycer/protocol/host/agent/gui/subscribe";
+import type { Message } from "@traycer/protocol/persistence/epic/schemas";
+import type { LabelDefinition } from "@traycer/protocol/host/organization/schemas";
+import type { JsonContent } from "@traycer/protocol/common/registry";
+import { organizationViewSource } from "@/__tests__/organization-view-source";
+import type { OrganizationContextValue } from "@/hooks/organization/organization-context";
+import {
+  splitAddedBlocks,
+  withAddedBlocks,
+  withMainChatRoleBlock,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
+import { oldProjectContextBlock } from "@/lib/projects/__tests__/project-context-fixtures";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { buildMainChatRoleBlock } from "@/lib/projects/main-chat-role";
+import type { Project } from "@/lib/projects/project-model";
+import { __getChatSessionRegistryForTests } from "@/lib/registries/chat-session-registry";
+import { chatDraftKey } from "@/lib/drafts/chat-draft-address";
+import { useComposerDraftStore } from "@/stores/composer/composer-draft-store";
+import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
+
+const FIRST_TRANSCRIPT: ReadonlyArray<Message> = [
+  {
+    role: "user",
+    messageId: "message-1",
+    sender: { type: "user", userId: "owner-1" },
+    message: {
+      kind: "user",
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Host chat content" }],
+          },
+        ],
+      },
+      browserAnnotations: [],
+    },
+    timestamp: 1,
+    sessionAnchor: null,
+  },
+];
 
 function unrelatedCreateChatError(): HostRpcError {
   return new HostRpcError({
@@ -745,4 +797,595 @@ describe("chat-tile composer folders while a queued message is edited", () => {
       expect.objectContaining({ kind: "local", workspacePath: PROJECT_PATH }),
     ]);
   });
+});
+
+/**
+ * A project's main chat: what a send from the real tile puts on the wire. The
+ * role is read back off the sent frame, never off the hook.
+ */
+describe("chat-tile sends a project's main chat its role", () => {
+  afterEach(() => {
+    useProjectsStore.setState({ projects: [] });
+  });
+
+  const PROJECT = projectFixture({
+    name: "Release",
+    folders: [
+      { hostId: "host-test", workspacePath: "/a", name: "app", repo: null },
+      { hostId: "host-two", workspacePath: "/b", name: "app", repo: null },
+      { hostId: "host-two", workspacePath: "/c", name: "site", repo: null },
+    ],
+    tasks: [
+      {
+        taskId: EPIC_ID,
+        title: "Main chat",
+        addedAt: 1,
+        startedByMainChat: false,
+      },
+    ],
+    mainChat: {
+      taskId: EPIC_ID,
+      chatId: CHAT_ARTIFACT.id,
+      hostId: "host-test",
+      startedAt: 1,
+    },
+  });
+
+  function makeMain(project: Project): void {
+    useProjectsStore.setState({ projects: [project] });
+  }
+
+  function typed(text: string): JsonContent {
+    return {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    };
+  }
+
+  async function openTile(): Promise<void> {
+    renderChatTile();
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-testid^="chat-tile-pre-content-"]'),
+      ).toBeNull();
+    });
+    await waitFor(() => {
+      expect(submitCapture.onSubmitMessage).not.toBeNull();
+    });
+  }
+
+  function send(content: JsonContent): void {
+    const onSubmitMessage = submitCapture.onSubmitMessage;
+    if (onSubmitMessage === null) throw new Error("expected onSubmitMessage");
+    act(() => {
+      const accepted = onSubmitMessage({
+        content,
+        contentText: "typed",
+        files: NO_FILES,
+        attachments: [],
+        settings: QUEUED_SETTINGS,
+        deliveryPolicy: "auto",
+        restore: { content, browserAnnotations: [] },
+        restartConfirmed: false,
+      });
+      expect(accepted).toBe(true);
+    });
+  }
+
+  function sentFrames(): Extract<
+    ChatSubscribeClientFrame,
+    { readonly kind: "send" }
+  >[] {
+    return chatHarness.sent.filter(
+      (
+        frame,
+      ): frame is Extract<
+        ChatSubscribeClientFrame,
+        { readonly kind: "send" }
+      > => frame.kind === "send",
+    );
+  }
+
+  function roles(content: JsonContent): ReadonlyArray<string> {
+    return splitAddedBlocks(content)
+      .blocks.filter((block) => block.kind === "main-chat-role")
+      .map((block) => block.text);
+  }
+
+  /** Whether each send so far carried the role. */
+  function carried(): ReadonlyArray<number> {
+    return sentFrames().map((frame) => roles(frame.content).length);
+  }
+
+  /** The host puts the last send into the transcript. */
+  function acceptLastSend(): void {
+    const frame = sentFrames().at(-1);
+    if (frame === undefined) throw new Error("expected a send");
+    act(() => {
+      chatHarness.callbacks().onMessageAccepted({
+        kind: "messageAccepted",
+        hasBinaryPayload: false,
+        epicId: EPIC_ID,
+        chatId: CHAT_ARTIFACT.id,
+        message: {
+          role: "user",
+          messageId: frame.messageId,
+          sender: { type: "user", userId: "owner-1" },
+          message: {
+            kind: "user",
+            content: frame.content,
+            browserAnnotations: [],
+          },
+          timestamp: 2,
+          sessionAnchor: null,
+        },
+      });
+    });
+  }
+
+  function roleMessage(): Message {
+    const frame = sentFrames().at(0);
+    if (frame === undefined) throw new Error("expected a send");
+    return {
+      role: "user",
+      messageId: frame.messageId,
+      sender: { type: "user", userId: "owner-1" },
+      message: {
+        kind: "user",
+        content: frame.content,
+        browserAnnotations: [],
+      },
+      timestamp: 2,
+      sessionAnchor: null,
+    };
+  }
+
+  function compactionTurn(
+    status: "completed" | "errored",
+    notApplied: boolean,
+  ): Message {
+    return {
+      role: "assistant",
+      messageId: "turn-compacted",
+      sender: {
+        type: "agent",
+        harnessId: "claude",
+        agentId: CHAT_ARTIFACT.id,
+        displayName: null,
+        reply: { expectsReply: false },
+        inReplyTo: null,
+      },
+      blocks: [
+        {
+          blockId: "compaction-1",
+          type: "compaction",
+          status,
+          timestamp: 3,
+          trigger: "auto",
+          preTokens: null,
+          postTokens: null,
+          durationMs: null,
+          summary: null,
+          error: status === "errored" ? "compaction failed" : null,
+          notApplied,
+        },
+      ],
+      startedAt: 3,
+      timestamp: 3,
+      turnId: "turn-compacted",
+      usage: null,
+      reasoningEffort: null,
+      serviceTier: null,
+      envCredentialVar: null,
+      imageResolutions: [],
+    };
+  }
+
+  it("sends it with the first message and not with the next", async () => {
+    makeMain(PROJECT);
+    await openTile();
+
+    send(typed("plan the release"));
+    acceptLastSend();
+    send(typed("and the notes"));
+
+    expect(carried()).toEqual([1, 0]);
+    expect(sentFrames().map((f) => withoutAddedBlocks(f.content))).toEqual([
+      typed("plan the release"),
+      typed("and the notes"),
+    ]);
+  });
+
+  it("does not send it twice while the first message is still pending", async () => {
+    makeMain(PROJECT);
+    await openTile();
+
+    send(typed("one"));
+    send(typed("two"));
+
+    expect(carried()).toEqual([1, 0]);
+  });
+
+  it("does not add it while a queued prompt carries it", async () => {
+    makeMain(PROJECT);
+    await openTile();
+    send(typed("one"));
+    const content = sentFrames()[0].content;
+    chatHarness.teardown();
+    cleanup();
+    chatHarness.install("owner", [queuedPromptItem("queued-role", content)]);
+    await openTile();
+    await screen.findByTestId("queued-message-rows");
+
+    send(typed("two"));
+
+    expect(carried()).toEqual([0]);
+  });
+
+  it("sends it with a follow-up moved to the composer and resent before the cancel is answered", async () => {
+    // A follow-up for the running turn is cancelled, not edited in place.
+    await editQueued("same_turn");
+    expect(chatHarness.sent.map((frame) => frame.kind)).toEqual([
+      "queueCancel",
+    ]);
+
+    send(typed("plan it"));
+
+    expect(carried()).toEqual([1]);
+  });
+
+  it.each([
+    {
+      when: "completed",
+      status: "completed" as const,
+      notApplied: false,
+      again: 1,
+    },
+    { when: "failed", status: "errored" as const, notApplied: false, again: 0 },
+    {
+      when: "was not applied",
+      status: "completed" as const,
+      notApplied: true,
+      again: 0,
+    },
+  ])(
+    "after a compaction in the transcript that $when, sends it $again more time(s)",
+    async ({ status, notApplied, again }) => {
+      makeMain(PROJECT);
+      await openTile();
+      send(typed("one"));
+      const first = roleMessage();
+      hostState.transcript = [
+        ...FIRST_TRANSCRIPT,
+        first,
+        compactionTurn(status, notApplied),
+      ];
+      act(() => {
+        emitChatSnapshot(chatHarness.callbacks(), "owner", []);
+      });
+
+      send(typed("two"));
+
+      expect(carried()).toEqual([1, again]);
+    },
+  );
+
+  it("sends it again after a compaction completes in the running turn", async () => {
+    makeMain(PROJECT);
+    await openTile();
+    send(typed("one"));
+    acceptLastSend();
+    act(() => {
+      chatHarness.callbacks().onBlockDelta({
+        kind: "blockDelta",
+        hasBinaryPayload: false,
+        epicId: EPIC_ID,
+        chatId: CHAT_ARTIFACT.id,
+        event: {
+          type: "compaction.completed",
+          blockId: "compaction-live",
+          timestamp: 4,
+        },
+      });
+    });
+    // Deltas are folded on the next flush.
+    await waitFor(() => {
+      expect(
+        __getChatSessionRegistryForTests()
+          .peek(EPIC_ID, CHAT_ARTIFACT.id, CHAT_ARTIFACT.hostId)
+          ?.store.getState()
+          .liveAssistantMessage?.blocks.map((block) => block.type),
+      ).toEqual(["compaction"]);
+    });
+
+    send(typed("two"));
+
+    expect(carried()).toEqual([1, 1]);
+  });
+
+  it("sends it again when the host refused the message that carried it", async () => {
+    makeMain(PROJECT);
+    await openTile();
+    send(typed("plan the release"));
+    const refused = sentFrames()[0];
+    act(() => {
+      chatHarness.callbacks().onActionAck({
+        kind: "actionAck",
+        hasBinaryPayload: false,
+        epicId: EPIC_ID,
+        chatId: CHAT_ARTIFACT.id,
+        clientActionId: refused.clientActionId,
+        action: "send",
+        status: "rejected",
+        reason: "no",
+        code: null,
+        backgroundStopTaskIds: [],
+        token: null,
+      });
+    });
+    // What the composer got back is what was typed, without the role.
+    await waitFor(() => {
+      const drafts = JSON.stringify(useComposerDraftStore.getState().drafts);
+      expect(drafts).toContain("plan the release");
+      expect(drafts).not.toContain("traycer-main-chat");
+    });
+
+    send(typed("plan the release"));
+
+    expect(carried()).toEqual([1, 1]);
+  });
+
+  function organization(
+    ready: boolean,
+    catalog: LabelDefinition[],
+  ): OrganizationContextValue {
+    return {
+      client: new HostClient<HostRpcRegistry>({
+        registry: hostRpcRegistry,
+        invalidator: { invalidateHostScope: () => undefined },
+        messenger: new MockHostMessenger<HostRpcRegistry>({
+          registry: hostRpcRegistry,
+          requestId: () => "request-organization",
+          handlers: {},
+        }),
+      }),
+      supported: true,
+      hostSupport: true,
+      userId: "owner-1",
+      createsTeamLabels: true,
+      ...organizationViewSource({
+        catalog,
+        groups: { version: "0", groups: [], memberships: [] },
+        appearances: [],
+        taskLabels: {},
+        ready,
+        authenticationRequired: false,
+        pending: [],
+        failures: [],
+      }),
+      register: () => () => undefined,
+      command: () => Promise.resolve("command-1"),
+      refresh: () => Promise.resolve(undefined),
+      openDialog: () => undefined,
+    };
+  }
+
+  const NOT_KNOWN =
+    "The person's labels are not known yet. Use a label only when the person names it.";
+
+  it.each([
+    { labels: "there is no view of them", view: () => null, line: NOT_KNOWN },
+    {
+      labels: "they are still loading",
+      view: () => organization(false, []),
+      line: NOT_KNOWN,
+    },
+    {
+      labels: "they are loaded and there are none",
+      view: () => organization(true, []),
+      line: "The person has no labels yet. Leave out the labels line.",
+    },
+  ])("says so of the labels when $labels", async ({ view, line }) => {
+    hostState.organization = view();
+    makeMain(PROJECT);
+    await openTile();
+
+    send(typed("plan"));
+
+    expect(roles(sentFrames()[0].content)[0]).toContain(line);
+  });
+
+  it("builds it from the project's current name, the person's own labels and folder names", async () => {
+    const label = (
+      name: string,
+      ownerId: string,
+      kind: "custom" | "system",
+    ): LabelDefinition => ({
+      ownerId,
+      labelId: `label-${name}-${ownerId}`,
+      kind,
+      systemKey: null,
+      name,
+      color: "#8ab4f8",
+      version: "0",
+    });
+    hostState.organization = organization(true, [
+      label("bug", "owner-1", "custom"),
+      label("Done", "owner-1", "custom"),
+      label("theirs", "someone-else", "custom"),
+      label("builtin", "owner-1", "system"),
+    ]);
+    makeMain(PROJECT);
+    await openTile();
+    // Renamed after the tile was up: the send reads the project as it is.
+    makeMain({ ...PROJECT, name: "Release 2" });
+
+    send(typed("plan"));
+
+    const [role] = roles(sentFrames()[0].content);
+    expect(role).toContain('the project "Release 2".');
+    expect(role).toContain(
+      `only for the agent with the id ${CHAT_ARTIFACT.id}.`,
+    );
+    expect(role).toContain("The person's labels: bug. Use only these names.");
+    expect(role).toContain("This project's folders: app, site.");
+  });
+
+  it.each([
+    { which: "no project's main chat", mainChat: null },
+    {
+      which: "another chat of the main chat's task",
+      mainChat: {
+        taskId: EPIC_ID,
+        chatId: "chat-other",
+        hostId: "host-test",
+        startedAt: 1,
+      },
+    },
+  ])("leaves $which as typed", async ({ mainChat }) => {
+    makeMain({ ...PROJECT, mainChat });
+    await openTile();
+
+    send(typed("plan"));
+
+    expect(sentFrames()[0].content).toEqual(typed("plan"));
+  });
+
+  it.each([
+    { opens: "plain text", text: "plan", leads: true },
+    { opens: "a command", text: "/review the diff", leads: false },
+  ])(
+    "adds it beside a project context block when the message opens with $opens",
+    async ({ text, leads }) => {
+      makeMain(PROJECT);
+      await openTile();
+      const context = oldProjectContextBlock("Project A", "Use pnpm.");
+      const content = withAddedBlocks(typed(text), [context]);
+
+      send(content);
+
+      const sent = sentFrames()[0].content;
+      expect(splitAddedBlocks(sent).blocks.map((block) => block.kind)).toEqual([
+        "project-context",
+        "main-chat-role",
+      ]);
+      expect(withoutAddedBlocks(sent)).toEqual(typed(text));
+      expect(sent.content?.at(leads ? -1 : 0)).toEqual(
+        typed(text).content?.[0],
+      );
+    },
+  );
+
+  it.each([
+    { which: "the main chat", isMain: true },
+    { which: "another chat", isMain: false },
+  ])("awaits a generated title only outside $which", async ({ isMain }) => {
+    if (isMain) makeMain(PROJECT);
+    await openTile();
+    hostState.transcript = [];
+    act(() => {
+      emitChatSnapshot(chatHarness.callbacks(), "owner", []);
+    });
+
+    send(typed("plan"));
+
+    expect(
+      CHAT_ARTIFACT.id in useEpicCanvasStore.getState().pendingChatTitles,
+    ).toBe(!isMain);
+  });
+
+  /** A message the main chat sent with a project context and its role. */
+  function sentWithRole(text: string): JsonContent {
+    return withMainChatRoleBlock(
+      withAddedBlocks(typed(text), [
+        oldProjectContextBlock("Project A", "Use pnpm."),
+      ]),
+      buildMainChatRoleBlock({
+        project: PROJECT,
+        agentId: CHAT_ARTIFACT.id,
+        labelNames: [],
+        folderNames: [],
+      }),
+    );
+  }
+
+  /** What the composer holds, in its store and on screen. */
+  function expectComposerToShowOnly(text: string): void {
+    const draft = JSON.stringify(
+      useComposerDraftStore.getState().drafts[
+        chatDraftKey({ epicId: EPIC_ID, chatId: CHAT_ARTIFACT.id })
+      ]?.content,
+    );
+    expect(draft).toContain(text);
+    expect(draft).not.toContain("traycer-main-chat");
+    for (const box of screen.getAllByRole("textbox")) {
+      expect(box.textContent).not.toContain("Added by Traycer");
+    }
+  }
+
+  async function editQueued(
+    delivery: ChatQueuedPromptItem["delivery"],
+  ): Promise<void> {
+    makeMain(PROJECT);
+    chatHarness.teardown();
+    chatHarness.install("owner", [
+      {
+        ...queuedPromptItem("queued-role", sentWithRole("plan it")),
+        delivery,
+      },
+    ]);
+    await openTile();
+    await screen.findByTestId("queued-message-rows");
+    // A follow-up for the running turn has its own name for editing.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name:
+          delivery === "same_turn"
+            ? "Move queued message to composer"
+            : "Edit queued message",
+      }),
+    );
+  }
+
+  it.each(["next_turn", "same_turn"] as const)(
+    "never shows the role in the composer while a %s queued message is edited",
+    async (delivery) => {
+      await editQueued(delivery);
+
+      await waitFor(() => {
+        expectComposerToShowOnly("plan it");
+      });
+    },
+  );
+
+  // The edited message is what the agent gets, so it still has to tell it its
+  // role: nothing else on its way does.
+  it.each(["auto", "after_safe_point"] as const)(
+    "keeps the role on a queued message saved with %s delivery",
+    async (deliveryPolicy) => {
+      await editQueued("next_turn");
+      const onSubmitMessage = submitCapture.onSubmitMessage;
+      if (onSubmitMessage === null) throw new Error("expected onSubmitMessage");
+
+      act(() => {
+        void onSubmitMessage({
+          content: typed("plan it better"),
+          contentText: "plan it better",
+          files: NO_FILES,
+          attachments: [],
+          settings: QUEUED_SETTINGS,
+          deliveryPolicy,
+          restore: {
+            content: typed("plan it better"),
+            browserAnnotations: [],
+          },
+          restartConfirmed: false,
+        });
+      });
+
+      const edit = chatHarness.sent.find((frame) => frame.kind === "queueEdit");
+      if (edit?.kind !== "queueEdit") throw new Error("expected queueEdit");
+      expect(roles(edit.content)).toHaveLength(1);
+    },
+  );
 });

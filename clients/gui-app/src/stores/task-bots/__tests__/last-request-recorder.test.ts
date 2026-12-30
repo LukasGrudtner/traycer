@@ -7,6 +7,8 @@ import type { OpenMessage } from "@traycer/protocol/host/agent/gui/open-harness-
 import type { RowSkeletonEntry } from "@traycer/protocol/persistence/chat-transcript/row-skeleton";
 import { personReactionContent } from "@traycer/protocol/host/courier/person-reaction";
 import type { ChatStreamCallbacks } from "@traycer-clients/shared/host-transport/chat-stream-client";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { oldProjectContextBlock } from "@/lib/projects/__tests__/project-context-fixtures";
 import { useAuthStore } from "@/stores/auth/auth-store";
 import {
   createLegacyChatSessionHarness,
@@ -120,6 +122,21 @@ describe("recordLastRequests", () => {
       at: 10,
       text: "Fix the export",
     });
+  });
+
+  it("records only what the person typed, not what Traycer added", () => {
+    const sent = said("Fix the export", 10);
+    openChat("chat-a").receive({
+      ...sent,
+      message: {
+        ...sent.message,
+        content: withAddedBlocks(sent.message.content, [
+          oldProjectContextBlock("Project A", "Use pnpm."),
+        ]),
+      },
+    });
+
+    expect(recorded()?.text).toBe("Fix the export");
   });
 
   it("keeps the newest across the task's chats", () => {

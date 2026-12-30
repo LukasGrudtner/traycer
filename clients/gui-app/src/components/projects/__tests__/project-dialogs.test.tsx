@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskContextResult } from "@traycer/protocol/host/epic/unary-schemas";
 import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
+import { HostRuntimeTestProvider } from "@/lib/host/__tests__/host-runtime-test-provider";
 import type { HistoryListedTask } from "@/lib/history-composition/history-row-peer";
 import { poolListedTaskAt16 } from "@/lib/history-composition/test-support/history-wire-fixtures";
 import { projectsKey } from "@/lib/persist";
@@ -74,9 +75,11 @@ const NOTE_PROJECT = projectFixture({
 
 function renderHost(): void {
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ProjectDialogHost />
-    </QueryClientProvider>,
+    <HostRuntimeTestProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectDialogHost />
+      </QueryClientProvider>
+    </HostRuntimeTestProvider>,
   );
 }
 

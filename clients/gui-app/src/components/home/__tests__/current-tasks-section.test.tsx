@@ -393,7 +393,7 @@ function renderSectionWithOrganization(view: OrganizationView) {
     createsTeamLabels: true,
     ...organizationViewSource(view),
     register: registerOrganizationTasks,
-    command: () => Promise.resolve(undefined),
+    command: () => Promise.resolve("command-1"),
     refresh: () => Promise.resolve(undefined),
     openDialog: openOrganizationDialog,
   };

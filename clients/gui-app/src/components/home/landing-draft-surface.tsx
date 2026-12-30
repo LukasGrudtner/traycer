@@ -5,6 +5,7 @@ import {
   allocateLandingDraftId,
   useLandingDraftRetirements,
 } from "@/lib/persist/landing-sends-port";
+import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
 import { HomeHero } from "@/components/home/home-hero";
 import { LandingComposer } from "@/components/home/composer/landing-composer";
 import {
@@ -526,7 +527,9 @@ function renderLandingWorkspaceControls(
   return (
     <>
       <ComposerRowLead eye={<DefaultViewToggle />}>
-        <HostWorkspaceSelector surface={surface} disabled={disabled} />
+        <LandingDraftKeyContext value={composerMountId}>
+          <HostWorkspaceSelector surface={surface} disabled={disabled} />
+        </LandingDraftKeyContext>
         <LandingProjectPicker draftId={composerMountId} disabled={disabled} />
       </ComposerRowLead>
       <LandingProjectNotice draftId={composerMountId} />
