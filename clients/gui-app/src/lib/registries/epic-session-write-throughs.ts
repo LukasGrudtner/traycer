@@ -1,5 +1,5 @@
 /**
- * The three write-throughs a LIVE epic session owns: what the session knows
+ * The five write-throughs a LIVE epic session owns: what the session knows
  * that lives somewhere a session is not read from.
  *
  *  - the TAB NAME: the canvas store's tab record mirrors the session's title,
@@ -7,9 +7,12 @@
  *  - the HISTORY / task-context TITLE: `epic.listTasks` is manual-refresh
  *    only, so the open epic's stream is the only live source of a generated
  *    title for those caches;
- *  - the HOME marker: the same caches' `home`, for the same reason.
+ *  - the HOME marker: the same caches' `home`, for the same reason;
+ *  - what the task STARTED WITH: the message it was created with, kept on this
+ *    device for the task list's card, which reads tasks with no session;
+ *  - the session NOTE a bot keeps in the task, kept there for the same card.
  *
- * All three used to be React effects - one in the mounted epic route, two in
+ * The first three used to be React effects - one in the mounted epic route, two in
  * `EpicSessionProvider` - so they ran only while something was on screen. A
  * session now exists without a surface (the tab-owned controller), and a
  * title that lands on a never-activated tab has to reach the tab record and
@@ -43,6 +46,8 @@ import type {
 import type { OpenEpicStoreHandle } from "@/stores/epics/open-epic/store";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { useHostLocalTasksStore } from "@/stores/layout/host-local-tasks-store";
+import { useLastRequestStore } from "@/stores/task-bots/last-request-store";
+import { recordSessionNote } from "@/stores/task-bots/session-note-recorder";
 import { isRealEpicTitle } from "@/lib/display-title";
 import {
   cloudEpicTasksQueryKeyMatchesScope,
@@ -172,6 +177,25 @@ function attachTabNameSync(spec: EpicSessionWriteThroughSpec): AttachedWriter {
   };
   refresh();
   return { flush: refresh, detach: spec.handle.store.subscribe(refresh) };
+}
+
+function attachStartedWithSync(
+  spec: EpicSessionWriteThroughSpec,
+): AttachedWriter {
+  let written: string | null = null;
+  const sync = (): void => {
+    if (!mayWrite(spec)) return;
+    const prompt =
+      spec.handle.store.getState().snapshotMeta?.epicLight?.initialUserPrompt ??
+      "";
+    if (prompt.length === 0 || prompt === written) return;
+    written = prompt;
+    useLastRequestStore
+      .getState()
+      .setStartedWith(spec.epicId, prompt, Date.now());
+  };
+  sync();
+  return { flush: sync, detach: spec.handle.store.subscribe(sync) };
 }
 
 /**
@@ -439,7 +463,11 @@ export function attachEpicSessionWriteThroughs(
   spec: EpicSessionWriteThroughSpec,
 ): EpicSessionWriteThroughs {
   const tabNames = attachTabNameSync(spec);
-  const writers: AttachedWriter[] = [tabNames];
+  const writers: AttachedWriter[] = [
+    tabNames,
+    attachStartedWithSync(spec),
+    recordSessionNote(spec.epicId, spec.handle.store, () => mayWrite(spec)),
+  ];
   const { cacheUserId, queryClient } = spec;
   if (queryClient !== null && cacheUserId !== null) {
     writers.push(attachTitleCacheSync(spec, queryClient, cacheUserId));

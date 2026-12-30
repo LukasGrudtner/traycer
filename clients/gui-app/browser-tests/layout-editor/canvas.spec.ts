@@ -322,7 +322,7 @@ test.describe("the canvas at the top placement", () => {
   test("a real drag of a rail icon across a divider is one history step", async () => {
     // The tight geometry, on the rail as it is measured: the divider sits
     // right before Terminals (a 4px gap, an 8px divider, a 4px gap), with the
-    // Bots stack before it.
+    // Session summary stack before it.
     // Terminals' leading edge is aimed DROP_OVERSHOOT past the divider and the
     // pointer placed half a member behind it, so the pointer travels further
     // than the member (`drag-engine.ts` takes its grab point at the move that
@@ -789,7 +789,7 @@ test.describe("the canvas at the top placement", () => {
  * The three it does not draw (`tracyTab`, `usageLimits`,
  * `resourceMonitor`)
  * are shell chrome the app column draws outside the sample tab, which this
- * fixture has no host for. `railArtifacts`, `railBrowsers` and
+ * fixture has no host for. `railBots`, `railArtifacts`, `railBrowsers` and
  * `railPullRequests` are inside their stacks' group icons, and `railFileTree`
  * is off in the shipped layout.
  * `railSimulators` is out for a rule of its own: the panel draws where a
@@ -801,7 +801,7 @@ test.describe("the canvas at the top placement", () => {
  * instead of failing as "no node on the canvas".
  */
 const CANVAS_REGIONS = [
-  "railBots",
+  "railSummary",
   "railTerminals",
   "railGitDiff",
   "railSharing",
@@ -986,15 +986,17 @@ const DROP_OVERSHOOT = 18;
  * Terminals. Terminals crosses on its own, leaving the divider before Browsers
  * and the Browsers+Simulators stack.
  *
- * `stack:railBots+railArtifacts`, `stack:railBrowsers+railSimulators` and
+ * `stack:railSummary+railBots+railArtifacts`,
+ * `stack:railBrowsers+railSimulators` and
  * `stack:railGitDiff+railPullRequests` are the shipped rail's stack LINKS
  * (L-166), each named after the members it joins. A link is a member of the
  * order like any other entry, so they are named here; the rail draws each
  * stack as one icon (G3).
  */
 const TERMINALS_ABOVE_THE_DIVIDER = [
+  "railSummary",
+  "stack:railSummary+railBots+railArtifacts",
   "railBots",
-  "stack:railBots+railArtifacts",
   "railArtifacts",
   "railTerminals",
   "divider:1",

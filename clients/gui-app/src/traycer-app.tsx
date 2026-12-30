@@ -61,6 +61,8 @@ import { CloudDraftChangesMount } from "@/providers/cloud-draft-changes-mount";
 import { EnvironmentArmScopeMount } from "@/providers/environment-arm-scope-mount";
 import { UnifiedConnectorConnectMount } from "@/components/settings/environment/unified-connector-connect-mount";
 import { EpicSessionControllerBridge } from "@/providers/epic-session-controller-bridge";
+import { SessionSummaryWriterBridge } from "@/providers/session-summary-writer-bridge";
+import { IndexedSessionNoteBridge } from "@/providers/indexed-session-note-bridge";
 import { HarnessCatalogPrefetcher } from "@/providers/harness-catalog-prefetcher";
 import { HistoryPruneProvider } from "@/providers/history-prune-provider";
 import { KeybindingProvider } from "@/providers/keybinding-provider";
@@ -364,6 +366,8 @@ function TraycerAuthenticatedRuntime(props: TraycerAuthenticatedRuntimeProps) {
                 <LandingTerminalPersistLifecycleBridge>
                   <LandingTerminalTombstoneRecoveryBridge />
                   <EpicSessionControllerBridge />
+                  <SessionSummaryWriterBridge />
+                  <IndexedSessionNoteBridge />
                   <EpicTabExistenceReconciler />
                   <PoolSessionMount />
                   <PendingSandboxSendsDriver />

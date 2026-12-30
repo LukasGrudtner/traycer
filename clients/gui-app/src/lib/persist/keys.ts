@@ -703,6 +703,13 @@ export const PERSIST_STORES = [
     leaf: "task-thread-reads",
     kind: "static",
   },
+  // Per device, per signed-in person, per task: their last request and what
+  // the task started with (`last-request-store.ts`). Holds message text.
+  {
+    camelName: "taskLastRequests",
+    leaf: "task-last-requests",
+    kind: "static",
+  },
   // The chats this device started with a bot's greeting, by chat id: which
   // greeting and when (`chat-greeting-store.ts`).
   {

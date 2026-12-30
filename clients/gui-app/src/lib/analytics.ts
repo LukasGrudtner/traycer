@@ -419,6 +419,7 @@ export type AnalyticsSetting =
   | "pointerCursors"
   | "preventSleepWhileRunning"
   | "quoteReplyEnabled"
+  | "sessionSummariesEnabled"
   | "suggestMarkingTasksDone"
   | "showGreeting"
   | "showRecentHistory"
@@ -1444,6 +1445,7 @@ const ANALYTICS_LAYOUT_REGIONS = new Set<string>(
     model: true,
     mic: true,
     call: true,
+    railSummary: true,
     railBots: true,
     railTerminals: true,
     railBrowsers: true,
@@ -1575,6 +1577,7 @@ const ANALYTICS_SETTINGS = new Set<string>(
     pointerCursors: true,
     preventSleepWhileRunning: true,
     quoteReplyEnabled: true,
+    sessionSummariesEnabled: true,
     suggestMarkingTasksDone: true,
     showGreeting: true,
     showRecentHistory: true,

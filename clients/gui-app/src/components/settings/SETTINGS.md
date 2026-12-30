@@ -2327,7 +2327,7 @@ means the drain UI renders NOTHING - never a zero, which would offer to end
       speaks meanwhile, and so does the call.
   - **Agents** (anchor `general-agents`, `data-testid="settings-general-agents"`):
     Prevent sleep while running, When you quit Traycer, Worktree branch prefix,
-    Agent feedback, Ask before archiving a bot and Ask before deleting a bot. The
+    Agent feedback, Write session summaries, Ask before archiving a bot and Ask before deleting a bot. The
     first four were four groups of one setting each (Running
     agents, When you quit Traycer, Worktrees, Experimental), which drew four
     headings and four borders around four settings. The rule now is the one

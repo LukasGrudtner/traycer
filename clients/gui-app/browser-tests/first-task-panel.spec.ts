@@ -88,7 +88,9 @@ async function answerChat(page: Page, mode: string, delayed: boolean) {
       await page.evaluate(() => window.__releaseArtifacts?.());
     }
     // The catalogue remains held while the message and panel appear.
-    await expect(page.getByText("An earlier message")).toBeVisible();
+    await expect(
+      page.getByTestId("chat-messages-scroll").getByText("An earlier message"),
+    ).toBeVisible();
     if (mode === "late") {
       await nextFrames(page, 4);
       await page.evaluate(() => window.__botListReady?.());

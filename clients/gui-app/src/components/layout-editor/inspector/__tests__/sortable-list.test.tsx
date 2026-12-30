@@ -866,8 +866,9 @@ describe("a keyboard step goes past a row that cannot move (G6)", () => {
     expect(
       useLayoutStore.getState().arrangement.rail.map((entry) => entry.id),
     ).toEqual([
+      "railSummary",
+      "stack:railSummary+railBots+railArtifacts",
       "railBots",
-      "stack:railBots+railArtifacts",
       "railArtifacts",
       "railTerminals",
       "railBrowsers",
@@ -886,7 +887,7 @@ describe("a keyboard step goes past a row that cannot move (G6)", () => {
   it("swaps the top member of a stack with the one below it, keeping the stack", () => {
     render(section("railBots", vi.fn()));
 
-    fireEvent.keyDown(row("railBots", document), {
+    fireEvent.keyDown(row("railSummary", document), {
       key: "ArrowDown",
       altKey: true,
     });
@@ -894,9 +895,10 @@ describe("a keyboard step goes past a row that cannot move (G6)", () => {
     expect(
       useLayoutStore.getState().arrangement.rail.map((entry) => entry.id),
     ).toEqual([
-      "railArtifacts",
-      "stack:railArtifacts+railBots",
       "railBots",
+      "stack:railBots+railSummary+railArtifacts",
+      "railSummary",
+      "railArtifacts",
       "railTerminals",
       "railBrowsers",
       "stack:railBrowsers+railSimulators",

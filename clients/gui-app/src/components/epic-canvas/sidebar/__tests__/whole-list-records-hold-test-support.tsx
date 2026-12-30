@@ -94,6 +94,7 @@ vi.mock(
       typeof import("@/components/task-bots/task-panel/task-rail-bodies")
     >()),
     BotsRailBody: () => null,
+    SummaryRailBody: () => null,
     BotsRailCount: () => null,
     BotsRailAdd: () => null,
   }),

@@ -9,6 +9,7 @@
  */
 
 export const LEFT_PANEL_IDS = [
+  "summary",
   "bots",
   "chats",
   "terminals",
