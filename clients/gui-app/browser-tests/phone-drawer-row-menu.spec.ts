@@ -336,6 +336,7 @@ test.describe("phone drawer task row menu", () => {
         "Task",
         "Factory",
         "Labels",
+        "Project",
         "Sweep Worktrees…",
         "Delete",
       ]);
