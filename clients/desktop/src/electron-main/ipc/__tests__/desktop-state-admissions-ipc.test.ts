@@ -943,6 +943,55 @@ describe("desktop state account ipc", () => {
     });
   });
 
+  it("accepts a renderer's set-if-missing field and writes it only when missing", async () => {
+    await withHarnessUsingRoutes(
+      new FsControl(),
+      DESKTOP_STATE_ROUTES,
+      async (harness) => {
+        const carry = (
+          requestId: string,
+          path: string,
+          value: string,
+        ): Promise<unknown> =>
+          invoke(
+            harness.bridge,
+            RunnerHostInvoke.desktopStateSetItem,
+            CONTENTS_1,
+            {
+              requestId,
+              admissionId: null,
+              clearRevision: 0,
+              id: { key: "traycer-gui-app:side-tab-strip", accountId: null },
+              edit: {
+                version: 1,
+                fields: [{ kind: "set-if-missing", path: [path], value }],
+              },
+            },
+          );
+        const carried = {
+          record: { value: { state: { groupBy: "project" } } },
+        };
+
+        await invoke(
+          harness.bridge,
+          RunnerHostInvoke.desktopStateOpen,
+          CONTENTS_1,
+          { requestId: "open", importReport: EMPTY_SCAN },
+        );
+        await expect(
+          carry("carry", "groupBy", "project"),
+        ).resolves.toMatchObject(carried);
+        await expect(
+          carry("carry-again", "groupBy", "kind"),
+        ).resolves.toMatchObject(carried);
+        await expect(carry("other-path", "widthPx", "280")).rejects.toThrow(
+          "set-if-missing is not writable",
+        );
+      },
+      {},
+    );
+  });
+
   it("checks the saved account-choice cutoff before importing a landing choice", async () => {
     const accountHashValue = accountHash(ACCOUNT_A);
     await withHarnessUsingRoutes(
