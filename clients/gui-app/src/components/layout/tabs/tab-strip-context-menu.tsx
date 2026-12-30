@@ -17,12 +17,14 @@ import {
   readServingTierHostId,
   useAppServingDecision,
 } from "@/lib/host/app-serving-decision";
-import { useCallback, useSyncExternalStore, type ReactNode } from "react";
+import { use, useCallback, useSyncExternalStore, type ReactNode } from "react";
 import { useTabRecovery } from "@/lib/tab-recovery/use-tab-recovery";
 import { formatChordForDisplay } from "@/lib/keybindings/chord";
 import { useShownChord } from "@/stores/settings/keybinding-store";
 import {
   ArrowLeftRight,
+  Check,
+  CheckCheck,
   CopyPlus,
   ExternalLink,
   Maximize2,
@@ -58,6 +60,9 @@ import {
   ContextMenuSeparator,
 } from "@/components/ui/context-menu";
 import { CustomizeLayoutMenuItem } from "@/components/layout-editor/customize-layout-menu-item";
+import type { TaskReviewMark } from "./side-strip/strip-task-reviews";
+import { TaskReviewContext } from "./side-strip/task-review-context";
+import { useMarkReviewed } from "./side-strip/use-task-reviews";
 import { LayoutRegionContextMenuWithItems } from "@/components/layout-editor/region-quick-verbs";
 import { writeArrangementField } from "@/lib/layout/arrangement-gestures";
 import { TAB_STRIP_PLACEMENT_OPTIONS } from "@/components/layout-editor/regions/region-grammar";
@@ -540,6 +545,43 @@ function canDispatchAddressedPin(input: {
   );
 }
 
+/** A finished task's items under Group by Project, which lead its menu. */
+function TaskReviewMenuItems(props: { readonly tab: HeaderTab }): ReactNode {
+  const marks = use(TaskReviewContext);
+  const epicId = props.tab.kind === "epic" ? props.tab.epicId : null;
+  if (marks === null || epicId === null || !marks.has(epicId)) return null;
+  return <MarkReviewedMenuItems epicId={epicId} marks={marks} />;
+}
+
+function MarkReviewedMenuItems(props: {
+  readonly epicId: string;
+  readonly marks: ReadonlyMap<string, TaskReviewMark>;
+}): ReactNode {
+  const { epicId, marks } = props;
+  const markReviewed = useMarkReviewed(marks);
+  return (
+    <>
+      <ContextMenuItem
+        onSelect={() => markReviewed([epicId])}
+        data-testid={`tab-mark-reviewed-epic-${epicId}`}
+      >
+        <Check />
+        Mark reviewed
+      </ContextMenuItem>
+      {marks.size > 1 ? (
+        <ContextMenuItem
+          onSelect={() => markReviewed([...marks.keys()])}
+          data-testid={`tab-mark-all-reviewed-epic-${epicId}`}
+        >
+          <CheckCheck />
+          Mark all finished as reviewed
+        </ContextMenuItem>
+      ) : null}
+      <ContextMenuSeparator />
+    </>
+  );
+}
+
 export function TabContextMenuContent(
   props: TabContextMenuContentProps,
 ): React.ReactNode {
@@ -606,6 +648,7 @@ export function TabContextMenuContent(
       className="max-w-(--radix-popper-available-width)"
       onCloseAutoFocus={(event) => event.preventDefault()}
     >
+      <TaskReviewMenuItems tab={tab} />
       <TabAppearanceMenu tab={tab} />
       {epicMenu}
       {showDuplicate ? (

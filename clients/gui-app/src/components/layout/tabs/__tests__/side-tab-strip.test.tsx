@@ -4114,7 +4114,7 @@ describe("<SideTabStrip />", () => {
         close("e-gamma");
 
         const deltaCard = cardOf("e-delta");
-        expect(secondLine(deltaCard)).toBe("Done");
+        expect(secondLine(deltaCard)).toBe("Finished");
         close("e-delta");
         expect(secondLine(cardOf("e-epsilon"))).toBe("Failed");
         expect(

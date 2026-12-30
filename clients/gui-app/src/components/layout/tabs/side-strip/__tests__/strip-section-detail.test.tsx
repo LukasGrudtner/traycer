@@ -153,7 +153,7 @@ describe("PairToReviewDetail", () => {
       />,
     );
     expect(line()).toBe("3m");
-    expect(screen.queryByText("Done")).toBeNull();
+    expect(screen.queryByText("Finished")).toBeNull();
     expect(document.querySelector("svg")).toBeNull();
   });
 });

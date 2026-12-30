@@ -1,6 +1,15 @@
 import type { ReactNode } from "react";
-import { Monitor, Share2, User, Users, type LucideIcon } from "lucide-react";
+import {
+  Folder,
+  Inbox,
+  Monitor,
+  Share2,
+  User,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { SectionHeaderTitle } from "@/components/layout/section-header-title";
+import { OrganizationDot } from "@/components/organization/organization-metadata";
 import { useHostDirectoryEntry } from "@/hooks/host/use-host-directory-entry";
 import { useHostLease } from "@/hooks/host/use-host-lease";
 import { TASK_KIND_ICON } from "@/lib/epics/listed-task-kind";
@@ -19,6 +28,8 @@ const SECTION_ICON: Readonly<Record<TaskListHeadingKind, LucideIcon>> = {
   others: Users,
   factories: TASK_KIND_ICON.factory,
   tasks: TASK_KIND_ICON.task,
+  project: Folder,
+  "no-project": Inbox,
 };
 
 /**
@@ -28,14 +39,17 @@ const SECTION_ICON: Readonly<Record<TaskListHeadingKind, LucideIcon>> = {
  * or unavailable, in the account row's words, so its tasks read as not
  * answered rather than gone: they stay under it while it cannot answer.
  * Nothing while it is connected, and nothing for any other group (`hostId`
- * `null`).
+ * `null`). A project's heading carries its colour, and says when the project
+ * is archived.
  */
 export function TaskListSectionHeading(props: {
   readonly heading: TaskListHeading;
   readonly count: number;
 }): ReactNode {
   const { heading } = props;
-  const word = useSectionHostWord(heading.hostId);
+  const project = heading.kind === "project" ? heading : null;
+  const hostWord = useSectionHostWord(heading.hostId);
+  const word = project?.archived === true ? "Archived" : hostWord;
   // One text run for a screen reader ("Factories, 3", "Personal, 5").
   const spoken = [heading.title, String(props.count), word]
     .filter((part) => part !== null)
@@ -47,9 +61,14 @@ export function TaskListSectionHeading(props: {
           icon={SECTION_ICON[heading.kind]}
           title={heading.title}
           count={
-            <span className="shrink-0 text-ui-xs text-muted-foreground tabular-nums">
-              {props.count}
-            </span>
+            <>
+              <span className="shrink-0 text-ui-xs text-muted-foreground tabular-nums">
+                {props.count}
+              </span>
+              {project === null ? null : (
+                <OrganizationDot color={project.color} />
+              )}
+            </>
           }
           // Under the name rather than beside it, so a narrow list still has
           // room for the computer's name.
