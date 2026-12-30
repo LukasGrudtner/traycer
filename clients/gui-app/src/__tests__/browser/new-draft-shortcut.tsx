@@ -776,7 +776,11 @@ if (pendingMode || ackHeld) {
   });
 }
 
-useSettingsStore.setState({ uiFontSize: 16 });
+useSettingsStore.setState({
+  uiFontSize: 16,
+  // The specs compare what is sent with exactly what was typed.
+  suggestMarkingTasksDone: false,
+});
 
 const SIGN_IN_TOKEN = "new-draft-shortcut-token";
 const baseUser = createAuthenticatedUserFixture(undefined);

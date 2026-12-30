@@ -70,6 +70,7 @@ import {
 import { silentLaneFactories } from "@/stores/epics/open-epic/test-support/lane-session-fixture";
 import "@/lib/theme-applier";
 import "@/index.css";
+import { useSettingsStore } from "@/stores/settings/settings-store";
 import { enableTestCalls, measuredReply } from "./first-send-calls";
 import { createPageQueryClient } from "./page-query-client";
 
@@ -813,6 +814,9 @@ const router = createRouter({
   routeTree: rootRoute.addChildren([indexRoute]),
   history: createMemoryHistory({ initialEntries: ["/"] }),
 });
+
+// The specs compare what is sent with exactly what was typed.
+useSettingsStore.setState({ suggestMarkingTasksDone: false });
 
 createRoot(container).render(<RouterProvider router={router} />);
 
