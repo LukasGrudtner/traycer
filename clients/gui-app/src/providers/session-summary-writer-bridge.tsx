@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from "react";
 import { useHostBinding } from "@/lib/host";
 import { resolveNamedHostClient } from "@/lib/host/binding-host-client";
+import { persistKey, STORE_KEYS } from "@/lib/persist";
+import { usePreferenceServed } from "@/lib/persist/use-preference-served";
 import { subscribeChatTurnCompletions } from "@/lib/chats/chat-turn-completions";
 import { getChatSessionRegistry } from "@/lib/registries/chat-session-registry";
 import { createSummaryWriter } from "@/lib/session-summary/summary-writer";
@@ -15,9 +17,12 @@ import { useSettingsStore } from "@/stores/settings/settings-store";
 export function SessionSummaryWriterBridge(): ReactNode {
   const binding = useHostBinding();
   const enabled = useSettingsStore((state) => state.sessionSummariesEnabled);
+  // Until the person's preferences are read, `enabled` is the default, and a
+  // summary they turned off must not be written from it.
+  const served = usePreferenceServed(persistKey(STORE_KEYS.settings));
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!served || !enabled) return;
     const registry = getChatSessionRegistry();
     const writer = createSummaryWriter((hostId) =>
       resolveNamedHostClient(binding, hostId),
@@ -43,7 +48,7 @@ export function SessionSummaryWriterBridge(): ReactNode {
       for (const unsubscribe of unsubscribes) unsubscribe();
       writer.dispose();
     };
-  }, [binding, enabled]);
+  }, [binding, enabled, served]);
 
   return null;
 }

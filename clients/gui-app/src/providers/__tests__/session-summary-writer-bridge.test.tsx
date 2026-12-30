@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
+import { DesktopStateTestMain } from "@/lib/persist/__tests__/desktop-state-test-bridge";
+import { openDesktopPreferences } from "@/lib/persist/preference-storage";
 import { getChatSessionRegistry } from "@/lib/registries/chat-session-registry";
 import { SessionSummaryWriterBridge } from "@/providers/session-summary-writer-bridge";
 import { useAuthStore } from "@/stores/auth/auth-store";
@@ -138,5 +140,31 @@ describe("the session summary writer bridge", () => {
       useSettingsStore.setState({ sessionSummariesEnabled: true });
     });
     expect(host.read).toEqual(["open-task"]);
+  });
+
+  // Last: the window's preferences stay desktop-backed once opened.
+  it("sends nothing until the person's preferences are read", async () => {
+    const main = await DesktopStateTestMain.create();
+    try {
+      const read = Promise.withResolvers<void>();
+      const open = main.bridge.open.bind(main.bridge);
+      vi.spyOn(main.bridge, "open").mockImplementation(async (request) => {
+        await read.promise;
+        return open(request);
+      });
+      const opening = openDesktopPreferences(main.bridge);
+      render(<SessionSummaryWriterBridge />);
+      await send("open-task", "first");
+      expect(host.read).toEqual([]);
+
+      await act(async () => {
+        read.resolve();
+        await opening;
+      });
+      expect(host.read).toEqual(["open-task"]);
+    } finally {
+      cleanup();
+      await main.close();
+    }
   });
 });
