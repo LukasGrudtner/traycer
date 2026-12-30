@@ -179,6 +179,7 @@ export const ROUTED_PREFERENCE_KEYS: readonly RoutedPreferenceKey[] = [
 
   // Per-account memory
   { key: "traycer-gui-app:history-search", scope: "account", members: null },
+  { key: "traycer-gui-app:projects", scope: "account", members: null },
   {
     key: "traycer-gui-app:composer-run-settings",
     scope: "account",
@@ -222,6 +223,23 @@ export const ACCOUNT_PREFERENCE_KEYS: readonly string[] =
   ROUTED_PREFERENCE_KEYS.filter((entry) => entry.scope === "account").map(
     (entry) => entry.key,
   );
+
+/**
+ * The account-scoped keys whose buckets outlive "Clear local app state" and
+ * their account signing out: every account's and the signed-out one. A bucket
+ * is still shown to its own account only. The main process keeps the same
+ * records (`desktop-state-routes.ts`).
+ */
+export const KEPT_THROUGH_WIPE_ACCOUNT_KEYS: readonly string[] = [
+  "traycer-gui-app:projects",
+];
+
+/** Whether a Local Storage name is a bucket a wipe keeps. */
+export function isKeptThroughWipe(name: string): boolean {
+  return KEPT_THROUGH_WIPE_ACCOUNT_KEYS.some((key) =>
+    name.startsWith(`${key}:`),
+  );
+}
 
 /**
  * The account-scoped keys whose bucket was named by the account's email

@@ -12,6 +12,7 @@ import {
 import { connectorHeaderLabel } from "@traycer/protocol/environment/connector-provider-labels";
 import { profileLabelFromSnapshot } from "@traycer/protocol/host/agent/gui/profile-label";
 import { useMemo, useState } from "react";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import {
   resolveTurnPresentation,
   type PendingTurn,
@@ -5161,7 +5162,9 @@ function renderSteeredUserMessage(input: {
   readonly settings: ChatMessageModel["settings"];
   readonly steerBadge: ChatMessageSteerBadge;
 }): ChatMessageModel {
-  const text = extractPlainTextFromComposerJSONContent(input.content);
+  const text = extractPlainTextFromComposerJSONContent(
+    withoutProjectContext(input.content),
+  );
   return {
     id: input.id,
     role: "user",
@@ -5222,7 +5225,9 @@ function renderUserMessage(
   ctx: RenderedMessagesDisplayContext,
   steerBadge: ChatMessageSteerBadge | null,
 ): ChatMessageModel {
-  const text = extractPlainTextFromComposerJSONContent(message.message.content);
+  const text = extractPlainTextFromComposerJSONContent(
+    withoutProjectContext(message.message.content),
+  );
   return {
     id: message.messageId,
     role: "user",

@@ -185,6 +185,17 @@ function isSourceValid(
   return branches !== null && branches.some((b) => b.name === source);
 }
 
+interface SeedEntryInput {
+  readonly seedFolderIntent: WorktreeFolderIntent | null;
+  /** How the draft's project has this folder start; `null` when it says not. */
+  readonly projectChoice: WorktreeFolderIntent | null;
+  readonly epicIntentEntry: WorktreeFolderIntent | null;
+  readonly rememberedFolderIntent: WorktreeFolderIntent | null;
+  readonly branches: ReadonlyArray<WorktreeBranch> | null;
+  readonly folder: SeedFolderContext;
+  readonly alreadyStaged: boolean;
+}
+
 /**
  * What to pre-stage for a single resolved git folder when a surface opens. Pure
  * so the precedence is unit-testable without rendering the picker. Precedence:
@@ -196,6 +207,9 @@ function isSourceValid(
  *    directly - it already reflects a binding running on this host, so the
  *    generic memory/default tiers below never compete. This is what keeps a new
  *    agent on the SAME workspace as the chat it was created from.
+ *  - project choice: how the draft's project has the folder start. Checked
+ *    against disk like a remembered one, with a fresh name for a new branch;
+ *    one that no longer fits leaves the tiers below.
  *  - per-epic intent: replay the remembered entry for this folder, validated
  *    against disk (its own `isPrimary` carries over) - reopening an epic
  *    restores it, but a stale branch/worktree self-heals to the default rather
@@ -203,14 +217,9 @@ function isSourceValid(
  *  - per-folder memory: the last choice for this folder, validated against disk.
  *  - default: a new worktree off the working tree.
  */
-export function seedEntryForFolder(input: {
-  readonly seedFolderIntent: WorktreeFolderIntent | null;
-  readonly epicIntentEntry: WorktreeFolderIntent | null;
-  readonly rememberedFolderIntent: WorktreeFolderIntent | null;
-  readonly branches: ReadonlyArray<WorktreeBranch> | null;
-  readonly folder: SeedFolderContext;
-  readonly alreadyStaged: boolean;
-}): WorktreeFolderIntent | null {
+export function seedEntryForFolder(
+  input: SeedEntryInput,
+): WorktreeFolderIntent | null {
   if (input.alreadyStaged) return null;
   // Top precedence: the source conversation's live binding. Staged verbatim (no
   // disk re-validation) because it mirrors a binding the source owner is already
@@ -218,6 +227,12 @@ export function seedEntryForFolder(input: {
   if (input.seedFolderIntent !== null) {
     return input.seedFolderIntent;
   }
+  const chosen = resolveRememberedFolderIntent({
+    remembered: input.projectChoice,
+    branches: input.branches,
+    folder: input.folder,
+  });
+  if (chosen !== null) return chosen;
   // The per-epic tier is validated like the per-folder tier (a vanished
   // branch/worktree must not stage a pick that fails at the host), but it
   // preserves the remembered entry's own `isPrimary` instead of re-stamping from

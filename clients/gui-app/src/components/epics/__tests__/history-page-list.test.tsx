@@ -78,6 +78,7 @@ import { tooltipTextNear } from "@/components/ui/__tests__/tooltip-probe";
 import { useInlineRename } from "@/hooks/ui/use-inline-rename";
 import type { UseHistoryQueryParams } from "@/hooks/home/use-history-query";
 import { collaboratorEntry } from "@/lib/identity/__tests__/collaborator-fixture";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
 import {
   DEFAULT_HISTORY_SEARCH,
   type HistorySearchState,
@@ -88,6 +89,7 @@ import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { useHistorySearchStore } from "@/stores/home/history-search-store";
 import * as historyRow from "@/components/epics/use-history-row";
 import { startSelectingTasks } from "./history-more-menu";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { historyItem } from "./history-item-fixture";
 
 const testState = vi.hoisted(() => ({
@@ -324,6 +326,8 @@ async function openMenuOf(title: string): Promise<HTMLElement> {
 
 describe("History's page list", () => {
   beforeEach(() => {
+    useProjectsStore.setState({ projects: [] });
+    // After the reset, which is itself written.
     window.localStorage.clear();
     resetHistoryFilterSources();
     testState.items = [historyItem({})];
@@ -510,6 +514,53 @@ describe("History's page list", () => {
     expect(box(1).getAttribute("aria-checked")).toBe("false");
     expect(box(0).getAttribute("aria-checked")).toBe("true");
     expect(box(2).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("brings the title a project keeps for a filed task up to date", async () => {
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [
+            {
+              taskId: "epic-from-history",
+              title: "Old title",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
+        }),
+      ],
+    });
+    renderHistory();
+    await rowNamed("Open from landing");
+
+    expect(useProjectsStore.getState().projects[0].tasks[0].title).toBe(
+      "Open from landing",
+    );
+  });
+
+  it("keeps the title a project has for a task whose row holds only a placeholder", async () => {
+    testState.items = [historyItem({ title: "Untitled" })];
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [
+            {
+              taskId: "epic-from-history",
+              title: "Old title",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
+        }),
+      ],
+    });
+    renderHistory();
+    await rowNamed("Untitled");
+
+    expect(useProjectsStore.getState().projects[0].tasks[0].title).toBe(
+      "Old title",
+    );
   });
 
   describe("a row's marks", () => {

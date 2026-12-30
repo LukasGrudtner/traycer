@@ -33,6 +33,7 @@ export {
   rememberedHostsKey,
   openEpicKey,
   persistKey,
+  projectsKey,
   scopeBucket,
   scopedPersistKey,
   settingsEnvironmentPickKey,

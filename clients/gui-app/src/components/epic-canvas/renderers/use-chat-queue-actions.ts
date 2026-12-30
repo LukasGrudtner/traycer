@@ -66,6 +66,14 @@ import type {
   WaitingSend,
   WaitingSendOffer,
 } from "@/components/chat/waiting-send-context";
+import {
+  splitProjectContext,
+  withoutProjectContext,
+} from "@/lib/projects/project-context-block";
+import {
+  selectActiveTaskProject,
+  useProjectsStore,
+} from "@/stores/projects/projects-store";
 import type { ChatTileUiAction } from "./chat-tile-session-state";
 
 const SETTINGS_RESTART_REASONS: ReadonlyArray<ChatQueueSteerRestartReason> = [
@@ -358,6 +366,9 @@ interface QueuedEditDraftSnapshot {
   readonly hadDraft: boolean;
   readonly content: JsonContent;
   readonly selection: { readonly from: number; readonly to: number } | null;
+  /** The saved draft's ask for the project's context. */
+  readonly projectContextProjectId: string | undefined;
+  readonly projectContextHash: string | undefined;
   /** The row the edit last loaded and the content it put in the composer. */
   readonly loaded: {
     readonly messageId: string;
@@ -365,6 +376,37 @@ interface QueuedEditDraftSnapshot {
     /** The reply quote held out of `content`, put back with kept text. */
     readonly replyQuote: HeldReplyQuote | null;
   };
+}
+
+/**
+ * A queued message that carried its project's context inside it, sent by an
+ * earlier build, asks for the context of the project the task is in now. Any
+ * other one asks for none.
+ */
+function takeProjectContextMark(
+  address: ChatDraftAddress,
+  content: JsonContent,
+): void {
+  const project =
+    splitProjectContext(content) === null
+      ? null
+      : selectActiveTaskProject(useProjectsStore.getState(), address.epicId);
+  useComposerDraftStore
+    .getState()
+    .setProjectContext(address, project?.id, undefined);
+}
+
+function restoreProjectContextMark(
+  address: ChatDraftAddress,
+  snapshot: QueuedEditDraftSnapshot,
+): void {
+  useComposerDraftStore
+    .getState()
+    .setProjectContext(
+      address,
+      snapshot.projectContextProjectId,
+      snapshot.projectContextHash,
+    );
 }
 
 export interface ChatQueueActionsInput {
@@ -676,6 +718,7 @@ export function useChatQueueActions(
     // when no root names them. Releasing first would open exactly the window a
     // debounced reconcile runs in.
     replaceDraftContent(draftAddress, snapshot.content, snapshot.selection);
+    restoreProjectContextMark(draftAddress, snapshot);
     dropQueuedEditSnapshot();
   }, [
     clearDraftContent,
@@ -709,17 +752,20 @@ export function useChatQueueActions(
       if (item.delivery === "same_turn") {
         const actionId = chatActions.queueCancel(item.queueItemId);
         if (actionId === null) return;
-        inheritQueuedItemImageCustody(item.message.content);
-        replaceDraftContent(draftAddress, item.message.content, null);
+        const typed = withoutProjectContext(item.message.content);
+        inheritQueuedItemImageCustody(typed);
+        replaceDraftContent(draftAddress, typed, null);
+        takeProjectContextMark(draftAddress, item.message.content);
         dispatchUi({ type: "endQueueEdit" });
         return;
       }
       // A reply's quote is not the person's to edit: the composer gets what
       // they wrote, and the save puts the quote back in front as stored.
-      const replyQuote = heldReplyQuoteOf(item.message.content);
+      const typed = withoutProjectContext(item.message.content);
+      const replyQuote = heldReplyQuoteOf(typed);
       const loaded = {
         messageId: item.messageId,
-        content: replyQuote?.quote.rest ?? item.message.content,
+        content: replyQuote?.quote.rest ?? typed,
         replyQuote,
       };
       const current = queuedEditRestoreDraftRef.current;
@@ -732,6 +778,8 @@ export function useChatQueueActions(
           hadDraft: draft !== undefined,
           content: draft?.content ?? EMPTY_COMPOSER_DRAFT.content,
           selection: draft?.selection ?? null,
+          projectContextProjectId: draft?.projectContextProjectId,
+          projectContextHash: draft?.projectContextHash,
           loaded,
         };
         queuedEditRestoreDraftRef.current = snapshot;
@@ -746,8 +794,9 @@ export function useChatQueueActions(
         // Switching rows keeps the draft saved under the first edit.
         queuedEditRestoreDraftRef.current = { ...current, loaded };
       }
-      inheritQueuedItemImageCustody(item.message.content);
+      inheritQueuedItemImageCustody(typed);
       replaceDraftContent(draftAddress, loaded.content, null);
+      takeProjectContextMark(draftAddress, item.message.content);
       dispatchUi({
         type: "beginQueueEdit",
         queueItemId: item.queueItemId,
@@ -801,6 +850,7 @@ export function useChatQueueActions(
           appendBelow(kept, snapshot.content.content ?? []),
           null,
         );
+        restoreProjectContextMark(draftAddress, snapshot);
       } else if (kept !== edited) {
         replaceDraftContent(draftAddress, kept, null);
       }

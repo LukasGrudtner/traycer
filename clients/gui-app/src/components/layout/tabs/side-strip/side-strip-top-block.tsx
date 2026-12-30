@@ -27,6 +27,7 @@ import type { SideFixedRowAlign } from "./side-fixed-row";
 import { SideTracyRow } from "./side-tracy-row";
 import { SideSystemTabRow } from "./side-system-tab-row";
 import { moveFocusByArrow } from "./side-strip-handlers";
+import { ProjectsRailTile } from "./projects-section";
 import { StripNotifications, SideStripNewTask } from "./side-strip-nav-rows";
 import type { SideTabRowVariant } from "./side-tab-row";
 import {
@@ -70,8 +71,8 @@ interface SideStripTopBlockProps {
  * dragged. Tracy's fixed row, while enabled, is under that
  * row, above the list.
  *
- * Collapsed, one centred column: the expand toggle, the bell and History,
- * then a divider and the Tracy tile when enabled. Task titles are not drawn
+ * Collapsed, one centred column: the expand toggle, the bell, History and
+ * Projects, then a divider and the Tracy tile when enabled. Task titles are not drawn
  * here. The arrows are not drawn either; their shortcuts still work. Settings
  * stays in the account menu.
  *
@@ -144,6 +145,7 @@ function TaskListControls(props: {
         {props.toggle}
         <StripNotifications />
         <HistoryButton />
+        <ProjectsRailTile />
       </div>
     );
   }

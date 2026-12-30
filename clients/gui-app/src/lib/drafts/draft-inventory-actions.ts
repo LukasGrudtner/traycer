@@ -455,6 +455,9 @@ function restoreLandingDraft(
     // And its marker: a New task comes back as one, so it stays on this
     // device.
     ...(draft.intro === undefined ? {} : { intro: draft.intro }),
+    ...(draft.projectBinding === undefined
+      ? {}
+      : { projectBinding: draft.projectBinding }),
     undoStillCurrent: canRestore,
     // The deleted row is gone: memory is the last copy of it.
     durability: "in-memory",
@@ -679,6 +682,13 @@ function restoreComposerDraft(
   useComposerDraftStore
     .getState()
     .replaceDraft(address, before.content, before.selection);
+  useComposerDraftStore
+    .getState()
+    .setProjectContext(
+      address,
+      before.projectContextProjectId,
+      before.projectContextHash,
+    );
   if (ownerHostId === null) return;
   const place = draftPlace(ownerHostId, client);
   if (place === null) return;

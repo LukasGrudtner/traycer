@@ -1,3 +1,5 @@
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import { bindReturnedDraftToTaskProject } from "@/stores/projects/landing-project-store";
 import { logLandingSendStop } from "@/lib/sandboxes/landing-send-log";
 import {
   appendPromptQualification,
@@ -41,6 +43,7 @@ import {
   saveBoundCanvasAnnotations,
 } from "@/stores/composer/composer-canvas-persistence";
 import { contentIsSubmittable } from "@/lib/composer/composer-content";
+import { parseLandingProjectBinding } from "@/lib/projects/landing-project-binding";
 import { v4 as uuidv4 } from "uuid";
 import { pendingSandboxSendChatId } from "@traycer-clients/shared/sandboxes/pending-sandbox-send-ids";
 export { pendingSandboxSendChatId } from "@traycer-clients/shared/sandboxes/pending-sandbox-send-ids";
@@ -379,6 +382,7 @@ export interface PendingSandboxSendInput {
   readonly intro?: PendingSandboxSend["intro"];
   readonly sandboxSetupOrigin?: PendingSandboxSend["sandboxSetupOrigin"];
   readonly sandboxSetupStage?: PendingSandboxSend["sandboxSetupStage"];
+  readonly projectBinding?: PendingSandboxSend["projectBinding"];
   readonly text: string;
   /**
    * What the box showed, captured as it stands. Only the account is chosen
@@ -429,6 +433,7 @@ type SandboxDraftSource = Pick<
   | "intro"
   | "sandboxSetupOrigin"
   | "sandboxSetupStage"
+  | "projectBinding"
 >;
 
 function sandboxDraftSource(
@@ -442,6 +447,7 @@ function sandboxDraftSource(
     intro,
     sandboxSetupOrigin,
     sandboxSetupStage,
+    projectBinding,
     taskHostId,
     sourceMirrorHostId,
   } = input;
@@ -466,6 +472,7 @@ function sandboxDraftSource(
     ...(intro === undefined ? {} : { intro }),
     ...(sandboxSetupOrigin === undefined ? {} : { sandboxSetupOrigin }),
     ...(sandboxSetupStage === undefined ? {} : { sandboxSetupStage }),
+    ...(projectBinding === undefined ? {} : { projectBinding }),
   };
 }
 
@@ -3385,6 +3392,7 @@ async function completeBoundMessage(
       reason,
     });
     if (draftId === null) return { kind: "none" };
+    bindReturnedDraftToTaskProject(draftId, send.epicId, send.content);
     returned = { kind: "landing-draft", draftId };
   } else {
     const { address, qualified, annotations, alreadyRestored } = plan;
@@ -3999,9 +4007,11 @@ function installReturnedLandingDraft(
   content: JsonContent,
 ): void {
   const intro = parseLandingDraftIntro(send.intro);
+  const projectBinding = parseLandingProjectBinding(send.projectBinding);
   useLandingDraftStore.getState().installLandingDraft({
     id: draftId,
-    content,
+    // A Start page draft never holds a project context block.
+    content: withoutProjectContext(content),
     selection: null,
     lastTouchedAt: Date.now(),
     settings: send.settings,
@@ -4023,6 +4033,7 @@ function installReturnedLandingDraft(
     ...(send.sandboxSetupStage === undefined
       ? {}
       : { sandboxSetupStage: send.sandboxSetupStage }),
+    ...(projectBinding === null ? {} : { projectBinding }),
     durability: "saved",
   });
 }

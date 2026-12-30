@@ -103,6 +103,29 @@ function proposal(raw: string) {
 }
 
 describe("pending landing return proposal", () => {
+  it("keeps the project of a returned send through the window parser", () => {
+    const content = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "plan it" }] },
+      ],
+    };
+    const projectBinding = {
+      projectId: "project-a",
+      context: { projectId: "project-a", hash },
+    };
+    const parsed: unknown = JSON.parse(source(content, marker, "plan it"));
+    if (!isFieldRecord(parsed)) throw new Error("expected a return fixture");
+
+    const result = proposal(JSON.stringify({ ...parsed, projectBinding }));
+
+    if (result === null) throw new Error("expected a proposal");
+    expect(result.draft.projectBinding).toEqual(projectBinding);
+    expect(parseLandingDraft(result.draft)?.projectBinding).toEqual(
+      projectBinding,
+    );
+  });
+
   it("keeps a pre-task key distinct from a legacy or task-bound key in the saved row", () => {
     const content = {
       type: "doc",

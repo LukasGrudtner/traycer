@@ -3,7 +3,8 @@
  * from non-host / non-query stores - pure sources
  * (`getAllItems`) plus the React sources whose hooks stay safe
  * outside a full provider stack (`actionsSource`, `navigationSource`,
- * `helpSource` - they read keybinding / desktop-dialog stores only).
+ * `helpSource`, `projectsSource` - they read keybinding / desktop-dialog /
+ * project stores only).
  * Skips `epicsSource` + `composerSource` so palette tests can
  * exercise shell mechanics without mounting
  * `HostRuntimeProvider` or `QueryClientProvider`.
@@ -20,18 +21,26 @@ import { getAllItems } from "@/lib/commands/registry";
 import { actionsSource } from "@/lib/commands/sources/actions.source";
 import { helpSource } from "@/lib/commands/sources/help.source";
 import { navigationSource } from "@/lib/commands/sources/navigation.source";
+import { projectsSource } from "@/lib/commands/sources/projects.source";
 import type { CommandContext, CommandItem } from "@/lib/commands/types";
 
 // Mirror of the prod `PaletteRootList`, restricted to the provider-free sources
-// (sync + keybinding-only React sources); mounted by the shell only when open.
+// (sync + store-only React sources); mounted by the shell only when open.
 function TestRootList(props: PaletteRootListProps) {
   const syncItems = useMemo(() => getAllItems(props.ctx), [props.ctx]);
   const actionItems = actionsSource.useItems(props.ctx);
   const navItems = navigationSource.useItems(props.ctx);
   const helpItems = helpSource.useItems(props.ctx);
+  const projectItems = projectsSource.useItems(props.ctx);
   const items = useMemo<ReadonlyArray<CommandItem>>(
-    () => [...syncItems, ...actionItems, ...navItems, ...helpItems],
-    [syncItems, actionItems, navItems, helpItems],
+    () => [
+      ...syncItems,
+      ...actionItems,
+      ...navItems,
+      ...helpItems,
+      ...projectItems,
+    ],
+    [syncItems, actionItems, navItems, helpItems, projectItems],
   );
   return <RootView {...props} items={items} loading={false} />;
 }

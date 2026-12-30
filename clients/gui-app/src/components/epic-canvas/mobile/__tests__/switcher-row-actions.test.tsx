@@ -19,6 +19,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "sonner";
+import * as Y from "yjs";
 import type { EpicArtifactRecord } from "@traycer/protocol/host/epic/state-subscribe";
 import { SwitcherRowActions } from "@/components/epic-canvas/mobile/switcher-row-actions";
 import {
@@ -53,6 +55,11 @@ import {
   recordNegotiatedHostManifest,
   resetNegotiatedManifests,
 } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import {
+  selectProject,
+  useProjectsStore,
+} from "@/stores/projects/projects-store";
 import {
   serveArtifactShare,
   SHARE_METHODS,
@@ -62,7 +69,12 @@ import { setArtifactSharingDogfoodEnvironment } from "@/lib/artifacts/artifact-s
 import { createArtifactShareServer } from "@/components/epic-canvas/artifact-share/test-support/artifact-share-server";
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: {
+    error: vi.fn(),
+    success: vi.fn(),
+    message: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }));
 
 const {
@@ -827,6 +839,79 @@ describe("artifact share", () => {
 
     expect(screen.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Share" })).toBeNull();
+  });
+});
+
+describe("an artifact row's Save to project", () => {
+  beforeEach(() => {
+    seedArtifact(artifactProjection({ id: ARTIFACT_NODE_ID, kind: "spec" }));
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [
+            {
+              taskId: EPIC_ID,
+              title: "Task",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
+        }),
+      ],
+    });
+    const paragraph = new Y.XmlElement("paragraph");
+    paragraph.insert(0, [new Y.XmlText("Body")]);
+    const fragment = new Y.Doc().getXmlFragment("body");
+    fragment.insert(0, [paragraph]);
+    handle.store.setState({
+      acquireResidentArtifactBodyLease: () => ({
+        release: () => undefined,
+        resident: Promise.resolve(),
+      }),
+      getArtifactFragment: () => fragment,
+    });
+  });
+  afterEach(() => {
+    useProjectsStore.setState({ projects: [] });
+  });
+
+  it("saves the artifact as a note of the task's project", async () => {
+    render(
+      <SwitcherRowActions
+        epicId={EPIC_ID}
+        tabId={tabId}
+        kind="artifact"
+        nodeId={ARTIFACT_NODE_ID}
+        name="Artifact One"
+        artifactType="spec"
+        pressHandle={null}
+      />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.pointerDown(
+      screen.getByTestId(`switcher-more-${ARTIFACT_NODE_ID}`),
+      { button: 0 },
+    );
+
+    fireEvent.click(
+      screen.getByTestId(`switcher-save-to-project-${ARTIFACT_NODE_ID}`),
+    );
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Saved to Project A",
+        expect.anything(),
+      ),
+    );
+    expect(
+      selectProject(useProjectsStore.getState(), "project-a")?.notes,
+    ).toEqual([
+      expect.objectContaining({
+        title: "Artifact One",
+        includeInNewTasks: false,
+        source: { taskId: EPIC_ID, artifactTitle: "Artifact One" },
+      }),
+    ]);
   });
 });
 

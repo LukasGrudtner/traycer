@@ -93,7 +93,12 @@ vi.mock("@/lib/appearance/appearance-cache", () => ({
 }));
 
 import { clearAllPersistedStores } from "@/lib/persist/wipe";
-import { persistKey, recordMapStorageKey } from "@/lib/persist/keys";
+import {
+  historySearchKey,
+  persistKey,
+  projectsKey,
+  recordMapStorageKey,
+} from "@/lib/persist/keys";
 import { CURRENT_PERSIST_VERSION } from "@/lib/persist/persist-options";
 import { DEVICE_PREFERENCE_KEYS } from "@/lib/persist/routed-preference-keys";
 import type {
@@ -488,6 +493,17 @@ describe("clearAllPersistedStores — blanket-prefix sweep", () => {
         "traycer-gui-appX:bar",
       ].sort(),
     );
+  });
+
+  it("keeps every account's projects and removes their other records", async () => {
+    const kept = [null, "account-a", "account-b"].map(projectsKey);
+    const swept = historySearchKey("account-a");
+    for (const key of [...kept, swept]) localStorageMock.setItem(key, "{}");
+
+    await clearAllPersistedStores({ hostClear: null });
+
+    for (const key of kept) expect(localStorageMock.getItem(key)).toBe("{}");
+    expect(localStorageMock.getItem(swept)).toBeNull();
   });
 
   it("also removes a computer pick an older mobile build kept outside the prefix", async () => {
@@ -1883,6 +1899,22 @@ describe("clearAllPersistedStores — preference files", () => {
     const next = await launchNext(directory);
     expectDefaultReads(next.preferenceStorage);
     expect(await routedFileNames(directory)).toEqual([]);
+  });
+
+  // Main's Clear resets the signed-out buckets before the sweep runs.
+  it("keeps the signed-out projects in Local Storage when main clears", async () => {
+    const { gui } = await openWindow(
+      directory,
+      nodeDesktopStateFs,
+      systemDesktopStateClock,
+    );
+    localStorageMock.setItem(projectsKey(null), "kept");
+    localStorageMock.setItem(historySearchKey(null), "cleared");
+
+    await gui.clearAllPersistedStores({ hostClear: null });
+
+    expect(localStorageMock.getItem(projectsKey(null))).toBe("kept");
+    expect(localStorageMock.getItem(historySearchKey(null))).toBeNull();
   });
 
   it("deletes every draft image main holds and leaves no clear work owed", async () => {

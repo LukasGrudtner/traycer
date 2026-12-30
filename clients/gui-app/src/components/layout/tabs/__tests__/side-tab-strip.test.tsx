@@ -1268,6 +1268,22 @@ describe("<SideTabStrip />", () => {
   });
 
   describe("the collapsed rail's tile", () => {
+    it("sits below the Projects tile, which is with the rail's navigation", async () => {
+      openEpicTabs(["Alpha"]);
+      useSideTabStripStore.setState({ collapsed: true });
+      await renderStrip("/elsewhere", LEFT_STRIP);
+
+      const projects = screen.getByTestId("side-strip-projects-tile");
+      expect(
+        screen.getByTestId("side-strip-top-block").contains(projects),
+      ).toBe(true);
+      expect(
+        projects.compareDocumentPosition(
+          screen.getByTestId("tab-epic-e-alpha"),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).not.toBe(0);
+    });
+
     it("draws the ring in the first colour alone", async () => {
       const [alpha] = openEpicTabs(["Alpha", "Beta"]);
       seedTabColors(alpha, BAR_COLORS.slice(0, 3));

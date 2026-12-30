@@ -120,6 +120,11 @@ import {
   type SeedFolderContext,
 } from "@/lib/worktree/worktree-intent-seeding";
 import { useHostQueries } from "@/hooks/host/use-host-queries";
+import { projectFolderKey } from "@/lib/projects/project-model";
+import {
+  noteProjectFolderPick,
+  useLandingDraftWorktreeDefaults,
+} from "@/stores/projects/landing-project-store";
 import {
   buildDefaultBranchByPath,
   regenerateSingleWorkspaceBranchName,
@@ -991,11 +996,17 @@ function HomeWorkspaceRows(props: {
     (state) => state.setFolderIntent,
   );
   const rowsHostId = props.activeHostId;
+  const landingDraftId =
+    stagingKey.surface === "landing" ? stagingKey.draftId : null;
   const setFolderIntent = useCallback(
     (intent: WorktreeFolderIntent, updatedAt: number): void => {
       rememberFolderIntent(rowsHostId, intent, updatedAt);
+      // The person's own choice: a project picked later leaves this folder.
+      if (landingDraftId !== null && rowsHostId !== null) {
+        noteProjectFolderPick(landingDraftId, rowsHostId, intent.workspacePath);
+      }
     },
-    [rememberFolderIntent, rowsHostId],
+    [landingDraftId, rememberFolderIntent, rowsHostId],
   );
   const folderIntentByPath = useWorktreeIntentMemoryStore(
     useCallback(
@@ -1244,6 +1255,18 @@ function HomeWorkspaceRows(props: {
     [epicIntent],
   );
 
+  // A start page in a project takes the project's choice for a folder over
+  // what is remembered for it.
+  const projectChoices = useLandingDraftWorktreeDefaults(landingDraftId);
+  const projectChoiceFor = useCallback(
+    (workspacePath: string): WorktreeFolderIntent | null => {
+      if (rowsHostId === null) return null;
+      const key = projectFolderKey(rowsHostId, workspacePath);
+      return Object.hasOwn(projectChoices, key) ? projectChoices[key] : null;
+    },
+    [projectChoices, rowsHostId],
+  );
+
   // A remembered existing-branch checkout (or a fork from a non-working-tree
   // source) can only be validated against the full branch list, fetched lazily
   // here for exactly those folders - none in the common case.
@@ -1257,15 +1280,18 @@ function HomeWorkspaceRows(props: {
             (entry) => entry.workspacePath === summary.workspacePath,
           ) ?? false;
         if (seeded) return [];
-        return rememberedNeedsBranchValidation(
+        const currentBranch = branchForSummary(summary);
+        return [
+          projectChoiceFor(summary.workspacePath),
           epicEntryFor(summary.workspacePath) ??
             rememberedFor(summary.workspacePath),
-          branchForSummary(summary),
+        ].some((choice) =>
+          rememberedNeedsBranchValidation(choice, currentBranch),
         )
           ? [summary.workspacePath]
           : [];
       }),
-    [gitSummaries, rememberedFor, epicEntryFor, seedIntent],
+    [gitSummaries, rememberedFor, epicEntryFor, projectChoiceFor, seedIntent],
   );
   const branchValidationQueries = useHostQueries<
     HostRpcRegistry,
@@ -1326,12 +1352,15 @@ function HomeWorkspaceRows(props: {
         ) ?? null;
       const epicEntry = epicEntryFor(summary.workspacePath);
       const remembered = rememberedFor(summary.workspacePath);
+      const projectChoice = projectChoiceFor(summary.workspacePath);
       // A seed (the source conversation's live binding) is authoritative and
       // staged verbatim, so it short-circuits the memory/default tiers AND their
       // branch-validation wait below.
       const needsBranches =
         seedEntry === null &&
-        rememberedNeedsBranchValidation(epicEntry ?? remembered, currentBranch);
+        [projectChoice, epicEntry ?? remembered].some((choice) =>
+          rememberedNeedsBranchValidation(choice, currentBranch),
+        );
       const branches = needsBranches
         ? (branchesByValidationPath.get(summary.workspacePath) ?? null)
         : [];
@@ -1339,6 +1368,7 @@ function HomeWorkspaceRows(props: {
       // valid remembered choice isn't dropped to the default on a missing list.
       if (needsBranches && branches === null) return;
       const entry = seedEntryForFolder({
+        projectChoice,
         seedFolderIntent: seedEntry,
         epicIntentEntry: epicEntry,
         rememberedFolderIntent: remembered,
@@ -1350,6 +1380,7 @@ function HomeWorkspaceRows(props: {
     });
   }, [
     epicEntryFor,
+    projectChoiceFor,
     seedStageEntry,
     seedCapturedIntent,
     gitSummaries,

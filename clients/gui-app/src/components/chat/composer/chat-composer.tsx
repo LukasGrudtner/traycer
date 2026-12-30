@@ -22,6 +22,11 @@ import {
   prestartCatalogReady,
   useChatComposerPrestart,
 } from "@/components/chat/composer/use-chat-composer-prestart";
+import { ProjectContextAttachContext } from "@/components/chat/composer/project-context-attach-context";
+import {
+  ChatProjectContextFile,
+  useProjectContextAttach,
+} from "@/components/chat/composer/use-project-context-attach";
 import { useCourierChatSkin } from "@/components/courier/use-courier-chat";
 import { ComposerCallContext } from "@/components/layout/voice/composer-call-context";
 import type { CallTarget } from "@/stores/voice/voice-session-store";
@@ -1333,6 +1338,12 @@ function ChatComposerImpl(
     memoryOnlyImages: openingDraft !== undefined,
     pathsReachTarget,
   });
+  const projectContextAttach = useProjectContextAttach({
+    address: draftAddress,
+    attachFiles,
+    attaching: isAttachingFiles,
+    hostId: filesHost.hostId,
+  });
   const frameDrop = useComposerDropScopeTarget({
     onDragEnter,
     onDragLeave,
@@ -1808,6 +1819,15 @@ function ChatComposerImpl(
                   editor={
                     <ComposerStartupTextContext value={startupText}>
                       <FileUploadResumeContext value={resumeFileUpload}>
+                        <ChatProjectContextFile
+                          address={draftAddress}
+                          editorRef={editorRef}
+                          editorReadyTick={editorReadyTick}
+                          attachFiles={attachFiles}
+                          attaching={isAttachingFiles}
+                          client={filesHost.client}
+                          hostId={filesHost.hostId}
+                        />
                         <ChatComposerEditorSlot
                           ref={editorRef}
                           epicId={currentEpicId}
@@ -1846,28 +1866,32 @@ function ChatComposerImpl(
                   toolbar={
                     <ComposerSendNoticeContext value={sendNotice}>
                       <ComposerCallContext value={callTarget}>
-                        <ChatComposerToolbarSlot
-                          sendOnly={drawsSendOnly(openingDraft)}
-                          store={toolbarStore}
-                          onAttachImages={attachImageFiles}
-                          onAttachFiles={attachFiles}
-                          canSubmit={canSubmit}
-                          attachmentPending={holdsSend || handover.busy}
-                          onSubmit={handleSubmitFromButton}
-                          activeTurnStatus={activeTurnStatus}
-                          stopDisabled={stopDisabled}
-                          onStopTurn={onStopTurn}
-                          composerDisabledHint={sendOffHint}
-                          dictation={dictationControl}
-                          dictationPreparing={dictationPreparing}
-                          settingsLocked={false}
-                          createProfileHostId={tabHostId}
-                          runTargetHostId={tabHostId}
-                          terminalLoginSurface={terminalLoginSurface}
-                          autoPermissionModeProtocolSupported={
-                            autoPermissionModeProtocolSupported
-                          }
-                        />
+                        <ProjectContextAttachContext
+                          value={projectContextAttach}
+                        >
+                          <ChatComposerToolbarSlot
+                            sendOnly={drawsSendOnly(openingDraft)}
+                            store={toolbarStore}
+                            onAttachImages={attachImageFiles}
+                            onAttachFiles={attachFiles}
+                            canSubmit={canSubmit}
+                            attachmentPending={holdsSend || handover.busy}
+                            onSubmit={handleSubmitFromButton}
+                            activeTurnStatus={activeTurnStatus}
+                            stopDisabled={stopDisabled}
+                            onStopTurn={onStopTurn}
+                            composerDisabledHint={sendOffHint}
+                            dictation={dictationControl}
+                            dictationPreparing={dictationPreparing}
+                            settingsLocked={false}
+                            createProfileHostId={tabHostId}
+                            runTargetHostId={tabHostId}
+                            terminalLoginSurface={terminalLoginSurface}
+                            autoPermissionModeProtocolSupported={
+                              autoPermissionModeProtocolSupported
+                            }
+                          />
+                        </ProjectContextAttachContext>
                       </ComposerCallContext>
                     </ComposerSendNoticeContext>
                   }

@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { TRAYCER_SYSTEM_SENDER_AGENT_ID } from "@traycer/protocol/host/agent/system-sender";
 import { peerSenderTitle } from "@traycer/protocol/agent/agent-sender-reservation";
+import { ChatMessageProjectContext } from "@/components/chat/chat-message-project-context";
+import { splitSentContent } from "@/lib/projects/project-context-block";
 import { useSampledNow } from "@/lib/relative-time";
 import { ConnectionNote } from "@/components/chat/connection-note";
 import { CourierQuoteStrip } from "@/components/courier/courier-quote-strip";
@@ -1650,6 +1652,11 @@ function UserMessageDisplayView({
     };
   }, [timesShown, batch, message.content, message.structuredContent]);
 
+  // `typed` is what copying hands back: what the person wrote.
+  const sent = useMemo(
+    () => splitSentContent(message.structuredContent),
+    [message.structuredContent],
+  );
   const displayContent = useMemo(() => {
     const content = userMessageDisplayContent(message);
     if (batch) return externalBatchContent(content);
@@ -1687,7 +1694,7 @@ function UserMessageDisplayView({
     unstored,
     steered: message.steerBadge?.status === "steered",
     copyText,
-    structuredContent: message.structuredContent,
+    structuredContent: sent.typed,
     onEdit: courierEditAction(actions),
     details: true,
     author: userMessageReplyAuthor(message),
@@ -1738,6 +1745,7 @@ function UserMessageDisplayView({
               annotations={message.browserAnnotations ?? []}
             />
             <UserMessageReplyQuote quote={replyQuote} message={message} />
+            <ChatMessageProjectContext context={sent.context} />
             <div
               ref={contentRef}
               data-chat-find-unit={findUnitId}
@@ -1787,7 +1795,7 @@ function UserMessageDisplayView({
           confirmingDelete={confirmingDelete}
           actions={actions}
           copyText={copyText}
-          structuredContent={message.structuredContent}
+          structuredContent={sent.typed}
         />
         <UserMessageCourierLine place="edge" {...courierLine} />
       </div>

@@ -68,6 +68,7 @@ export function pendingLandingRowMatch(
     setup === null ||
     !jsonValuesEqual(saved.sandboxSetupOrigin, setup.sandboxSetupOrigin) ||
     !jsonValuesEqual(saved.sandboxSetupStage, setup.sandboxSetupStage) ||
+    !jsonValuesEqual(saved.projectBinding, source.raw.projectBinding) ||
     !jsonValuesEqual(saved.sandboxSetupFixFile, setup.sandboxSetupFixFile)
   )
     return null;

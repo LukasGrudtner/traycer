@@ -13,6 +13,7 @@ import {
 import {
   ACCOUNT_PREFERENCE_KEYS,
   DEVICE_PREFERENCE_KEYS,
+  KEPT_THROUGH_WIPE_ACCOUNT_KEYS,
   ROUTED_PREFERENCE_KEYS,
 } from "@/lib/persist/routed-preference-keys";
 import type { ThemeDefinition } from "@/lib/themes/theme-definition";
@@ -34,7 +35,10 @@ import type { DevicePreferenceOperation } from "@traycer-clients/shared/device-p
 import { parseJsonValue } from "../../../ipc-contracts/window-state-parsers";
 import type { JsonValue } from "../../../ipc-contracts/window-types";
 import { isRecord } from "../../browser-view/guards";
-import { DESKTOP_STATE_ROUTES } from "../desktop-state-routes";
+import {
+  DESKTOP_STATE_ROUTES,
+  KEPT_THROUGH_WIPE_ROUTE_KEYS,
+} from "../desktop-state-routes";
 import {
   DesktopStateService,
   nodeDesktopStateFs,
@@ -1975,6 +1979,15 @@ describe("desktop preference import", () => {
     expect(keysOf("account")).toEqual([...ACCOUNT_PREFERENCE_KEYS].sort());
     expect(keysOf("account")).toContain("traycer-gui-app:history-search");
     expect(keysOf("device")).not.toContain("traycer-gui-app:history-search");
+  });
+
+  it("keeps the same account records through a wipe as the renderer", () => {
+    expect([...KEPT_THROUGH_WIPE_ROUTE_KEYS].sort()).toEqual(
+      [...KEPT_THROUGH_WIPE_ACCOUNT_KEYS].sort(),
+    );
+    expect(ACCOUNT_PREFERENCE_KEYS).toEqual(
+      expect.arrayContaining([...KEPT_THROUGH_WIPE_ACCOUNT_KEYS]),
+    );
   });
 
   it("takes seen marks for every store the renderer marks", () => {

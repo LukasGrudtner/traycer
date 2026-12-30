@@ -6,6 +6,7 @@ import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe
 import type { WorktreeFolderIntent } from "@traycer/protocol/host/worktree-schemas";
 import {
   ACCOUNT_PREFERENCE_KEYS,
+  KEPT_THROUGH_WIPE_ACCOUNT_KEYS,
   EMAIL_BUCKETED_ACCOUNT_KEYS,
 } from "@/lib/persist/routed-preference-keys";
 import {
@@ -395,6 +396,7 @@ class FakeMain implements DesktopPreferenceBridge {
   retireStoredAccount(accountId: string): void {
     this.retiredAccounts.push(accountId);
     for (const key of ACCOUNT_PREFERENCE_KEYS) {
+      if (KEPT_THROUGH_WIPE_ACCOUNT_KEYS.includes(key)) continue;
       this.retired.add(`${key}@${accountId}`);
       this.records.delete(slot(accountId, key));
     }
@@ -2610,6 +2612,7 @@ describe("account preferences on the desktop", () => {
     }
     expect(session.main.retiredAccounts).toEqual([ALICE_ID]);
     for (const key of ACCOUNT_PREFERENCE_KEYS) {
+      if (KEPT_THROUGH_WIPE_ACCOUNT_KEYS.includes(key)) continue;
       expect(session.main.storedValue(ALICE_ID, key)).toBeNull();
     }
     expect(session.auth.useAuthStore.getState().status).toBe("signed-out");

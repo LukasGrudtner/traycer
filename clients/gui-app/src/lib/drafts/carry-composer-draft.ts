@@ -35,6 +35,11 @@ export function carryComposerDraft(
         return false;
       const store = useComposerDraftStore.getState();
       store.restoreBrowserAnnotations(to, draft.browserAnnotations);
+      store.setProjectContext(
+        to,
+        draft.projectContextProjectId,
+        draft.projectContextHash,
+      );
       store.replaceDraft(
         to,
         copyPendingFileUploads(draft.content),

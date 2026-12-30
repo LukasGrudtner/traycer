@@ -462,3 +462,31 @@ describe("SideTabStrip rows: running work (F3, D5)", () => {
     });
   });
 });
+
+describe("the strip's Projects section, by form", () => {
+  beforeEach(() => {
+    resetSharedState();
+    signIn();
+  });
+
+  afterEach(() => {
+    cleanup();
+    useAuthStore.getState().setSignedOut();
+    resetSharedState();
+  });
+
+  it("is drawn on the desktop strip", async () => {
+    renderStrip(null);
+
+    expect(
+      await screen.findByRole("region", { name: "Projects" }),
+    ).toBeTruthy();
+  });
+
+  it("is left off the phone shell's strip", async () => {
+    renderStrip("expanded");
+    await screen.findByTestId("side-tab-strip");
+
+    expect(screen.queryByRole("region", { name: "Projects" })).toBeNull();
+  });
+});

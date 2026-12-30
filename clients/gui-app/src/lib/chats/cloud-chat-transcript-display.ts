@@ -1,3 +1,5 @@
+import type { JsonContent } from "@traycer/protocol/common/registry";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import { isPersonReactionSyncRecord } from "@/lib/chat/person-reaction-rows";
 import {
   codexRetryVisibility,
@@ -186,7 +188,7 @@ function buildMessage(
       // The composer's own extractor, not a private copy: a user message is
       // rich JSON content, and two different plain-text derivations of the
       // same message would read differently in the two places we show it.
-      body: extractPlainTextFromComposerJSONContent(known.message.content),
+      body: typedPlainText(known.message.content),
       blocks: [],
     };
   }
@@ -227,6 +229,13 @@ function buildMessage(
       return [display];
     }),
   };
+}
+
+/** A message as the person typed it, without any project context block. */
+function typedPlainText(content: JsonContent): string {
+  return extractPlainTextFromComposerJSONContent(
+    withoutProjectContext(content),
+  );
 }
 
 function buildBlock(
@@ -391,7 +400,7 @@ function summarizeBlock(block: SnapshotContentBlock): BlockSummary {
     case "steer":
       return {
         label: "Steer",
-        body: extractPlainTextFromComposerJSONContent(block.content),
+        body: typedPlainText(block.content),
         details: NO_DETAILS,
       };
     case "interview":
