@@ -219,7 +219,7 @@ describe("the Tabs line", () => {
 describe("the view options", () => {
   const OWN_IN_ONE_ENVIRONMENT = [mine("a"), mine("b")];
 
-  it("are drawn with None and the three groupings over one environment of the person's own tasks", async () => {
+  it("are drawn with None and the four groupings over one environment of the person's own tasks", async () => {
     useSideTabStripStore.setState({ groupBy: "none" });
     openTabs([epicTab("a"), epicTab("b")], OWN_IN_ONE_ENVIRONMENT, "a");
     await renderList();
@@ -230,7 +230,13 @@ describe("the view options", () => {
 
     expect(
       screen.getAllByRole("menuitemradio").map((item) => item.textContent),
-    ).toEqual(["None", "Task / Factory", "Ownership", "Environment"]);
+    ).toEqual([
+      "None",
+      "Task / Factory",
+      "Ownership",
+      "Environment",
+      "Project",
+    ]);
     expect(screen.queryAllByRole("menuitem")).toEqual([]);
   });
 

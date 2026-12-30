@@ -8,11 +8,14 @@ import {
 } from "@/components/layout/tabs/side-strip/side-strip-tokens";
 import {
   DEFAULT_TASK_LIST_GROUP_BY,
+  projectIdOfSectionKey,
   TASK_LIST_GROUPINGS,
+  TASK_LIST_NO_PROJECT_KEY,
   type TaskListGroupBy,
 } from "@/components/layout/tabs/side-strip/task-list-grouping";
 import {
   basePersistOptions,
+  CURRENT_PERSIST_VERSION,
   installCrossWindowRehydrate,
   persistKey,
   STORE_KEYS,
@@ -35,6 +38,7 @@ const DEFAULT_SECTION_ORDER_BY_GROUP: TaskListSectionOrderByGroup = {
   kind: [],
   ownership: [],
   environment: [],
+  project: [],
 };
 
 const DEFAULT_SECTION_WEIGHTS_BY_KEY: TaskListSectionWeightsByKey = {};
@@ -57,7 +61,8 @@ export interface SideTabStripState {
   /**
    * The task list's folded sections, by section key (e.g. `"factories"`,
    * `"tasks"`, an environment's id, `"shared"`, or an ownership's key). A
-   * section that is not here is open.
+   * section that is not here is open. Group by Project's folds are
+   * `foldedProjectIds` and `noProjectFolded` instead.
    */
   readonly foldedSectionKeys: readonly string[];
   /** Saved user order of section keys for each Group by mode. */
@@ -67,9 +72,8 @@ export interface SideTabStripState {
   /** Whether the strip's Projects section is folded to its heading. */
   readonly projectsFolded: boolean;
   /**
-   * The folds of the By project view an earlier build saved: the folded
-   * projects, and whether "No project" was. Nothing draws them; they are
-   * carried so a write does not drop them.
+   * Group by Project's folds: the folded projects, and whether "No project"
+   * is. Under the names an earlier build saved them by.
    */
   readonly foldedProjectIds: readonly string[];
   readonly noProjectFolded: boolean;
@@ -136,6 +140,43 @@ function persistedGroupBy(value: unknown): TaskListGroupBy {
   );
 }
 
+/**
+ * Whether the layout record says "By project", which an earlier build kept
+ * there as `sideStripView`. It stands for Group by Project where this store's
+ * record has no grouping.
+ */
+function savedByProjectView(): boolean {
+  const record = preferenceStorage.getItem(persistKey(STORE_KEYS.layout));
+  if (record === null) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(record);
+  } catch {
+    return false;
+  }
+  const arrangement = persistedField(
+    persistedField(parsed, "state"),
+    "arrangement",
+  );
+  return persistedField(arrangement, "sideStripView") === "project";
+}
+
+/**
+ * Saves the carried "By project" in this store's own record: the desktop drops
+ * `sideStripView` when it next migrates the layout record, and a grouping the
+ * store only read is in none of its later writes.
+ */
+function saveByProjectView(): void {
+  void preferenceStorage.sendEdit(
+    SIDE_TAB_STRIP_PERSIST_KEY,
+    {
+      version: CURRENT_PERSIST_VERSION,
+      fields: [{ kind: "set-if-missing", path: ["groupBy"], value: "project" }],
+    },
+    preferenceStorage.editClearRevision(),
+  );
+}
+
 function persistedSectionOrderByGroup(
   value: unknown,
 ): TaskListSectionOrderByGroup {
@@ -147,6 +188,7 @@ function persistedSectionOrderByGroup(
     kind: persistedIdList(Reflect.get(value, "kind")),
     ownership: persistedIdList(Reflect.get(value, "ownership")),
     environment: persistedIdList(Reflect.get(value, "environment")),
+    project: persistedIdList(Reflect.get(value, "project")),
   };
 }
 
@@ -196,6 +238,23 @@ export const useSideTabStripStore = create<SideTabStripState>()(
         set({ groupBy });
       },
       setSectionFolded: (key, folded) => {
+        if (key === TASK_LIST_NO_PROJECT_KEY) {
+          set({ noProjectFolded: folded });
+          return;
+        }
+        const projectId = projectIdOfSectionKey(key);
+        if (projectId !== null) {
+          set((state) => {
+            const current = state.foldedProjectIds;
+            if (current.includes(projectId) === folded) return state;
+            return {
+              foldedProjectIds: folded
+                ? [...current, projectId]
+                : current.filter((entry) => entry !== projectId),
+            };
+          });
+          return;
+        }
         withPreferenceOperation(
           {
             kind: folded ? "list-add" : "list-remove",
@@ -277,6 +336,9 @@ export const useSideTabStripStore = create<SideTabStripState>()(
         const widthPx = persistedField(persistedState, "widthPx");
         const mobileWidthPx = persistedField(persistedState, "mobileWidthPx");
         const collapsed = persistedField(persistedState, "collapsed");
+        const groupBy = persistedField(persistedState, "groupBy");
+        const carried = groupBy === undefined && savedByProjectView();
+        if (carried) saveByProjectView();
         return {
           ...currentState,
           widthPx:
@@ -288,7 +350,7 @@ export const useSideTabStripStore = create<SideTabStripState>()(
               ? clampSideStripWidth(mobileWidthPx)
               : SIDE_STRIP_DEFAULT_WIDTH_PX,
           collapsed: collapsed === true,
-          groupBy: persistedGroupBy(persistedField(persistedState, "groupBy")),
+          groupBy: carried ? "project" : persistedGroupBy(groupBy),
           foldedSectionKeys: persistedIdList(
             persistedField(persistedState, "foldedSectionKeys"),
           ),

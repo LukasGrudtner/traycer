@@ -385,7 +385,7 @@ export function useReleasedSectionHolds(
 /**
  * The sections with each held row kept in the section it was drawn in, among
  * that section's rows in the strip's order. A held row still says what is true
- * of it, so a task that finished under the pointer reads "Done" where it was,
+ * of it, so a task that finished under the pointer reads "Finished" where it was,
  * and moves when the pointer leaves. Returns `sections` itself when nothing is
  * out of place.
  */

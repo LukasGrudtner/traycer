@@ -1,5 +1,6 @@
-import { useLayoutEffect, type ReactNode } from "react";
+import { use, useLayoutEffect, type ReactNode } from "react";
 import { useTopLevelStripPairPreview } from "@/components/epic-canvas/dnd/dnd-store";
+import { MainChatGlyph } from "@/components/projects/main-chat-label";
 import { LeaderDigitBadge } from "@/components/ui/leader-digit-badge";
 import { leaderDigitFor } from "@/components/ui/leader-digit-shortcuts";
 import { useEpicActivityStatus } from "@/hooks/epic/use-epic-activity-status";
@@ -41,6 +42,7 @@ import { SplitPairPreview } from "../split-pair-preview";
 import { SideTabHoverCardBody } from "./side-tab-hover-card";
 import { joinedAttribute, type SheetJoin } from "./side-tab-join";
 import { sideTabTileOf, sideTabTitleIconOf } from "../tab-identity";
+import { TaskListMainChatContext } from "./task-list-main-chat-context";
 import { useTaskNeedsYouReading } from "./task-needs-you-reading";
 import type { TaskCounts } from "./count-ping";
 import { useMobileStripForm } from "../mobile-strip-form-context";
@@ -73,6 +75,8 @@ export function SideStripTabRow(props: {
   const epicId = tab.kind === "epic" ? tab.epicId : null;
   const activityStatus = useEpicActivityStatus(epicId);
   const titleGenerating = useRegisteredEpicTitleGenerating(epicId);
+  const mainChatTaskId = use(TaskListMainChatContext);
+  const isMainChat = epicId !== null && epicId === mainChatTaskId;
   const pairPreview = useTopLevelStripPairPreview(tab.kind, tab.id);
   // Marks show on the bot rows alone: the task's row leaves out what they say.
   const says = stripGroupSays(props.group);
@@ -157,7 +161,10 @@ export function SideStripTabRow(props: {
             active={isActive}
             session={sideTabSessionOf(tab, isActive)}
             colors={item.appearance?.colors ?? NO_TAB_COLORS}
-            titleIcon={sideTabTitleIconOf(tab.icon)}
+            titleIcon={
+              sideTabTitleIconOf(tab.icon) ??
+              (isMainChat ? <MainChatGlyph /> : null)
+            }
             tile={
               // The session tab is a mode with its own icon, never a monogram.
               tab.kind === "sample-workspace"

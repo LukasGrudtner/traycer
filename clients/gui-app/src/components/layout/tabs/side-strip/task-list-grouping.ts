@@ -11,6 +11,7 @@ import {
   type ListedTaskKind,
 } from "@/lib/epics/listed-task-kind";
 import { hostNameFromLabel } from "@/lib/host/host-name";
+import type { Project, ProjectMainChat } from "@/lib/projects/project-model";
 import { TASK_LIST_BADGE_COLORS } from "@traycer-clients/shared/landing-draft-intro";
 
 export { TASK_LIST_BADGE_COLORS } from "@traycer-clients/shared/landing-draft-intro";
@@ -49,6 +50,22 @@ export const TASK_LIST_SHARED_KEY = "shared";
 export const TASK_LIST_FACTORIES_KEY = "factories";
 /** The key of the "Tasks" section under Group by Task / Factory. */
 export const TASK_LIST_TASKS_KEY = "tasks";
+
+/** The key of the tasks in no project under Group by Project. */
+export const TASK_LIST_NO_PROJECT_KEY = "no-project";
+const PROJECT_KEY_PREFIX = "project:";
+
+/** The key of a project's section under Group by Project. */
+export function projectSectionKey(projectId: string): string {
+  return `${PROJECT_KEY_PREFIX}${projectId}`;
+}
+
+/** The project a section key names, or `null` for any other section. */
+export function projectIdOfSectionKey(key: string): string | null {
+  return key.startsWith(PROJECT_KEY_PREFIX)
+    ? key.slice(PROJECT_KEY_PREFIX.length)
+    : null;
+}
 
 export type TaskListBucket = "personal" | "team" | "local";
 
@@ -160,6 +177,7 @@ export const TASK_LIST_GROUPINGS = [
   "kind",
   "ownership",
   "environment",
+  "project",
 ] as const;
 
 export type TaskListGroupBy = (typeof TASK_LIST_GROUPINGS)[number];
@@ -173,14 +191,37 @@ export type TaskListHeadingKind =
   | "mine"
   | "others"
   | "factories"
-  | "tasks";
+  | "tasks"
+  | "project"
+  | "no-project";
 
-export interface TaskListHeading {
-  readonly title: string;
-  readonly kind: TaskListHeadingKind;
-  /** The computer of a group of computer-only tasks; `null` for any other. */
-  readonly hostId: string | null;
+export type TaskListHeading =
+  | {
+      readonly title: string;
+      readonly kind: Exclude<TaskListHeadingKind, "project">;
+      /** The computer of a group of computer-only tasks; `null` for any other. */
+      readonly hostId: string | null;
+    }
+  | {
+      readonly title: string;
+      readonly kind: "project";
+      readonly hostId: null;
+      readonly color: string;
+      readonly archived: boolean;
+    };
+
+/** What Group by Project files the rows by. */
+export interface TaskListProjectFiling {
+  /** Every project, in the person's order. */
+  readonly projects: readonly Project[];
+  /** The project each New Task draft is bound to, by draft id. */
+  readonly draftProjectIds: ReadonlyMap<string, string>;
 }
+
+const NO_PROJECT_FILING: TaskListProjectFiling = {
+  projects: [],
+  draftProjectIds: new Map(),
+};
 
 /**
  * A section of the list under one heading (or an unheaded trailing run such as
@@ -205,6 +246,13 @@ export interface TaskListSection<
   readonly pinnedEntries: readonly Pinned[];
   /** Unpinned open rows belonging to this section, in strip order. */
   readonly rows: readonly Row[];
+  /** A project's section: its main chat, which leads it. */
+  readonly mainChat: TaskListSectionMainChat | null;
+}
+
+export interface TaskListSectionMainChat {
+  readonly project: Project;
+  readonly chat: ProjectMainChat;
 }
 
 export interface TaskListModel<
@@ -462,6 +510,8 @@ export function reorderGlobalCloudPinsForSection(
  * - "environment": a heading for each environment that holds a sent row, then
  *   "Shared" ({@link sectionsByEnvironment}); unsent drafts sit below under no
  *   heading.
+ * - "project": a heading for each project that holds a row, then "No project"
+ *   ({@link sectionsByProject}).
  *
  * Pinning is a property of each task, never a separate section: every section
  * carries its own open `pinnedEntries` in global pin order above its unpinned
@@ -482,6 +532,8 @@ export function groupTaskList<
   readonly sectionOrder?: readonly string[];
   readonly pinnedOpenItemIds?: ReadonlySet<string>;
   readonly pinnedEntries?: readonly Pinned[];
+  /** Read by Group by Project alone. */
+  readonly projectFiling?: TaskListProjectFiling;
 }): TaskListModel<Row, Pinned> {
   const { rows, environments, viewerId, groupBy, pinnedOpenItemIds } = input;
   const pinnedEntries = input.pinnedEntries ?? [];
@@ -513,6 +565,7 @@ export function groupTaskList<
       environments,
       viewerId,
       directoryLoaded,
+      projectFiling: input.projectFiling ?? NO_PROJECT_FILING,
     }),
     sectionOrder,
   );
@@ -533,6 +586,7 @@ function drawnSectionsFor<
     readonly environments: readonly TaskListEnvironmentOption[];
     readonly viewerId: string | null;
     readonly directoryLoaded: boolean;
+    readonly projectFiling: TaskListProjectFiling;
   },
 ): readonly TaskListSection<Row, Pinned>[] {
   switch (groupBy) {
@@ -565,7 +619,93 @@ function drawnSectionsFor<
         grouped.pinnedEntries,
         grouped.viewerId,
       );
+    case "project":
+      return sectionsByProject(
+        grouped.rows,
+        grouped.pinnedEntries,
+        grouped.projectFiling,
+      );
   }
+}
+
+/**
+ * Each row under its task's project, a draft under the one it is bound to:
+ * the active projects in the person's order, then the archived ones, then
+ * "No project" for the rest. A project that holds neither a row nor, unless it
+ * is archived, a main chat has no section.
+ */
+function sectionsByProject<
+  Row extends TaskListGroupInput,
+  Pinned extends { readonly row: TaskListGroupInput },
+>(
+  rows: readonly Row[],
+  pinnedEntries: readonly Pinned[],
+  filing: TaskListProjectFiling,
+): readonly TaskListSection<Row, Pinned>[] {
+  const projectIdByTaskId = new Map<string, string>();
+  for (const project of filing.projects) {
+    for (const task of project.tasks) {
+      if (!projectIdByTaskId.has(task.taskId)) {
+        projectIdByTaskId.set(task.taskId, project.id);
+      }
+    }
+  }
+  const projectIdOf = (row: TaskListGroupInput): string | null =>
+    (row.draft
+      ? filing.draftProjectIds.get(row.id)
+      : projectIdByTaskId.get(row.id)) ?? null;
+  const sectionFor = (
+    key: string,
+    heading: TaskListHeading,
+    project: Project,
+  ): readonly TaskListSection<Row, Pinned>[] => {
+    const pinned = pinnedEntries.filter(
+      (entry) => projectIdOf(entry.row) === project.id,
+    );
+    const open = rows.filter((row) => projectIdOf(row) === project.id);
+    const mainChat =
+      project.mainChat === null ? null : { project, chat: project.mainChat };
+    const empty = pinned.length === 0 && open.length === 0;
+    if (empty && (mainChat === null || project.archived)) return [];
+    return [{ ...sectionOf(key, heading, pinned, open), mainChat }];
+  };
+  // A draft bound to a project that is gone has no section to stand under.
+  const known = new Set(filing.projects.map((project) => project.id));
+  const unfiled = (row: TaskListGroupInput): boolean => {
+    const projectId = projectIdOf(row);
+    return projectId === null || !known.has(projectId);
+  };
+  const unfiledPinned = pinnedEntries.filter((entry) => unfiled(entry.row));
+  const unfiledRows = rows.filter(unfiled);
+  return [
+    ...filing.projects.filter((project) => !project.archived),
+    ...filing.projects.filter((project) => project.archived),
+  ]
+    .flatMap((project) =>
+      sectionFor(
+        projectSectionKey(project.id),
+        {
+          title: project.name,
+          kind: "project",
+          hostId: null,
+          color: project.color,
+          archived: project.archived,
+        },
+        project,
+      ),
+    )
+    .concat(
+      unfiledPinned.length === 0 && unfiledRows.length === 0
+        ? []
+        : [
+            sectionOf(
+              TASK_LIST_NO_PROJECT_KEY,
+              { title: "No project", kind: "no-project", hostId: null },
+              unfiledPinned,
+              unfiledRows,
+            ),
+          ],
+    );
 }
 
 /** "Factories", then "Tasks", each only while it holds a pinned or open row. */
@@ -825,6 +965,7 @@ function sectionOf<
     heading,
     pinnedEntries,
     rows,
+    mainChat: null,
   };
 }
 

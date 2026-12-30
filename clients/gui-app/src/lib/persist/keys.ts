@@ -552,6 +552,9 @@ export const PERSIST_STORES = [
   // Global across windows and kept outside the layout arrangement, so a drag
   // of the handle is not a layout change.
   { camelName: "sideTabStrip", leaf: "side-tab-strip", kind: "static" },
+  // The finished tasks Group by Project keeps marked until the person reviews
+  // them, on this device.
+  { camelName: "taskReviews", leaf: "task-reviews", kind: "static" },
   // Which bot chats this device shows in Detailed view, the full transcript,
   // rather than as a conversation. Device-local, like the layout.
   {

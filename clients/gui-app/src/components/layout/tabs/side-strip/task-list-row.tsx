@@ -1,13 +1,14 @@
 import { useStore } from "zustand";
 import { pendingTasks, type PendingTask } from "@/stores/home/pending-task";
 import {
+  use,
   useId,
   useState,
   type ComponentPropsWithRef,
   type ReactElement,
   type ReactNode,
 } from "react";
-import { LayoutList, Pin, Users, X } from "lucide-react";
+import { Check, LayoutList, Pin, Users, X } from "lucide-react";
 import { AgentSpinningDots } from "@/components/ui/agent-spinning-dots";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,11 +18,13 @@ import {
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
 import { useColumnOverlayPlacement } from "@/components/layout/column-edge-context";
 import { FAILURE_TONE } from "@/components/notifications/notification-indicator-tones";
+import { MainChatGlyph } from "@/components/projects/main-chat-label";
 import { FactoryBadge } from "@/components/task-bots/factory-badge";
 import { useCompactRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { SESSION_TAB_LABEL_CLASS } from "../header-tab-visual";
 import type { TaskListGroupInput } from "./task-list-grouping";
+import type { TaskReviewMark } from "./strip-task-reviews";
 import { useTaskListInDrawer } from "./task-list-in-drawer";
 import { SideTabMeter, type SideTabLiveAgents } from "./agent-meter";
 import { TaskCountPings } from "./count-ping";
@@ -43,7 +46,9 @@ import {
   type SideRowFrame,
   type SideTabRowClose,
 } from "./side-tab-row";
-import type { TaskFailures } from "./task-failures";
+import { FLAGGED_FAILURE, type TaskFailures } from "./task-failures";
+import { TaskListMainChatContext } from "./task-list-main-chat-context";
+import { TaskReviewContext } from "./task-review-context";
 import { UnreadWord } from "./unread-word";
 import { useTouchPress } from "./use-touch-press";
 
@@ -150,6 +155,7 @@ export function TaskListRow(props: {
   const toggle = props.selected ? props.onTogglePanel : null;
   const card = useRowCard();
   const touchPress = useTouchPress(props.shell);
+  const { finished, keptFailure } = useRowReview(props.row.id);
   const bodyFor = (failed: TaskFailures | null): ReactElement => {
     const markNode = (
       <RowState
@@ -158,6 +164,7 @@ export function TaskListRow(props: {
         agents={props.agents}
         needsYouCount={props.needsYouCount}
         failed={failed}
+        finished={finished}
         recentAt={props.row.recentAt}
         draftId={props.draft ? props.row.id : null}
         idleLine={props.idleLine}
@@ -260,17 +267,37 @@ export function TaskListRow(props: {
     props.pairPreview === null &&
     !card.pressShut;
   // One failure reading for the pills and the card alike.
-  return props.withFailed((failed) => (
-    <TaskRowHoverCard
-      trigger={bodyFor(failed)}
-      card={props.card(failed)}
-      inDrawer={inDrawer}
-      enabled={cardEnabled}
-      open={card.open}
-      onOpenChange={card.onOpenChange}
-      onClose={card.close}
-    />
-  ));
+  return props.withFailed((read) => {
+    const failed = read ?? keptFailure;
+    return (
+      <TaskRowHoverCard
+        trigger={bodyFor(failed)}
+        card={props.card(failed)}
+        inDrawer={inDrawer}
+        enabled={cardEnabled}
+        open={card.open}
+        onOpenChange={card.onOpenChange}
+        onClose={card.close}
+      />
+    );
+  });
+}
+
+/**
+ * What a finished task's row keeps saying under Group by Project: its finish,
+ * or a failure opened since, which the task's own reading no longer has. The
+ * marks are by epic id, so only a task's row has one.
+ */
+function useRowReview(rowId: string): {
+  readonly finished: TaskReviewMark | null;
+  readonly keptFailure: TaskFailures | null;
+} {
+  const mark = use(TaskReviewContext)?.get(rowId) ?? null;
+  return {
+    finished: mark?.outcome === "done" ? mark : null,
+    keptFailure:
+      mark?.outcome === "failed" && !mark.unread ? FLAGGED_FAILURE : null,
+  };
 }
 
 /**
@@ -304,8 +331,10 @@ function RowTitle(props: {
   // wider than one without: at its floor the name shows a little less text,
   // and the icon never pushes the marks out of a narrow row.
   const peopleMark = props.peopleMark && typeof props.title === "string";
+  const mainChat = use(TaskListMainChatContext) === props.row.id;
   return (
     <>
+      {mainChat ? <MainChatGlyph /> : null}
       {props.row.kind === "factory" ? (
         <FactoryBadge color={props.row.badgeColor} className={undefined} />
       ) : null}
@@ -789,6 +818,8 @@ function RowState(props: {
   readonly agents: SideTabLiveAgents;
   readonly needsYouCount: number;
   readonly failed: TaskFailures | null;
+  /** The finish not reviewed yet, under Group by Project. */
+  readonly finished: TaskReviewMark | null;
   readonly recentAt: number;
   readonly draftId: string | null;
   readonly idleLine: ReactNode;
@@ -805,6 +836,9 @@ function RowState(props: {
   }
   // The meter beside it says what a live task does.
   if (hasLiveAgents(props.agents)) return <span id={props.contentId} hidden />;
+  if (props.finished !== null) {
+    return <FinishedMark id={props.contentId} unread={props.finished.unread} />;
+  }
   if (props.selected && props.draftId === null) {
     return (
       <span
@@ -832,6 +866,26 @@ function RowState(props: {
       <TaskListWhen at={props.recentAt} />
       {empty}
     </>
+  );
+}
+
+/** A finished task's word, dimmed once it has been opened. */
+function FinishedMark(props: {
+  readonly id: string;
+  readonly unread: boolean;
+}): ReactNode {
+  return (
+    <span
+      id={props.id}
+      data-testid="task-row-finished"
+      className={cn(
+        "flex shrink-0 items-center gap-1 whitespace-nowrap text-ui-xs",
+        props.unread ? "text-success-foreground" : "text-muted-foreground",
+      )}
+    >
+      <Check aria-hidden className="size-3" />
+      Finished
+    </span>
   );
 }
 
