@@ -1,5 +1,6 @@
 import { History } from "lucide-react";
 import { HistoryModalContent } from "@/components/epics/history-modal-content";
+import { TaskReopenWindowContext } from "@/hooks/tasks/task-reopen-window-context";
 import type { SystemOverlayModule } from "@/stores/tabs/system-overlay-registry";
 
 export const historyOverlayModule: SystemOverlayModule<"history"> = {
@@ -7,7 +8,9 @@ export const historyOverlayModule: SystemOverlayModule<"history"> = {
   label: "History",
   Icon: History,
   renderBody: (_active, onClose) => (
-    <HistoryModalContent onSelectEpic={onClose} />
+    <TaskReopenWindowContext value={onClose}>
+      <HistoryModalContent onSelectEpic={onClose} />
+    </TaskReopenWindowContext>
   ),
   // Radix captures Escape before the input receives it. Keep the modal open
   // for the focused desktop search; the input alone clears and consumes it.

@@ -434,6 +434,10 @@ describe("a staged create queued across another window's Clear", () => {
       );
       cleanupHarness = () => harness.cleanupComposerHarness();
       harness.setupComposerHarness();
+      // This case compares the sent message with exactly what was typed.
+      const { useSettingsStore } =
+        await import("@/stores/settings/settings-store");
+      useSettingsStore.setState({ suggestMarkingTasksDone: false });
       const mainForWindows = main;
       const ledgerStart = LandingSendsTestMain.attachWithDraftAccountAndWindows(
         [main.service, main.directory, clock, session],

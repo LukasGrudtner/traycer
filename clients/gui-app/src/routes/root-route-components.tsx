@@ -54,6 +54,7 @@ import { EnvironmentSheetsHost } from "@/components/settings/move/environment-sh
 import { TaskMoveDialogHost } from "@/components/task-move/task-move-dialog";
 import { ProjectDialogHost } from "@/components/projects/project-dialog-host";
 import { ProjectNewTaskHost } from "@/components/projects/project-new-task-host";
+import { TaskLifecycleCommandHost } from "@/components/command-palette/task-lifecycle-command-host";
 import { TabDetachOwner } from "@/components/layout/tabs/tab-detach-owner";
 import { AuthLandingPage } from "@/components/auth/auth-landing-page";
 import {
@@ -267,6 +268,7 @@ export function RootComponent() {
                 <TaskMoveDialogHost />
                 <ProjectDialogHost />
                 <ProjectNewTaskHost />
+                <TaskLifecycleCommandHost />
                 {/* Mobile-only full-screen notifications surface (renders null on
                   desktop, where the header bell + popover are used instead). */}
                 <NotificationsMobileSheet />

@@ -67,9 +67,9 @@ import type {
   WaitingSendOffer,
 } from "@/components/chat/waiting-send-context";
 import {
-  splitProjectContext,
-  withoutProjectContext,
-} from "@/lib/projects/project-context-block";
+  projectContextNameIn,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
 import {
   selectActiveTaskProject,
   useProjectsStore,
@@ -388,7 +388,7 @@ function takeProjectContextMark(
   content: JsonContent,
 ): void {
   const project =
-    splitProjectContext(content) === null
+    projectContextNameIn(content) === null
       ? null
       : selectActiveTaskProject(useProjectsStore.getState(), address.epicId);
   useComposerDraftStore
@@ -752,7 +752,7 @@ export function useChatQueueActions(
       if (item.delivery === "same_turn") {
         const actionId = chatActions.queueCancel(item.queueItemId);
         if (actionId === null) return;
-        const typed = withoutProjectContext(item.message.content);
+        const typed = withoutAddedBlocks(item.message.content);
         inheritQueuedItemImageCustody(typed);
         replaceDraftContent(draftAddress, typed, null);
         takeProjectContextMark(draftAddress, item.message.content);
@@ -761,7 +761,7 @@ export function useChatQueueActions(
       }
       // A reply's quote is not the person's to edit: the composer gets what
       // they wrote, and the save puts the quote back in front as stored.
-      const typed = withoutProjectContext(item.message.content);
+      const typed = withoutAddedBlocks(item.message.content);
       const replyQuote = heldReplyQuoteOf(typed);
       const loaded = {
         messageId: item.messageId,

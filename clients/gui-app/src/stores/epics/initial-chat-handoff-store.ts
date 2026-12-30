@@ -18,6 +18,7 @@ import {
   readComposerDraftSnapshot,
   useComposerDraftStore,
 } from "@/stores/composer/composer-draft-store";
+import { changingAroundAddedBlocks } from "@/lib/composer/added-blocks";
 import { contentIsSubmittable } from "@/lib/composer/composer-content";
 import type { BrowserAnnotationRecord } from "@traycer/protocol/persistence/epic/messages";
 import { collectAnnotationImageHashes } from "@/lib/browser-view/annotation/browser-annotation-record";
@@ -1236,16 +1237,22 @@ export function restoreTaskFollowUps(
 ): void {
   const prior = readComposerDraftSnapshot(address).content;
   const paragraphs = taskFollowUpBlocks(items);
+  // Appended around what Traycer added to the opening, which `replaceDraft`
+  // reads only from its start or end.
   const restored =
     opening === null
       ? { type: "doc", content: paragraphs }
-      : appendBlocks(opening, paragraphs);
+      : changingAroundAddedBlocks(opening, (typed) =>
+          appendBlocks(typed, paragraphs),
+        );
   useComposerDraftStore
     .getState()
     .replaceDraft(
       address,
       contentIsSubmittable(prior)
-        ? appendBlocks(restored, prior.content ?? [])
+        ? changingAroundAddedBlocks(restored, (typed) =>
+            appendBlocks(typed, prior.content ?? []),
+          )
         : restored,
       null,
     );

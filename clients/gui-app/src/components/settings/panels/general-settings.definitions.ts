@@ -231,6 +231,16 @@ export const GENERAL = defineSettingsSection("general", {
     availableWhen: isAgentFeedbackRowAvailable,
     keywords: ["feedback", "suggestions", "telemetry", "privacy", "sentry"],
   },
+  suggestMarkingTasksDone: {
+    kind: "row",
+    group: "agents",
+    search: { anchor: "general-suggest-marking-tasks-done" },
+    label: "Suggest marking tasks as done",
+    description:
+      "New tasks ask the agent to suggest this when the work is finished. Adds a short note to the first message.",
+    availableWhen: alwaysAvailable,
+    keywords: ["done", "finish", "complete", "next step", "suggestion"],
+  },
   askBeforeArchivingBot: {
     kind: "row",
     group: "agents",

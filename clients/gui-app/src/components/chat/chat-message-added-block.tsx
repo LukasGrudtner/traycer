@@ -1,22 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  projectContextFoldLabel,
-  type ProjectContextSplit,
-} from "@/lib/projects/project-context-block";
+import type { AddedBlock } from "@/lib/composer/added-blocks";
 
-/**
- * The project context inside a message an earlier build sent, folded to one row
- * until opened.
- */
-export function ChatMessageProjectContext(props: {
-  readonly context: ProjectContextSplit | null;
-}): ReactNode {
+/** A block Traycer added to a sent message, folded to one row until opened. */
+export function ChatMessageAddedBlock(props: { readonly block: AddedBlock }) {
   const [open, setOpen] = useState(false);
-  if (props.context === null) return null;
   return (
-    <div data-testid="message-project-context" className="mb-2 min-w-0">
+    <div data-testid={`message-${props.block.kind}`} className="mb-2 min-w-0">
       <Button
         type="button"
         variant="ghost"
@@ -26,13 +17,11 @@ export function ChatMessageProjectContext(props: {
         onClick={() => setOpen((previous) => !previous)}
       >
         {open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
-        <span className="truncate">
-          {projectContextFoldLabel(props.context.projectName)}
-        </span>
+        <span className="truncate">{props.block.label}</span>
       </Button>
       {open ? (
         <pre className="max-h-[40vh] overflow-y-auto font-mono text-ui-xs whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-          {props.context.text}
+          {props.block.text}
         </pre>
       ) : null}
     </div>

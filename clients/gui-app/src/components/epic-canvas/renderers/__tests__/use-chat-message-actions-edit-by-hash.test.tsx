@@ -1,3 +1,6 @@
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
+import { oldProjectContextBlock } from "@/lib/projects/__tests__/project-context-fixtures";
 import { putAndEnd } from "@/lib/composer/__tests__/ended-image-writes";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -474,6 +477,34 @@ describe("useChatMessageActions: edit-and-resend by-hash arm", () => {
     expect(atoms).toHaveLength(1);
     expect(atoms[0]?.hash).toBe(hash);
     expect(atoms[0]?.b64content).toBeNull();
+  });
+});
+
+describe("useChatMessageActions: the blocks Traycer added to a sent message", () => {
+  it("keeps the task note on an edited message and drops old project context", async () => {
+    const note = buildTaskInstructionsBlock(true);
+    const sent = withAddedBlocks(textDoc(), [
+      oldProjectContextBlock("Storefront", "Use pnpm."),
+      note,
+    ]);
+    const edit = inlineEdit({
+      initialContent: textDoc(),
+      currentContent: textDoc(),
+    });
+    const { result } = renderHook(() =>
+      useChatMessageActions(
+        inputFor({ ...edit, originalMessage: originalMessage(sent) }, false),
+      ),
+    );
+
+    act(() => {
+      result.current.revertOnEdit.onDontRevert();
+    });
+    await waitFor(() => {
+      expect(editUserMessage).toHaveBeenCalledTimes(1);
+    });
+
+    expect(dispatchedContent()).toEqual(withAddedBlocks(textDoc(), [note]));
   });
 });
 

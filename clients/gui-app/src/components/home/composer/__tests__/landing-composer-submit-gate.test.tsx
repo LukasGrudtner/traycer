@@ -328,10 +328,16 @@ vi.mock("@/components/home/composer/composer-body", async () => {
 });
 
 vi.mock("@/stores/settings/settings-store", () => {
-  const state = { composerMode: "chat", setComposerMode: vi.fn() };
+  const state = {
+    composerMode: "chat",
+    setComposerMode: vi.fn(),
+    suggestMarkingTasksDone: false,
+  };
   return {
-    useSettingsStore: (selector: (value: typeof state) => unknown) =>
-      selector(state),
+    useSettingsStore: Object.assign(
+      (selector: (value: typeof state) => unknown) => selector(state),
+      { getState: () => state },
+    ),
   };
 });
 

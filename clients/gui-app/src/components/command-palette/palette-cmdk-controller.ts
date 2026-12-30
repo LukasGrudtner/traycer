@@ -80,7 +80,13 @@ export function paletteRowOnePageAway(
 ): HTMLElement | null {
   const items = Array.from(
     list.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
-  ).filter((el) => el.closest("[hidden]") === null);
+  ).filter(
+    // cmdk selects no disabled row, so a page that ended on one would go
+    // nowhere.
+    (el) =>
+      el.closest("[hidden]") === null &&
+      el.getAttribute("aria-disabled") !== "true",
+  );
   if (items.length === 0) return null;
 
   const rowHeight = items[0]?.offsetHeight || 36;

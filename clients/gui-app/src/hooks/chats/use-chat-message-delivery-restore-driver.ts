@@ -41,6 +41,7 @@ import {
   useComposerDraftStore,
   type ComposerDraftRestore,
 } from "@/stores/composer/composer-draft-store";
+import { changingAroundAddedBlocks } from "@/lib/composer/added-blocks";
 import { contentIsSubmittable } from "@/lib/composer/composer-content";
 import { containsPendingInlineImageNode } from "@/lib/composer/image-atoms";
 import { chatDraftKey } from "@/lib/drafts/chat-draft-address";
@@ -273,7 +274,9 @@ export function useChatMessageDeliveryRestoreDriver(
       if (frozen === undefined) return null;
       const queued = frozen?.followUps;
       const prompt = queued?.length
-        ? appendBlocks(restoration.content, taskFollowUpBlocks(queued))
+        ? changingAroundAddedBlocks(restoration.content, (typed) =>
+            appendBlocks(typed, taskFollowUpBlocks(queued)),
+          )
         : restoration.content;
       return mergedIntoDraft(prompt, draft);
     };
@@ -366,5 +369,9 @@ export function mergedIntoDraft(
   draft: JsonContent,
 ): JsonContent {
   if (!contentIsSubmittable(draft)) return restored;
-  return appendBlocks(restored, draft.content ?? []);
+  // A block the prompt trails would land between it and the draft, where
+  // `replaceDraft` no longer finds it.
+  return changingAroundAddedBlocks(restored, (typed) =>
+    appendBlocks(typed, draft.content ?? []),
+  );
 }

@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render as testingRender,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { toast } from "sonner";
@@ -11,6 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatProjection } from "@/components/chat/__tests__/agent-reference-chip-support";
 import { ChatSendOffReasonContext } from "@/components/chat/chat-send-off-reason-context";
 import { TextSegment } from "@/components/chat/segments/text-segment";
+import {
+  ACCOUNT_ID,
+  applied,
+  createOrganizationAccount,
+  customLabel,
+  type OrganizationAccount,
+} from "@/hooks/organization/__tests__/organization-account-fixture";
 import type { EpicTileNavigation } from "@/hooks/epic/use-epic-tile-navigation";
 import { EpicSessionContext } from "@/lib/registries/epic-session-registry";
 import { TILE_NOT_PLACED } from "@/stores/epics/canvas/actions";
@@ -83,6 +92,12 @@ vi.mock("@/hooks/epic/use-epic-tile-navigation", () => ({
   useEpicTileNavigation: () => ({
     openTileReportingPlacement: tileNavigationMocks.openTileReportingPlacement,
   }),
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => vi.fn(),
+  useRouter: () => ({ state: { location: { pathname: "/" } } }),
 }));
 
 const COMPLETE_BLOCK = [
@@ -463,5 +478,106 @@ describe("TextSegment next steps rendering", () => {
     expect(
       screen.queryByRole("button", { name: /ambiguous agent/i }),
     ).toBeNull();
+  });
+});
+
+describe("the Mark this task as done step", () => {
+  const DONE = customLabel("l-done", "Done", ACCOUNT_ID);
+  const DISMISSED = customLabel("l-gone", "Dismissed", ACCOUNT_ID);
+  const STEP = { name: "Mark this task as done" };
+  const onSend = vi.fn(() => true);
+
+  beforeEach(() => {
+    onSend.mockClear();
+    epicHandle = openStoreForTest({
+      epicId: "epic-1",
+      userId: null,
+      factories: silentLaneFactories(),
+      writeCommand: null,
+    });
+    epicHandle.store.setState({ permissionRole: "editor" });
+  });
+
+  afterEach(() => {
+    cleanup();
+    epicHandle.dispose();
+  });
+
+  function account(labels: ReadonlyArray<typeof DONE>): OrganizationAccount {
+    return createOrganizationAccount({
+      catalog: [DONE, DISMISSED],
+      taskLabels: { "epic-1": labels.map(applied) },
+    });
+  }
+
+  function renderStep(host: OrganizationAccount | null): void {
+    const segment = (
+      <TextSegment
+        findUnitId={null}
+        markdown={
+          "<TRAYCER_NEXT_STEPS>\n- [] Mark this task as done\n</TRAYCER_NEXT_STEPS>"
+        }
+        isStreaming={false}
+        nextStepActions={{ canSend: true, onSend }}
+      />
+    );
+    render(host === null ? segment : <host.Provider>{segment}</host.Provider>);
+  }
+
+  it.each([
+    { from: "open", labels: [] },
+    { from: "dismissed", labels: [DISMISSED] },
+  ])(
+    "marks a task that is $from as done instead of sending, then shows it done",
+    async ({ labels }) => {
+      const host = account(labels);
+      renderStep(host);
+
+      fireEvent.click(screen.getByRole("button", STEP));
+      await waitFor(() => {
+        expect(
+          host.held().taskLabels["epic-1"].labels.map((label) => label.name),
+        ).toEqual(["Done"]);
+      });
+      act(() => {
+        host.frame();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", STEP)).toHaveProperty(
+          "disabled",
+          true,
+        );
+      });
+      expect(
+        screen.getByRole("button", STEP).querySelector(".lucide-check"),
+      ).not.toBeNull();
+      expect(onSend).not.toHaveBeenCalled();
+    },
+  );
+
+  it("is off before the person's role in the task is known", () => {
+    epicHandle.store.setState({ permissionRole: null });
+    renderStep(account([]));
+
+    expect(screen.getByRole("button", STEP)).toHaveProperty("disabled", true);
+  });
+
+  it.each([
+    { where: "with no organization", host: () => null },
+    {
+      where: "on a computer that cannot organize tasks",
+      host: () => {
+        const host = account([]);
+        host.state.hostSupport = false;
+        return host;
+      },
+    },
+  ])("is sent like any other step $where", ({ host }) => {
+    renderStep(host());
+
+    fireEvent.click(screen.getByRole("button", STEP));
+
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 });
