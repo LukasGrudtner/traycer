@@ -5,6 +5,7 @@ import { pendingLandingSetup } from "./pending-landing-setup";
 import {
   pendingLandingRowMatch,
   pendingLandingSandbox,
+  pendingLandingTypedContent,
   type PendingLandingRowMatch,
 } from "./pending-landing-row-match";
 import { pendingLandingRunExpectation } from "./pending-landing-run-match";
@@ -25,7 +26,7 @@ export function pendingLandingReturnProposal(
     pendingLandingRunExpectation(record.raw) === null
   )
     return null;
-  const content = parseJsonValue(record.content);
+  const content = parseJsonValue(pendingLandingTypedContent(record.content));
   // A confirmed marked send can go back with no sandbox: its draft keeps none.
   const returnedSandbox =
     record.target === null

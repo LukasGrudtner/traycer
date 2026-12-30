@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { contextFileHashIn } from "@/lib/projects/project-context-file";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import { projectContextNameIn } from "@/lib/composer/added-blocks";
 import { readComposerHostIdSnapshot } from "@/lib/composer/composer-host-snapshot";
 import { buildChatRunSettings } from "@/lib/composer/chat-run-settings";
 import { accountPreferencesServedByMainProcess } from "@/lib/persist/preference-storage";
@@ -188,7 +188,7 @@ export function bindReturnedDraftToTaskProject(
 ): void {
   if (draftId === null) return;
   const hash = contextFileHashIn(sent);
-  if (hash === null && splitProjectContext(sent) === null) return;
+  if (hash === null && projectContextNameIn(sent) === null) return;
   const project = selectActiveTaskProject(useProjectsStore.getState(), taskId);
   const binding = currentBinding(draftId);
   // A project the draft already has is the person's.

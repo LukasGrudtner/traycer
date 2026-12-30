@@ -68,7 +68,7 @@
  */
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 import type { BrowserAnnotationRecord } from "@/lib/browser-view/annotation/browser-annotation-record";
 import type { DisplacedDraftRecovery } from "@traycer-clients/shared/landing-send-operations";
 import type { ReturnedSandbox } from "@/lib/sandboxes/returned-sandbox";
@@ -573,7 +573,7 @@ function installHandoffDraft(args: {
     id: draftId,
     // A Start page draft never holds a project context block.
     content: appendPromptQualification(
-      withoutProjectContext(args.content),
+      withoutAddedBlocks(args.content),
       args.qualification,
     ),
     selection: null,

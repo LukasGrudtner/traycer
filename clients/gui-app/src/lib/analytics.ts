@@ -420,6 +420,7 @@ export type AnalyticsSetting =
   | "preventSleepWhileRunning"
   | "quoteReplyEnabled"
   | "sessionSummariesEnabled"
+  | "suggestMarkingTasksDone"
   | "showGreeting"
   | "showRecentHistory"
   | "startPageWallpaper"
@@ -1577,6 +1578,7 @@ const ANALYTICS_SETTINGS = new Set<string>(
     preventSleepWhileRunning: true,
     quoteReplyEnabled: true,
     sessionSummariesEnabled: true,
+    suggestMarkingTasksDone: true,
     showGreeting: true,
     showRecentHistory: true,
     startPageWallpaper: true,

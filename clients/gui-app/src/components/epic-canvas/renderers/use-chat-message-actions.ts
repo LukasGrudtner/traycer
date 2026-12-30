@@ -10,7 +10,11 @@ import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { ChatMessageDelivery } from "@traycer/protocol/host/agent/gui/message-delivery";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
 import type { WorktreeBinding } from "@traycer/protocol/host/worktree-schemas";
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import {
+  splitAddedBlocks,
+  withAddedBlocks,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
 import type {
   ChatMessageActions,
   ChatMessageDeliveryPhase,
@@ -483,6 +487,33 @@ function inlineEditSendOutstanding(
 }
 
 /**
+ * What the edited message held as it was sent: the typed part, `null` where it
+ * cannot be read, and the blocks an edit puts back. The task note stays on the
+ * message. Project context an earlier build wrote into it does not: it goes as
+ * a file now.
+ */
+function originalOfEdit(
+  committed: InlineEditState | null,
+  sessionId: string,
+): {
+  readonly typed: JsonContent | null;
+  readonly kept: ReadonlyArray<string>;
+} {
+  const content =
+    committed?.sessionId === sessionId
+      ? committed.originalMessage.structuredContent
+      : null;
+  if (content === null) return { typed: null, kept: [] };
+  const { rest, blocks } = splitAddedBlocks(content);
+  return {
+    typed: rest,
+    kept: blocks
+      .filter((block) => block.kind === "task-instructions")
+      .map((block) => block.text),
+  };
+}
+
+/**
  * The ways to fork this chat: from a message, as a whole, or onto a team's
  * hosts.
  *
@@ -806,7 +837,7 @@ export function useChatMessageActions(
       }
       // A message an earlier build sent is edited without the context in it.
       const content = structuredClone(
-        withoutProjectContext(message.structuredContent),
+        withoutAddedBlocks(message.structuredContent),
       );
       // Minted here, not in the reducer: React may invoke a reducer twice and
       // `uuidv4()` would answer differently each time.
@@ -879,16 +910,20 @@ export function useChatMessageActions(
       const sender = userMessageSenderForProfile(profile);
       if (sender === null) return;
       const committed = committedInlineEditRef.current;
+      const original = originalOfEdit(committed, edit.sessionId);
       const content = sendableOrTold(
-        withCourierReplyTarget(
-          committed?.sessionId === edit.sessionId &&
-            committed.originalMessage.structuredContent !== null
-            ? withoutProjectContext(committed.originalMessage.structuredContent)
-            : null,
-          buildSubmittedChatJSONContent(
-            inlineHashOnlyImageBytes(edit.content, supplied.imageBase64ByHash),
-            slashCatalog,
+        withAddedBlocks(
+          withCourierReplyTarget(
+            original.typed,
+            buildSubmittedChatJSONContent(
+              inlineHashOnlyImageBytes(
+                edit.content,
+                supplied.imageBase64ByHash,
+              ),
+              slashCatalog,
+            ),
           ),
+          original.kept,
         ),
         supplied.files,
       );

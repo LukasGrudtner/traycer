@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { TaskAvatarSheetMenu } from "@/components/task-bots/task-avatar-sheet-menu";
 import { TaskTypeMenu } from "@/components/task-bots/task-type-menu";
 import { TaskProjectSubmenu } from "@/components/projects/task-project-submenu";
+import { TaskLifecycleMenuItems } from "@/components/tasks/task-lifecycle-menu-items";
 import { useIsAssistantTask } from "@/hooks/epic/use-is-assistant-task";
 import { useIsMobileViewport } from "@/hooks/ui/use-mobile-viewport";
 import { TaskLabelsSubmenu } from "./task-labels-submenu";
@@ -62,6 +63,14 @@ export function TaskOrganizationMenu(props: {
   });
   return (
     <>
+      {organization !== null ? (
+        <TaskLifecycleMenuItems
+          taskId={props.taskId}
+          title={props.title ?? ""}
+          canEdit={props.canEdit}
+          dropdown={isDropdown}
+        />
+      ) : null}
       {showType ? (
         <>
           <TaskTypeMenu

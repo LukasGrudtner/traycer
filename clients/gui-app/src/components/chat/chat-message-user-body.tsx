@@ -13,8 +13,8 @@ import {
 } from "lucide-react";
 import { TRAYCER_SYSTEM_SENDER_AGENT_ID } from "@traycer/protocol/host/agent/system-sender";
 import { peerSenderTitle } from "@traycer/protocol/agent/agent-sender-reservation";
-import { ChatMessageProjectContext } from "@/components/chat/chat-message-project-context";
-import { splitSentContent } from "@/lib/projects/project-context-block";
+import { ChatMessageAddedBlock } from "@/components/chat/chat-message-added-block";
+import { splitAddedBlocks, type AddedBlock } from "@/lib/composer/added-blocks";
 import { useSampledNow } from "@/lib/relative-time";
 import { ConnectionNote } from "@/components/chat/connection-note";
 import { CourierQuoteStrip } from "@/components/courier/courier-quote-strip";
@@ -1587,6 +1587,19 @@ function userBubbleTabIndex(input: {
 }
 
 /**
+ * A sent message apart: `typed` is what the person wrote, which copying hands
+ * back, and `added` is what Traycer put beside it, which folds above.
+ */
+function sentParts(content: JsonContent | null): {
+  readonly typed: JsonContent | null;
+  readonly added: ReadonlyArray<AddedBlock>;
+} {
+  if (content === null) return { typed: null, added: [] };
+  const { rest, blocks } = splitAddedBlocks(content);
+  return { typed: rest, added: blocks };
+}
+
+/**
  * `batch`: the text tells of several events, so it stands at its full height,
  * as `externalBatchContent` draws it.
  */
@@ -1652,9 +1665,8 @@ function UserMessageDisplayView({
     };
   }, [timesShown, batch, message.content, message.structuredContent]);
 
-  // `typed` is what copying hands back: what the person wrote.
-  const sent = useMemo(
-    () => splitSentContent(message.structuredContent),
+  const { typed, added } = useMemo(
+    () => sentParts(message.structuredContent),
     [message.structuredContent],
   );
   const displayContent = useMemo(() => {
@@ -1694,7 +1706,7 @@ function UserMessageDisplayView({
     unstored,
     steered: message.steerBadge?.status === "steered",
     copyText,
-    structuredContent: sent.typed,
+    structuredContent: typed,
     onEdit: courierEditAction(actions),
     details: true,
     author: userMessageReplyAuthor(message),
@@ -1745,7 +1757,9 @@ function UserMessageDisplayView({
               annotations={message.browserAnnotations ?? []}
             />
             <UserMessageReplyQuote quote={replyQuote} message={message} />
-            <ChatMessageProjectContext context={sent.context} />
+            {added.map((block) => (
+              <ChatMessageAddedBlock key={block.kind} block={block} />
+            ))}
             <div
               ref={contentRef}
               data-chat-find-unit={findUnitId}
@@ -1795,7 +1809,7 @@ function UserMessageDisplayView({
           confirmingDelete={confirmingDelete}
           actions={actions}
           copyText={copyText}
-          structuredContent={sent.typed}
+          structuredContent={typed}
         />
         <UserMessageCourierLine place="edge" {...courierLine} />
       </div>

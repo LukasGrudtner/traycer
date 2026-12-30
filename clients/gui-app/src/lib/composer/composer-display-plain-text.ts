@@ -1,4 +1,5 @@
 import type { JsonContent } from "@traycer/protocol/common/registry";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 import { isJsonContent } from "@/lib/editor/prosemirror-json";
 import {
   numberValue,
@@ -55,7 +56,8 @@ export function pendingLandingDisplayMatches(
     body.type !== "doc"
   )
     return false;
-  return composerDisplayPlainText(body) === text;
+  // `text` is the person's; the body may also carry what Traycer added.
+  return composerDisplayPlainText(withoutAddedBlocks(body)) === text;
 }
 
 export function composerClipboardProjection(

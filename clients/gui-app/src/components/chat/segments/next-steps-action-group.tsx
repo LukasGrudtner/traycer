@@ -5,13 +5,19 @@ import { ChatSendButton } from "@/components/chat/chat-send-button";
 import { useChatSendOffReason } from "@/components/chat/chat-send-off-reason-context";
 import { Button } from "@/components/ui/button";
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
+import { useOrganization } from "@/hooks/organization/organization-context";
+import { useTaskClose } from "@/hooks/tasks/use-task-close";
 import { useClipboardCopy } from "@/hooks/ui/use-clipboard-copy";
 import type { ImageBytes } from "@/lib/attachments/image-bytes";
 import type { ComposerFileAttachmentAttrs } from "@/lib/composer/file-attachments";
+import { MARK_DONE_NEXT_STEP } from "@/lib/composer/task-instructions-block";
+import { isEditableRole } from "@/lib/epic-permissions";
+import { useEpicPermissionRole } from "@/lib/epic-selectors";
 import type { TraycerNextStepOption } from "@/markdown/traycer-next-steps";
 import { reportableErrorToast } from "@/lib/reportable-error-toast";
 import { SPOKEN_CONTROL_ATTR } from "@/lib/speech/spoken-reply-dom";
 import { cn } from "@/lib/utils";
+import { useMaybeOpenEpicHandle } from "@/providers/use-open-epic-handle";
 
 export interface NextStepSend extends TraycerNextStepOption {
   /** Sent after the prompt. */
@@ -64,6 +70,8 @@ const handleCopyError = (): void => {
 export function NextStepsActionGroup(props: NextStepsActionGroupProps) {
   const actionHandler = props.actionHandler;
   const sendOffReason = useChatSendOffReason();
+  // The task the reply belongs to, `null` outside one.
+  const epicId = useMaybeOpenEpicHandle()?.epicId ?? null;
   const actionsDisabled =
     !props.complete || actionHandler === null || !actionHandler.canSend;
 
@@ -77,22 +85,26 @@ export function NextStepsActionGroup(props: NextStepsActionGroupProps) {
     >
       {props.options.map((option) => {
         const locked = props.lockedOptionIds.has(option.id);
-        return (
-          <NextStepAction
-            key={option.id}
-            option={option}
-            complete={props.complete}
-            disabled={actionsDisabled || locked}
-            offReason={
-              props.complete && actionHandler !== null && !locked
-                ? sendOffReason
-                : null
-            }
-            actionHandler={actionHandler}
-            blockId={props.blockId}
-            onLockOption={props.onLockOption}
-            corner={props.rowCorner}
-          />
+        const step: NextStepActionProps = {
+          option,
+          complete: props.complete,
+          disabled: actionsDisabled || locked,
+          offReason:
+            props.complete && actionHandler !== null && !locked
+              ? sendOffReason
+              : null,
+          actionHandler,
+          blockId: props.blockId,
+          onLockOption: props.onLockOption,
+          corner: props.rowCorner,
+          mark: null,
+        };
+        return epicId !== null &&
+          actionHandler !== null &&
+          option.prompt.trim() === MARK_DONE_NEXT_STEP ? (
+          <MarkDoneNextStep key={option.id} epicId={epicId} step={step} />
+        ) : (
+          <NextStepAction key={option.id} {...step} />
         );
       })}
     </div>
@@ -109,6 +121,45 @@ interface NextStepActionProps {
   readonly blockId: string;
   readonly onLockOption: (blockId: string, optionId: string) => void;
   readonly corner: string | null;
+  /** Set where the step marks the task as done instead of being sent. */
+  readonly mark: {
+    readonly done: boolean;
+    readonly markDone: () => void;
+  } | null;
+}
+
+interface MarkDoneNextStepProps {
+  readonly epicId: string;
+  readonly step: NextStepActionProps;
+}
+
+/** The "mark done" step, sent like any other where the task cannot be marked. */
+function MarkDoneNextStep(props: MarkDoneNextStepProps) {
+  return useOrganization() === null ? (
+    <NextStepAction {...props.step} />
+  ) : (
+    <OrganizedMarkDoneNextStep epicId={props.epicId} step={props.step} />
+  );
+}
+
+function OrganizedMarkDoneNextStep({ epicId, step }: MarkDoneNextStepProps) {
+  // The title only names the tab a reopen opens, which this step never does.
+  const task = useTaskClose(epicId, "");
+  // Marking takes the same role as in the task's menu.
+  const canEdit = isEditableRole(useEpicPermissionRole());
+  if (!task.markable) return <NextStepAction {...step} />;
+  // A dismissed task can still be marked, which moves it to done.
+  const done = task.state === "done";
+  return (
+    <NextStepAction
+      {...step}
+      // Marking sends nothing, so it waits only on the reply itself, and takes
+      // no lock: the task can be reopened and marked again.
+      disabled={!step.complete || done || !canEdit || !task.canChange}
+      offReason={null}
+      mark={{ done, markDone: () => task.requestClose("done") }}
+    />
+  );
 }
 
 function NextStepAction(props: NextStepActionProps) {
@@ -142,12 +193,20 @@ function NextStepAction(props: NextStepActionProps) {
         {...{ [SPOKEN_CONTROL_ATTR]: "" }}
         onClick={() => {
           if (props.actionHandler === null || props.disabled) return;
+          if (props.mark !== null) {
+            props.mark.markDone();
+            return;
+          }
           if (props.actionHandler.onSend(option) === true) {
             props.onLockOption(props.blockId, option.id);
           }
         }}
       >
-        <ArrowRight data-icon="inline-start" aria-hidden className="mt-0.5" />
+        {props.mark?.done === true ? (
+          <Check data-icon="inline-start" aria-hidden className="mt-0.5" />
+        ) : (
+          <ArrowRight data-icon="inline-start" aria-hidden className="mt-0.5" />
+        )}
         <span className="min-w-0 whitespace-normal wrap-break-word">
           {option.prompt}
         </span>

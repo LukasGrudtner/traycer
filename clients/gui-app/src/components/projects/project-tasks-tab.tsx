@@ -6,7 +6,14 @@ import {
   buildHistoryItemsFromTasks,
   type HistoryItem,
 } from "@/components/home/data/home-page.data";
+import { ProjectDoneTasks } from "@/components/projects/project-done-tasks";
+import { ProjectTaskRow } from "@/components/projects/project-task-row";
 import { Button } from "@/components/ui/button";
+import {
+  useOrganizationTasks,
+  useOrganizationTaskSlices,
+} from "@/hooks/organization/organization-context";
+import { taskLifecycleOf } from "@/hooks/organization/use-task-lifecycle";
 import { useEpicDeleteInFlightReader } from "@/hooks/epic/use-epic-batch-delete-mutation";
 import { useEpicGetTaskContexts } from "@/hooks/epic/use-epic-get-task-contexts-query";
 import { openEpicFromList } from "@/lib/commands/actions/open-epic-from-list";
@@ -123,6 +130,28 @@ export function ProjectTasksTab(props: {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isEpicDeleteInFlight = useEpicDeleteInFlightReader();
 
+  // Labels are asked for the tasks that can have them, as History does: not for
+  // a phase, a task still local, or one with no answer to say which it is.
+  const labelledTaskIds = useMemo(
+    () =>
+      buildHistoryItemsFromTasks(
+        [...tasksById.values()],
+        0,
+        userId,
+        localHomedTaskIds,
+      )
+        .filter(
+          (item) =>
+            item.taskType === "epic" &&
+            item.isLocalHome !== true &&
+            item.isPreservedOrphan !== true,
+        )
+        .map((item) => item.epicId),
+    [tasksById, userId, localHomedTaskIds],
+  );
+  const organization = useOrganizationTasks(labelledTaskIds);
+  const taskSlices = useOrganizationTaskSlices();
+
   function openTask(task: ProjectTask) {
     const live = tasksById.get(task.taskId);
     const item =
@@ -142,66 +171,81 @@ export function ProjectTasksTab(props: {
     });
   }
 
+  const newTaskButton = project.archived ? null : (
+    <Button type="button" size="sm" onClick={props.onNewTask}>
+      New task
+    </Button>
+  );
+
   if (newestFirst.length === 0) {
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="text-ui-sm text-muted-foreground">
           No tasks in this project yet.
         </p>
-        {project.archived ? null : (
-          <Button type="button" size="sm" onClick={props.onNewTask}>
-            New task
-          </Button>
-        )}
+        {newTaskButton}
       </div>
     );
   }
 
+  const rows = newestFirst.map((task) => {
+    // Kept either way: a task reported gone can still exist on a computer that
+    // was not asked, so only the person removes it.
+    const absent = isConfirmedAbsentTaskContext(
+      resolutionsById.get(task.taskId),
+    );
+    return {
+      task,
+      absent,
+      done:
+        !absent &&
+        !localHomedTaskIds.has(task.taskId) &&
+        taskLifecycleOf(
+          taskSlices,
+          organization?.userId ?? null,
+          task.taskId,
+        ) === "done",
+    };
+  });
+  const open = rows.filter((row) => !row.done);
+  const done = rows.filter((row) => row.done);
+  const renderRow = (row: (typeof rows)[number]) => (
+    <ProjectTaskRow
+      key={row.task.taskId}
+      title={rowTitle(row.task.title, tasksById.get(row.task.taskId))}
+      absent={row.absent}
+      done={row.done}
+      onOpen={() => openTask(row.task)}
+      onRemove={
+        project.archived
+          ? null
+          : () => {
+              useProjectsStore.getState().unfileTask({
+                taskId: row.task.taskId,
+                now: Date.now(),
+              });
+            }
+      }
+    />
+  );
+
   return (
-    <ul aria-label="Tasks" className="space-y-0.5">
-      {newestFirst.map((task) => {
-        const title = rowTitle(task.title, tasksById.get(task.taskId));
-        // Kept either way: a task reported gone can still exist on a computer
-        // that was not asked, so only the person removes it.
-        const absent = isConfirmedAbsentTaskContext(
-          resolutionsById.get(task.taskId),
-        );
-        return (
-          <li key={task.taskId} className="flex min-w-0 items-center gap-2">
-            {absent ? (
-              <div className="flex min-w-0 flex-1 items-center gap-2 px-2 text-ui-sm text-muted-foreground">
-                <span className="truncate">{title}</span>
-                <span className="shrink-0 text-ui-xs">No longer available</span>
-              </div>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                size="nav-row"
-                className="min-w-0 flex-1"
-                onClick={() => openTask(task)}
-              >
-                <span className="truncate">{title}</span>
-              </Button>
-            )}
-            {project.archived ? null : (
-              <Button
-                type="button"
-                variant="muted"
-                size="sm"
-                onClick={() => {
-                  useProjectsStore.getState().unfileTask({
-                    taskId: task.taskId,
-                    now: Date.now(),
-                  });
-                }}
-              >
-                Remove from project
-              </Button>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col gap-3">
+      {open.length === 0 ? (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-ui-sm text-muted-foreground">No open tasks.</p>
+          {newTaskButton}
+        </div>
+      ) : (
+        <ul aria-label="Tasks" className="space-y-0.5">
+          {open.map(renderRow)}
+        </ul>
+      )}
+      {done.length === 0 ? null : (
+        <ProjectDoneTasks count={done.length}>
+          {done.map(renderRow)}
+        </ProjectDoneTasks>
+      )}
+    </div>
   );
 }

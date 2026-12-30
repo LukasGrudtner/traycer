@@ -78,6 +78,12 @@ export function GeneralSettingsPanel() {
   const setAskBeforeEndingTurn = useSettingsStore(
     (s) => s.setAskBeforeEndingTurn,
   );
+  const suggestMarkingTasksDone = useSettingsStore(
+    (s) => s.suggestMarkingTasksDone,
+  );
+  const setSuggestMarkingTasksDone = useSettingsStore(
+    (s) => s.setSuggestMarkingTasksDone,
+  );
   const tracyEnabled = useSettingsStore((s) => s.tracyEnabled);
   const setTracyEnabled = useSettingsStore((s) => s.setTracyEnabled);
   const defaultDetailedView = useDefaultDetailedView();
@@ -201,6 +207,19 @@ export function GeneralSettingsPanel() {
               }
             />
           ) : null}
+          <SettingsRow
+            row={GENERAL.definitions.suggestMarkingTasksDone}
+            control={
+              <Switch
+                checked={suggestMarkingTasksDone}
+                onCheckedChange={(value) => {
+                  trackGeneralSetting("suggestMarkingTasksDone");
+                  setSuggestMarkingTasksDone(value);
+                }}
+                aria-label="Suggest marking tasks as done"
+              />
+            }
+          />
           <AskBeforeBotLeavesRow window="archive" />
           <AskBeforeBotLeavesRow window="delete" />
           <SettingsRow

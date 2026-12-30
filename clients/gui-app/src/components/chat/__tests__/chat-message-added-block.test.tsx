@@ -1,18 +1,18 @@
 import "../../../../__tests__/test-browser-apis";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ChatMessageProjectContext } from "@/components/chat/chat-message-project-context";
+import { ChatMessageAddedBlock } from "@/components/chat/chat-message-added-block";
 
 afterEach(cleanup);
 
-describe("ChatMessageProjectContext", () => {
+describe("ChatMessageAddedBlock", () => {
   it("folds an old message's project context to one row until opened", () => {
     render(
-      <ChatMessageProjectContext
-        context={{
-          projectName: "Storefront",
+      <ChatMessageAddedBlock
+        block={{
+          kind: "project-context",
+          label: "Project context: Storefront",
           text: "Use pnpm.",
-          rest: { type: "doc", content: [] },
         }}
       />,
     );

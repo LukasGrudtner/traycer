@@ -154,6 +154,12 @@ import {
   extractPlainTextFromComposerJSONContent,
   type SlashCommandCatalog,
 } from "@/lib/composer/tiptap-json-content";
+import {
+  withAddedBlocks,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
+import { useSettingsStore } from "@/stores/settings/settings-store";
 import { normalizeComposerContentWithSelection } from "@/lib/composer/composer-content-normalizer";
 // The inline step is shared with the in-epic send, the edit-and-resend, the
 // new-conversation create and the handoff resend - every surface that has to
@@ -782,7 +788,11 @@ function releaseConfirmedOpening(
   if (
     !runtime ||
     runtime.workInFlight() ||
-    !sameDraftHostContent(runtime.store.getState().content, row.content)
+    !sameDraftHostContent(
+      runtime.store.getState().content,
+      // The draft holds what the person wrote, without the blocks Send added.
+      withoutAddedBlocks(row.content),
+    )
   )
     return false;
   const owner = landingDraftOwner(draftId);
@@ -1606,8 +1616,16 @@ export function useLandingComposerActions(
       const { toolbar } = args;
       const { editor, runtime } = startable;
 
+      const taskNote = [
+        buildTaskInstructionsBlock(
+          useSettingsStore.getState().suggestMarkingTasksDone,
+        ),
+      ];
       const submittedContent = sendableOrTold(
-        buildSubmittedChatJSONContent(resolvedContent, args.slashCatalog),
+        withAddedBlocks(
+          buildSubmittedChatJSONContent(resolvedContent, args.slashCatalog),
+          taskNote,
+        ),
         input.files,
       );
       if (submittedContent === null) {
@@ -1618,9 +1636,9 @@ export function useLandingComposerActions(
       // which is persisted and roots those bytes against GC. Built through the
       // SAME normalizer so the two can only differ in the image payload, never
       // in the slash-command chip or any other structural rewrite.
-      const handoffContent = buildSubmittedChatJSONContent(
-        input.hashOnlyContent,
-        args.slashCatalog,
+      const handoffContent = withAddedBlocks(
+        buildSubmittedChatJSONContent(input.hashOnlyContent, args.slashCatalog),
+        taskNote,
       );
       const profile = useAuthStore.getState().profile;
 
@@ -4054,9 +4072,13 @@ export function useLandingComposerActions(
       };
       const userId = useAuthStore.getState().profile?.userId ?? null;
       const account = useAccountContextStore.getState().accountContext;
-      const handoffContent = buildSubmittedChatJSONContent(
-        content,
-        input.slashCatalog,
+      const handoffContent = withAddedBlocks(
+        buildSubmittedChatJSONContent(content, input.slashCatalog),
+        [
+          buildTaskInstructionsBlock(
+            useSettingsStore.getState().suggestMarkingTasksDone,
+          ),
+        ],
       );
       const workspaceBindings = buildOptimisticWorkspaceBindingRows(
         workspace.workspaceFolders,

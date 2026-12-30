@@ -28,6 +28,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { EpicLifecycleAction } from "@/components/epic-canvas/panels/epic-lifecycle-action";
 import {
   EpicLeftPanelHost,
   EpicLeftPanelLoadingHost,
@@ -343,7 +344,10 @@ function ColumnTaskHeader(props: {
         <PanelTaskHeader epicId={epicId} tabId={tabId} />
       </div>
       {props.sessionReady ? (
-        <TaskPanelMoreMenu epicId={epicId} tabId={tabId} titleRow />
+        <>
+          <EpicLifecycleAction epicId={epicId} tabId={tabId} />
+          <TaskPanelMoreMenu epicId={epicId} tabId={tabId} titleRow />
+        </>
       ) : (
         <OpeningTaskMore />
       )}

@@ -88,7 +88,10 @@ import type {
 import type { DraftDocument, DraftPublication } from "@traycer/protocol/host";
 import { isJsonContent } from "@/lib/editor/prosemirror-json";
 import { basePersistOptions, persistKey, STORE_KEYS } from "@/lib/persist";
-import { splitProjectContext } from "@/lib/projects/project-context-block";
+import {
+  projectContextNameIn,
+  splitAddedBlocks,
+} from "@/lib/composer/added-blocks";
 import {
   persistedComposerDraftId,
   migratedLegacyComposerDraftId,
@@ -1115,20 +1118,22 @@ export const useComposerDraftStore = create<ComposerDraftStore>()(
       replaceDraft: (address, content, selection) => {
         const key = writableChatDraftKey(address);
         if (key === null) return;
-        // A message an earlier build sent with the context inside it is edited
-        // without it, and asks for the project's context as it is now.
-        const split = splitProjectContext(content);
-        if (split !== null) {
+        // A sent message is edited without what Traycer added to it. One an
+        // earlier build sent with the context inside it asks for the project's
+        // context as it is now.
+        const projectName = projectContextNameIn(content);
+        if (projectName !== null) {
           get().setProjectContext(
             address,
-            activeProjectIdNamed(split.projectName),
+            activeProjectIdNamed(projectName),
             undefined,
           );
         }
+        const split = splitAddedBlocks(content);
         replaceComposerRow(
           key,
-          split?.rest ?? content,
-          split === null ? selection : null,
+          split.rest,
+          split.blocks.length === 0 ? selection : null,
           false,
         );
         // As typing does: after a send the desktop's main process keeps only
