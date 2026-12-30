@@ -1006,7 +1006,8 @@ describe("account records", () => {
         "utf8",
       );
     }
-    // No build has kept the projects in Local Storage, so none has a bucket.
+    // The projects outlive a retired account and are read from their file, so
+    // only the other routes get a bucket here.
     const legacyValues: Record<string, string> = {};
     for (const route of retiredRoutes) {
       legacyValues[route.key] = JSON.stringify(record(`legacy-${route.key}`));
@@ -1101,6 +1102,97 @@ describe("account records", () => {
       scan({}),
     );
     expect(valueOf(reopenedRecord, RUN_KEY)).toEqual(own);
+  });
+
+  it("imports the projects 1.5 kept in Local Storage, every field unchanged", async () => {
+    const dir = requireDirectory();
+    const first = startWithRoutes(dir, new FsControl(), DESKTOP_STATE_ROUTES);
+    await first.service.load();
+    const stored: DesktopStateRecordValue = {
+      version: 1,
+      state: {
+        projects: [
+          {
+            id: "project-1",
+            name: "Example project",
+            color: "blue",
+            description: "Invented for this test",
+            archived: false,
+            createdAt: 1_700_000_000_000,
+            updatedAt: 1_700_000_100_000,
+            folders: [
+              {
+                hostId: "host-1",
+                workspacePath: "/work/example",
+                name: "example",
+                repo: { owner: "example-owner", repo: "example-repo" },
+              },
+            ],
+            instructions: "Keep the changes small.",
+            notes: [
+              {
+                id: "note-1",
+                title: "Release steps",
+                body: "Tag, then publish.",
+                includeInNewTasks: true,
+                updatedAt: 1_700_000_200_000,
+                source: { taskId: "task-1", artifactTitle: "Release plan" },
+              },
+            ],
+            tasks: [
+              {
+                taskId: "task-1",
+                title: "First task",
+                addedAt: 1_700_000_300_000,
+                startedByMainChat: true,
+              },
+            ],
+            defaults: {
+              harnessId: "claude",
+              model: "example-model",
+              reasoningEffort: "medium",
+              permissionMode: "full_access",
+              worktreeByFolderKey: { "host-1:/work/example": true },
+            },
+            mainChat: {
+              taskId: "task-2",
+              chatId: "chat-1",
+              hostId: "host-1",
+              startedAt: 1_700_000_400_000,
+            },
+            startTasksAutomatically: true,
+            labelId: "label-1",
+          },
+        ],
+      },
+    };
+
+    const loaded = await load(
+      first.service,
+      "load-projects",
+      ACCOUNT_A,
+      scan({ [PROJECTS_KEY]: JSON.stringify(stored) }),
+    );
+
+    expect(valueOf(loaded, PROJECTS_KEY)).toEqual(stored);
+    expect(loaded.retiredKeys).toEqual([PROJECTS_KEY]);
+    expect(await readBody(accountPath(dir, PROJECTS_FILE, ACCOUNT_A))).toEqual(
+      stored,
+    );
+
+    const reopened = startWithRoutes(
+      dir,
+      new FsControl(),
+      DESKTOP_STATE_ROUTES,
+    );
+    await reopened.service.load();
+    const reloaded = await load(
+      reopened.service,
+      "reopen-projects",
+      ACCOUNT_A,
+      scan({}),
+    );
+    expect(valueOf(reloaded, PROJECTS_KEY)).toEqual(stored);
   });
 
   it("imports a legacy account bucket after an unmarked degraded-launch write", async () => {
