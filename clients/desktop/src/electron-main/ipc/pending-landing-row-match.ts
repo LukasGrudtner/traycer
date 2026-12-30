@@ -1,6 +1,8 @@
 import type { PerWindowLandingDraft } from "../../ipc-contracts/window-types";
 import { isFieldRecord } from "@traycer-clients/shared/preference-field-edits";
 import { jsonValuesEqual } from "@/lib/json-values-equal";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
+import { isJsonContent } from "@/lib/editor/prosemirror-json";
 import {
   pendingLandingContentMatch,
   pendingLandingSetupFileLinked,
@@ -25,6 +27,11 @@ export function pendingLandingSandbox(source: PendingLandingReturnRecord) {
       : { createTaskId: source.createTaskId }),
     userId: source.accountId,
   };
+}
+
+/** A returned draft holds what the person wrote: sending it adds Traycer's blocks again. */
+export function pendingLandingTypedContent(sent: unknown): unknown {
+  return isJsonContent(sent, 0) ? withoutAddedBlocks(sent) : sent;
 }
 
 /** The unique main-owned row must still be the closed, exact returned draft. */
@@ -75,7 +82,10 @@ export function pendingLandingRowMatch(
   const body = isFieldRecord(saved.deviceOnly)
     ? saved.deviceOnly.content
     : saved.content;
-  const images = pendingLandingContentMatch(source.content, body);
+  const images = pendingLandingContentMatch(
+    pendingLandingTypedContent(source.content),
+    body,
+  );
   return images === null ||
     !pendingLandingSetupFileLinked(source.content, setup.sandboxSetupFixFile)
     ? null

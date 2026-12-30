@@ -259,6 +259,9 @@ import type { ProvidersListResponse } from "@traycer/protocol/host/provider-sche
 import { composerDisplayPlainText } from "@/lib/composer/composer-clipboard";
 import { startLandingSendDeadline } from "@/lib/epics/held-landing-sends";
 import { captureSubmittedChatJSONContent } from "@/lib/composer/tiptap-json-content";
+import { withAddedBlocks } from "@/lib/composer/added-blocks";
+import { buildTaskInstructionsBlock } from "@/lib/composer/task-instructions-block";
+import { useSettingsStore } from "@/stores/settings/settings-store";
 import { resolveDesktopPlatform } from "@/lib/windows/desktop-capabilities";
 import { prepareDesktopLandingSource } from "@/components/home/hooks/prepare-desktop-landing-source";
 import type { PreparedDesktopLandingSource } from "@/components/home/hooks/desktop-landing-handoff";
@@ -2777,7 +2780,11 @@ function ComputerLandingComposer(
                   stagedScopeRetryCurrent(scope, scope.auth, signedInUserId()),
                 epicId,
                 taskHostId,
-                content,
+                content: withAddedBlocks(content, [
+                  buildTaskInstructionsBlock(
+                    useSettingsStore.getState().suggestMarkingTasksDone,
+                  ),
+                ]),
                 ...landingDraftCarriedFields(draftId),
                 // The send carries its draft's marker, so whoever gives the
                 // message back makes the same New task or factory of it.

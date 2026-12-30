@@ -419,6 +419,7 @@ export type AnalyticsSetting =
   | "pointerCursors"
   | "preventSleepWhileRunning"
   | "quoteReplyEnabled"
+  | "suggestMarkingTasksDone"
   | "showGreeting"
   | "showRecentHistory"
   | "startPageWallpaper"
@@ -1574,6 +1575,7 @@ const ANALYTICS_SETTINGS = new Set<string>(
     pointerCursors: true,
     preventSleepWhileRunning: true,
     quoteReplyEnabled: true,
+    suggestMarkingTasksDone: true,
     showGreeting: true,
     showRecentHistory: true,
     startPageWallpaper: true,

@@ -24,6 +24,10 @@ import {
 import { useEpicDurabilityPlane } from "@/components/epic-canvas/panels/epic-durability-plane";
 import { EpicDurabilityRemediesMenuItem } from "@/components/epic-canvas/panels/epic-durability-remedies";
 import {
+  EpicLifecycleAction,
+  EpicLifecycleMenuItems,
+} from "@/components/epic-canvas/panels/epic-lifecycle-action";
+import {
   EpicSweepMenuFlow,
   EpicSweepAction,
 } from "@/components/epic-canvas/panels/epic-sweep-action";
@@ -165,7 +169,10 @@ function TaskPanelBody(props: {
         handle === null ? (
           <OpeningTaskMore />
         ) : (
-          <TaskPanelMoreMenu epicId={epicId} tabId={tabId} titleRow={false} />
+          <>
+            <EpicLifecycleAction epicId={epicId} tabId={tabId} />
+            <TaskPanelMoreMenu epicId={epicId} tabId={tabId} titleRow={false} />
+          </>
         )
       }
     >
@@ -826,6 +833,7 @@ function TaskPanelMoreMenuBody(props: {
                 }}
               />
               {pinnableRow("cleanUpWorktrees")}
+              <EpicLifecycleMenuItems epicId={epicId} tabId={tabId} />
             </>
           ) : null}
           <SoundtrackMenuItems />

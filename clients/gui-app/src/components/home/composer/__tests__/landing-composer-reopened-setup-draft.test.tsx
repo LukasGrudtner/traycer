@@ -39,6 +39,7 @@ import {
   useStagedSandboxStore,
 } from "@/stores/composer/staged-sandbox-store";
 import { useAuthStore } from "@/stores/auth/auth-store";
+import { useSettingsStore } from "@/stores/settings/settings-store";
 import { budgetCatalogue } from "@/lib/sandboxes/__tests__/sandbox-catalogue-fixture";
 import type { StagedSandboxTarget } from "@/stores/composer/staged-sandbox-store";
 import type { StoredReturnedSandbox } from "@/lib/sandboxes/returned-sandbox";
@@ -400,6 +401,8 @@ async function reopenSetupDraft(
 }
 
 beforeEach(() => {
+  // These cases compare the sent message with exactly what was typed.
+  useSettingsStore.setState({ suggestMarkingTasksDone: false });
   useStagedSandboxStore.setState({ bySurface: {} });
   usePendingSandboxSendStore.setState({ sends: {} });
   localStorage.removeItem(LANDING_DRAFT_PERSIST_KEY);

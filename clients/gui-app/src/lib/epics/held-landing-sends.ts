@@ -13,6 +13,7 @@ import type {
   LandingSendsView,
 } from "@traycer-clients/shared/landing-send-operations";
 import type { HostRpcRegistry } from "@/lib/host";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 import { probeEpicExistence } from "@/lib/epics/epic-existence-poll";
 import {
   accountPreferencesServedByMainProcess,
@@ -489,11 +490,14 @@ async function restoreImportedHandoffDraft(
   const admission = landingDraftAdmission(id);
   if (admission === "unavailable") return false;
   if (admission === "retired") return true;
-  const saved = hasSavedLandingRecovery(id, handoff.content);
+  // A Start page draft holds what the person wrote: sending it adds the task
+  // note again.
+  const typed = withoutAddedBlocks(handoff.content);
+  const saved = hasSavedLandingRecovery(id, typed);
   if (saved === null) return false;
   if (saved) return true;
   const drafts = useLandingDraftStore.getState();
-  const fingerprint = landingDraftContentFingerprint(handoff.content);
+  const fingerprint = landingDraftContentFingerprint(typed);
   const existing = drafts.drafts.some(
     (draft) =>
       draft.id === id ||
@@ -506,7 +510,7 @@ async function restoreImportedHandoffDraft(
     !existing &&
     !drafts.installLandingDraft({
       id,
-      content: handoff.content,
+      content: typed,
       selection: null,
       lastTouchedAt: Date.now(),
       settings: handoff.settings,
@@ -522,7 +526,7 @@ async function restoreImportedHandoffDraft(
   // A flush can durably accept other window state while refusing this row.
   // Keep the handoff until the sender's account has a durable copy.
   return (
-    hasSavedLandingRecovery(id, handoff.content) === true ||
+    hasSavedLandingRecovery(id, typed) === true ||
     landingDraftAdmission(id) === "retired"
   );
 }

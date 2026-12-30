@@ -504,6 +504,20 @@ describe("GeneralSettingsPanel", () => {
     expect(useSettingsStore.getState().quoteReplyEnabled).toBe(false);
   });
 
+  it("turns off suggesting to mark tasks as done", () => {
+    useSettingsStore.setState({ suggestMarkingTasksDone: true });
+    renderPanel();
+    const toggle = screen.getByRole("switch", {
+      name: "Suggest marking tasks as done",
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(toggle);
+
+    expect(useSettingsStore.getState().suggestMarkingTasksDone).toBe(false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
   it.each([
     { window: "archive" as const, name: "Ask before archiving a bot" },
     { window: "delete" as const, name: "Ask before deleting a bot" },

@@ -1,5 +1,5 @@
 import type { JsonContent } from "@traycer/protocol/common/registry";
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import { withoutAddedBlocks } from "@/lib/composer/added-blocks";
 import { isPersonReactionSyncRecord } from "@/lib/chat/person-reaction-rows";
 import {
   codexRetryVisibility,
@@ -233,9 +233,7 @@ function buildMessage(
 
 /** A message as the person typed it, without any project context block. */
 function typedPlainText(content: JsonContent): string {
-  return extractPlainTextFromComposerJSONContent(
-    withoutProjectContext(content),
-  );
+  return extractPlainTextFromComposerJSONContent(withoutAddedBlocks(content));
 }
 
 function buildBlock(

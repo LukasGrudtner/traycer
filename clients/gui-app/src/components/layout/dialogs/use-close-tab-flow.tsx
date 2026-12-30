@@ -48,11 +48,31 @@ export interface CloseTabFlow {
   readonly closeActiveTab: () => void;
 }
 
+/** Closes one tab, recorded and followed by focus as a single close. */
+function useCloseOneTab(): (tab: HeaderTab) => void {
+  const closeTab = useTabCloseCommand();
+  const picker = useNeighborTabPicker();
+  return useCallback(
+    (tab: HeaderTab) => {
+      finishCanvasTyping(document);
+      if (isTabCloseLocked(tab) || !mayCloseHeaderTab(tab)) return;
+      const captured = picker.capture(tab);
+      closeTab(tab);
+      if (tab.kind === "epic") {
+        Analytics.getInstance().track(AnalyticsEvent.TabClosed, {
+          target: "task",
+        });
+      }
+      picker.navigateToCaptured(captured);
+    },
+    [closeTab, picker],
+  );
+}
+
 export function useCloseTabFlow(): CloseTabFlow {
   const navigate = useNavigate();
-  const closeTab = useTabCloseCommand();
+  const closeOneTab = useCloseOneTab();
   const closeTabsInBulk = useCloseTabsInBulk();
-  const picker = useNeighborTabPicker();
   const windowsBridge = useWindowsBridge();
   // The active route is read when a close runs, not subscribed to: a reactive
   // pathname rebuilt `closeActiveTab`, and with it this flow, on every
@@ -65,18 +85,9 @@ export function useCloseTabFlow(): CloseTabFlow {
         void windowsBridge.requestClose(windowsBridge.windowId);
         return;
       }
-      finishCanvasTyping(document);
-      if (isTabCloseLocked(tab) || !mayCloseHeaderTab(tab)) return;
-      const captured = picker.capture(tab);
-      closeTab(tab);
-      if (tab.kind === "epic") {
-        Analytics.getInstance().track(AnalyticsEvent.TabClosed, {
-          target: "task",
-        });
-      }
-      picker.navigateToCaptured(captured);
+      closeOneTab(tab);
     },
-    [closeTab, picker, windowsBridge],
+    [closeOneTab, windowsBridge],
   );
 
   const closeOtherTabs = useCallback(
@@ -220,6 +231,43 @@ function tabsDrawnAfter(
   );
   return followingRows(target, layout, rows).filter(
     (tab) => !isTabCloseLocked(tab),
+  );
+}
+
+/** Closes the tabs this window has open on a task, as a close by hand would. */
+export function useCloseTaskTabs(): (taskId: string) => void {
+  const closeOneTab = useCloseOneTab();
+  const closeTabsInBulk = useCloseTabsInBulk();
+  const picker = useNeighborTabPicker();
+  const router = useRouter();
+  return useCallback(
+    (taskId: string) => {
+      const members = getHeaderTabs().filter(
+        (tab) => tab.kind === "epic" && tab.epicId === taskId,
+      );
+      if (members.length === 1) {
+        closeOneTab(members[0]);
+        return;
+      }
+      // Read now, not at render: the person may have moved on since.
+      const shown = members.find((tab) =>
+        tabMatchesPath(tab, router.state.location.pathname),
+      );
+      const others = members.filter((tab) => tab !== shown);
+      const layout = readTabStripLayout();
+      // One reopen entry for the task, though the tab in front closes last.
+      batchHeaderTabRecovery(() => {
+        closeTabsInBulk(others, [], layout, () => {
+          if (shown === undefined) return;
+          // Captured with the task's other tabs gone, so none of them is picked.
+          const captured = picker.capture(shown);
+          closeTabsInBulk([shown], [], readTabStripLayout(), (closed) => {
+            if (closed.length > 0) picker.navigateToCaptured(captured);
+          });
+        });
+      }, layout);
+    },
+    [closeOneTab, closeTabsInBulk, picker, router],
   );
 }
 

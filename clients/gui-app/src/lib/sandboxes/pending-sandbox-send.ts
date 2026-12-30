@@ -1,4 +1,7 @@
-import { withoutProjectContext } from "@/lib/projects/project-context-block";
+import {
+  changingAroundAddedBlocks,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
 import { bindReturnedDraftToTaskProject } from "@/stores/projects/landing-project-store";
 import { logLandingSendStop } from "@/lib/sandboxes/landing-send-log";
 import {
@@ -3165,7 +3168,9 @@ function planBoundComposerReturn(
   const qualified =
     reason === "Your message wasn't sent."
       ? content
-      : appendPromptQualification(content, `Unsent — ${reason}`);
+      : changingAroundAddedBlocks(content, (typed) =>
+          appendPromptQualification(typed, `Unsent — ${reason}`),
+        );
   const annotations = request.browserAnnotations ?? [];
   const current = selectComposerDraft(drafts.drafts, address);
   // Phone returns use a durable identity, not equality with independently typed text.
@@ -3176,7 +3181,11 @@ function planBoundComposerReturn(
     landingDraftContentFingerprint([
       current.content,
       current.browserAnnotations,
-    ]) === landingDraftContentFingerprint([qualified, annotations]);
+    ]) ===
+      landingDraftContentFingerprint([
+        withoutAddedBlocks(qualified),
+        annotations,
+      ]);
   const occupied =
     current !== undefined &&
     !alreadyRestored &&
@@ -3768,7 +3777,7 @@ async function installPhoneReturn(
     installPhoneDraftReturn(draftId, () =>
       restorePhoneNewChat(epicId, {
         draftId,
-        content: send.restoreContent ?? send.content,
+        content: returnedToNewBot(send),
         settings: send.settings,
         ...(send.accountFollowsDefault === true
           ? { accountFollowsDefault: true as const }
@@ -3879,7 +3888,9 @@ function capturedDraftPrompt(
   send: PendingSandboxSend,
   records: readonly BrowserAnnotationRecord[],
 ) {
-  let content = send.content;
+  // The captions and crops below go after the text, so what Traycer added to
+  // it comes off first: a Start page draft finds it only at its start or end.
+  let content = withoutAddedBlocks(send.content);
   let hasCrop = false;
   for (const {
     comment,
@@ -4011,7 +4022,7 @@ function installReturnedLandingDraft(
   useLandingDraftStore.getState().installLandingDraft({
     id: draftId,
     // A Start page draft never holds a project context block.
-    content: withoutProjectContext(content),
+    content: withoutAddedBlocks(content),
     selection: null,
     lastTouchedAt: Date.now(),
     settings: send.settings,
@@ -4149,11 +4160,19 @@ function displacedFromTaskDraft(
   const records = request.browserAnnotations ?? [];
   return !giveBackToNewChat(
     send.epicId,
-    send.restoreContent ?? send.content,
+    returnedToNewBot(send),
     send.userId === null || records.length === 0
       ? undefined
       : { userId: send.userId, records },
   );
+}
+
+/**
+ * What goes back into a New bot box, which sends what it holds as the person's:
+ * without what Traycer added to the message.
+ */
+function returnedToNewBot(send: PendingSandboxSend): JsonContent {
+  return withoutAddedBlocks(send.restoreContent ?? send.content);
 }
 
 function restorePendingModal(
@@ -4164,7 +4183,7 @@ function restorePendingModal(
 ): void {
   const message = {
     ...send,
-    content: send.restoreContent ?? send.content,
+    content: returnedToNewBot(send),
     browserAnnotations: request.browserAnnotations ?? [],
     workspace: null,
   };
