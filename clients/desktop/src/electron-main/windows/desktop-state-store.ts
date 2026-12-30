@@ -254,8 +254,8 @@ export function resolveDesktopStateFilePath(): string {
   // is per-environment. production → ~/.traycer/desktop-windows.json;
   // dev/staging nest under their name.
   const base = environmentSubdir(traycerDataRoot(), config.environment);
-  // Local: a run slot keeps its own windows and tabs, so this 2.0 build never
-  // overwrites the file the 1.5 Traycer Dev app (slot v154) restores from.
+  // Each dev run slot keeps its own windows and tabs, so one run never
+  // overwrites the file another restores from.
   const slot = devDesktopSlotForEnvironment(config.environment, process.env);
   return slot === null
     ? join(base, "desktop-windows.json")

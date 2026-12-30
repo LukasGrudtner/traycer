@@ -23,7 +23,7 @@ GIT_ROOT := $(shell git rev-parse --show-toplevel)
 # in clients/traycer-cli/src/config.ts, so no key setup is needed. The dev host
 # installs under the isolated `dev` slot (`~/.traycer/host/dev`, service label
 # `ai.traycer.host.dev`), so it never touches a production Traycer install.
-# Ctrl-C deregisters it; ~/.traycer user data (credentials, config) is preserved.
+# Ctrl-C deregisters its service; the install and ~/.traycer user data stay.
 # ---------------------------------------------------------------------------
 
 CLI := bun clients/traycer-cli/src/index.ts

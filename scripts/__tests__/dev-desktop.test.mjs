@@ -52,12 +52,13 @@ describe("dev-desktop CLI argv construction", () => {
     ]);
   });
 
-  it("teardown stops the slot's host and never uninstalls it", () => {
-    expect(devDesktop.buildHostStopArgs()).toEqual([
+  it("teardown deregisters the slot's service and keeps the host installed", () => {
+    expect(devDesktop.buildHostServiceUninstallArgs()).toEqual([
       "run",
       CLI_ENTRY,
       "host",
-      "stop",
+      "service",
+      "uninstall",
     ]);
   });
 
