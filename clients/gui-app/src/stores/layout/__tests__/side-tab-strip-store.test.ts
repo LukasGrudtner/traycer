@@ -30,8 +30,16 @@ beforeEach(() => {
     collapsed: false,
     dragCollapsed: null,
     groupBy: "none",
-    sectionOrderByGroup: { none: [], kind: [], ownership: [], environment: [] },
+    sectionOrderByGroup: {
+      none: [],
+      kind: [],
+      ownership: [],
+      environment: [],
+      project: [],
+    },
     foldedSectionKeys: [],
+    foldedProjectIds: [],
+    noProjectFolded: false,
   });
 });
 
@@ -43,8 +51,16 @@ afterEach(() => {
     collapsed: false,
     dragCollapsed: null,
     groupBy: "none",
-    sectionOrderByGroup: { none: [], kind: [], ownership: [], environment: [] },
+    sectionOrderByGroup: {
+      none: [],
+      kind: [],
+      ownership: [],
+      environment: [],
+      project: [],
+    },
     foldedSectionKeys: [],
+    foldedProjectIds: [],
+    noProjectFolded: false,
   });
 });
 
@@ -127,6 +143,7 @@ describe("sectionOrderByGroup", () => {
       kind: ["tasks", "factories"],
       ownership: ["others"],
       environment: [],
+      project: [],
     });
     expect(JSON.parse(window.localStorage.getItem(KEY) ?? "{}")).toMatchObject({
       state: {
@@ -325,5 +342,69 @@ describe("the Projects folds an earlier build saved", () => {
       foldedProjectIds: [],
       noProjectFolded: false,
     });
+  });
+});
+
+describe("Group by Project", () => {
+  function writeLayoutRecord(arrangement: unknown): void {
+    window.localStorage.setItem(
+      persistKey(STORE_KEYS.layout),
+      JSON.stringify({ state: { arrangement }, version: 1 }),
+    );
+  }
+
+  it("saves a project's fold under the names the 1.5 build used, and reads it back", async () => {
+    const store = useSideTabStripStore.getState();
+    store.setSectionFolded("project:p1", true);
+    store.setSectionFolded("project:p2", true);
+    store.setSectionFolded("project:p1", false);
+    store.setSectionFolded("no-project", true);
+    const stored = window.localStorage.getItem(KEY) ?? "{}";
+    expect(JSON.parse(stored)).toMatchObject({
+      state: {
+        foldedProjectIds: ["p2"],
+        noProjectFolded: true,
+        foldedSectionKeys: [],
+      },
+    });
+
+    useSideTabStripStore.setState({
+      foldedProjectIds: [],
+      noProjectFolded: false,
+    });
+    window.localStorage.setItem(KEY, stored);
+    await useSideTabStripStore.persist.rehydrate();
+
+    expect(useSideTabStripStore.getState().foldedProjectIds).toEqual(["p2"]);
+    expect(useSideTabStripStore.getState().noProjectFolded).toBe(true);
+  });
+
+  it("restores the saved section order of the projects", async () => {
+    writeRecord({
+      groupBy: "project",
+      sectionOrderByGroup: { project: ["project:p2", "project:p1"] },
+    });
+    await useSideTabStripStore.persist.rehydrate();
+
+    expect(useSideTabStripStore.getState().groupBy).toBe("project");
+    expect(useSideTabStripStore.getState().sectionOrderByGroup.project).toEqual(
+      ["project:p2", "project:p1"],
+    );
+  });
+
+  it("starts on Project when the layout record says By project and no grouping was chosen", async () => {
+    writeLayoutRecord({ sideStripView: "project" });
+    writeRecord({ widthPx: 280 });
+    await useSideTabStripStore.persist.rehydrate();
+
+    expect(useSideTabStripStore.getState().groupBy).toBe("project");
+  });
+
+  it("keeps a saved grouping over the layout record's By project", async () => {
+    writeLayoutRecord({ sideStripView: "project" });
+    writeRecord({ widthPx: 280, groupBy: "none" });
+    await useSideTabStripStore.persist.rehydrate();
+
+    expect(useSideTabStripStore.getState().groupBy).toBe("none");
   });
 });

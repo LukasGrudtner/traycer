@@ -52,15 +52,21 @@ import {
   SIDE_SPLIT_HALF_EMPTY_CLASS,
 } from "./side-strip-tokens";
 import { StripAgentGroup } from "./strip-agent-group";
-import { PairNeedsYouDetail, PairToReviewDetail } from "./strip-section-detail";
+import {
+  PairNeedsYouDetail,
+  PairToReviewDetail,
+  ToReviewLine,
+} from "./strip-section-detail";
 import { needsYouLineOf } from "./strip-section-row";
 import {
   memberRowOf,
   type NeedsYouRow,
+  type ReviewOutcome,
   type StripTaskRow,
   type ToReviewRow,
 } from "./strip-sections";
 import { useStripTaskGroup, type StripTaskGroup } from "./strip-task-group";
+import { TaskReviewContext } from "./task-review-context";
 import { joinedAttribute, useSideTabJoin } from "./side-tab-join";
 import {
   SideTabRow,
@@ -175,6 +181,7 @@ export function SideSplitItem(
   };
   const quickActionsTab = memberTab(item.left) ?? memberTab(item.right);
   const expanded = props.variant === "expanded";
+  const halfTabs = [memberTab(item.left), memberTab(item.right)];
   const halves = [
     { row: leftSection, group: leftGroup },
     { row: rightSection, group: rightGroup },
@@ -188,6 +195,13 @@ export function SideSplitItem(
   const toReview = halves.flatMap((half) =>
     half.row?.section === "to-review" ? [half.row] : [],
   );
+  // Group by Project gives its pairs no section rows: a half's finish is its
+  // task's mark, and a failure leads.
+  const marks = use(TaskReviewContext);
+  const finishes = halfTabs.flatMap((tab) =>
+    tab?.kind === "epic" ? (marks?.get(tab.epicId)?.outcome ?? []) : [],
+  );
+  const finished = finishes.includes("failed") ? "failed" : finishes.at(0);
   // A caption tells two halves' agents apart; one half's need no name.
   const captioned = halves.every((half) => (half.group?.rows.length ?? 0) > 0);
   return (
@@ -228,7 +242,11 @@ export function SideSplitItem(
         right={member("right")}
         detail={
           expanded ? (
-            <PairDetail needsYou={needsYou} toReview={toReview} />
+            <PairDetail
+              needsYou={needsYou}
+              toReview={toReview}
+              finished={finished ?? null}
+            />
           ) : null
         }
       />
@@ -271,6 +289,8 @@ export function SideSplitItem(
 function PairDetail(props: {
   readonly needsYou: ReadonlyArray<NeedsYouRow>;
   readonly toReview: ReadonlyArray<ToReviewRow>;
+  /** A half's finish not reviewed yet, under Group by Project. */
+  readonly finished: ReviewOutcome | null;
 }): ReactNode {
   if (props.needsYou.length > 0) {
     return (
@@ -288,7 +308,14 @@ function PairDetail(props: {
       />
     );
   }
-  return null;
+  return props.finished === null ? null : (
+    <ToReviewLine
+      outcome={props.finished}
+      className={SIDE_SPLIT_DETAIL_INSET_CLASS}
+    >
+      {null}
+    </ToReviewLine>
+  );
 }
 
 function memberTab(member: HeaderStripMember): HeaderTab | null {

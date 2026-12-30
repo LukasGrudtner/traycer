@@ -12,6 +12,7 @@ import {
   projectFixture,
 } from "@/lib/projects/__tests__/project-fixtures";
 import type { Project } from "@/lib/projects/project-model";
+import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
 import {
   useProjectSurfaceStore,
   type ProjectPageTab,
@@ -307,6 +308,9 @@ describe("project dialogs", () => {
   it("asks before deleting a project", async () => {
     const user = userEvent.setup();
     openPage(projectFixture({}), "settings");
+    useSideTabStripStore.setState({
+      foldedProjectIds: ["project-a", "project-b"],
+    });
 
     await user.click(button("Delete project"));
     expect(useProjectsStore.getState().projects).toHaveLength(1);
@@ -314,6 +318,10 @@ describe("project dialogs", () => {
 
     expect(useProjectsStore.getState().projects).toEqual([]);
     expect(useProjectSurfaceStore.getState().page).toBeNull();
+    // Group by Project's fold of it goes too.
+    expect(useSideTabStripStore.getState().foldedProjectIds).toEqual([
+      "project-b",
+    ]);
   });
 
   it("deletes a project named from elsewhere and keeps the open page", async () => {

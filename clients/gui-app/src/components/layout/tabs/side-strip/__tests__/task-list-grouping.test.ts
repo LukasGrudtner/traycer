@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import type { Project, ProjectTask } from "@/lib/projects/project-model";
 import {
   groupTaskList,
   mergeVisibleSectionOrder,
@@ -603,5 +605,93 @@ describe("section order helpers", () => {
         "elsewhere",
       ),
     ).toBeNull();
+  });
+});
+
+describe("project", () => {
+  const filedTask = (taskId: string): ProjectTask => ({
+    taskId,
+    title: taskId,
+    addedAt: 1,
+    startedByMainChat: false,
+  });
+  const project = (
+    id: string,
+    archived: boolean,
+    taskIds: readonly string[],
+  ): Project =>
+    projectFixture({
+      id,
+      name: id.toUpperCase(),
+      archived,
+      tasks: taskIds.map(filedTask),
+    });
+  const projects = [
+    project("old", true, ["o1"]),
+    project("b", false, ["b1", "b2"]),
+    project("empty", false, ["not-open"]),
+    project("a", false, ["a1"]),
+  ];
+
+  function byProject(
+    rows: readonly TaskListGroupInput[],
+    pinned: readonly { readonly row: TaskListGroupInput }[],
+    draftProjectIds: ReadonlyMap<string, string>,
+  ) {
+    return groupTaskList({
+      rows,
+      environments: ALL,
+      viewerId: VIEWER,
+      groupBy: "project",
+      pinnedEntries: pinned,
+      projectFiling: { projects, draftProjectIds },
+    }).sections;
+  }
+
+  it("draws active projects in the person's order, then archived ones, then No project, only those holding a row", () => {
+    const sections = byProject(
+      [own("o1"), own("loose"), own("a1"), own("b1")],
+      [],
+      new Map(),
+    );
+
+    expect(layout(sections)).toEqual([
+      ["project:b", "B", ["b1"]],
+      ["project:a", "A", ["a1"]],
+      ["project:old", "OLD", ["o1"]],
+      ["no-project", "No project", ["loose"]],
+    ]);
+    expect(sections[2].heading).toMatchObject({
+      kind: "project",
+      archived: true,
+      color: "#112233",
+    });
+  });
+
+  it("files a draft under the project it is bound to, and under No project without one that exists", () => {
+    const sections = byProject(
+      [draft("bound"), draft("unbound"), draft("deleted")],
+      [],
+      new Map([
+        ["bound", "a"],
+        ["deleted", "gone"],
+      ]),
+    );
+
+    expect(layout(sections)).toEqual([
+      ["project:a", "A", ["bound"]],
+      ["no-project", "No project", ["unbound", "deleted"]],
+    ]);
+  });
+
+  it("keeps a pinned task in its project's section, which it alone is enough to draw", () => {
+    const sections = byProject([], [{ row: own("b2") }], new Map());
+
+    expect(
+      sections.map((section) => [
+        section.key,
+        section.pinnedEntries.map((entry) => entry.row.id),
+      ]),
+    ).toEqual([["project:b", ["b2"]]]);
   });
 });

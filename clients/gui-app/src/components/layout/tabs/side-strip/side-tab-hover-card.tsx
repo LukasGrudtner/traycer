@@ -30,7 +30,7 @@ const HOVER_CARD_STATE_TEXT: Readonly<Record<RailBadgeKind, string>> = {
   approval: "Needs approval",
   reply: "Needs a reply",
   failed: "Failed",
-  unread: "Done, unread",
+  unread: "Finished, unread",
 };
 
 /** The most agents the card names; the rest are counted. */

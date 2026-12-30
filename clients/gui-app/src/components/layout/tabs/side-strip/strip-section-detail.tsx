@@ -87,7 +87,7 @@ export function PairNeedsYouDetail(props: {
  * A finished split pair's second line: "Failed" and when, as a single To
  * review row's, or, when neither half failed, only when: the halves' bold
  * titles say an unread reply. A failure leads, since it is the one to look at
- * first: with one half failed and the other done, the line is the failure's.
+ * first: with one half failed and the other finished, the line is the failure's.
  */
 export function PairToReviewDetail(props: {
   readonly halves: ReadonlyArray<ToReviewRow>;
@@ -168,7 +168,7 @@ function waitedLonger(a: NeedsYouRow, b: NeedsYouRow): boolean {
 }
 
 /**
- * A green check and "Done", or a red cross and "Failed": the section's header
+ * A green check and "Finished", or a red cross and "Failed": the section's header
  * already says it is to review.
  */
 export function ToReviewDetail(props: {
@@ -181,7 +181,7 @@ export function ToReviewDetail(props: {
   );
 }
 
-function ToReviewLine(props: {
+export function ToReviewLine(props: {
   readonly outcome: ReviewOutcome;
   readonly className: string | undefined;
   /** What follows the words: a pair's time. */
@@ -201,7 +201,7 @@ function ToReviewLine(props: {
       ) : (
         <X aria-hidden className="size-3 shrink-0 text-destructive" />
       )}
-      <span className={DETAIL_TEXT_CLASS}>{done ? "Done" : "Failed"}</span>
+      <span className={DETAIL_TEXT_CLASS}>{done ? "Finished" : "Failed"}</span>
       {props.children}
     </span>
   );

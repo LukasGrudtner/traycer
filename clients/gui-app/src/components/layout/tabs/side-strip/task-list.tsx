@@ -133,6 +133,13 @@ import {
 import { TaskListChatIndicatorScope } from "./task-summary-bots";
 import { TaskListTabItem, type TaskListPinnedSlot } from "./task-list-tab-item";
 import { useTaskListRows, type TaskListTabRow } from "./task-list-tab-rows";
+import { TaskReviewContext } from "./task-review-context";
+import {
+  useFoldedSectionKeys,
+  useTaskListProjectFiling,
+  useUnfoldActiveProject,
+} from "./use-task-list-projects";
+import { useTaskReviewMarks } from "./use-task-reviews";
 import {
   shownInPanel,
   useOpenTaskAncestries,
@@ -163,6 +170,8 @@ interface RowContext {
   readonly controller: TabStripController;
   readonly handlers: SideStripHandlers;
   readonly groupBy: TaskListGroupBy;
+  /** The section holding the tab on screen. */
+  readonly activeSectionKey: string | null;
   readonly needsYouByEpic: ReadonlyMap<string, number>;
   readonly openEpicIds: ReadonlyArray<string>;
   readonly ancestries: TaskAncestries;
@@ -202,7 +211,7 @@ interface RowContext {
 
 /**
  * The window's open tabs as the task list, under its "Tasks" line: grouped
- * by Task / Factory (default), Ownership or Environment, with
+ * by Task / Factory (default), Ownership, Environment or Project, with
  * user-reorderable sections and pinned tasks anchored at the top of every
  * section.
  *
@@ -219,9 +228,7 @@ export function TaskList(props: {
   const { environments, answered: directoryLoaded } =
     useTaskListEnvironmentsRead();
   const groupBy = useSideTabStripStore((state) => state.groupBy);
-  const foldedSectionKeys = useSideTabStripStore(
-    (state) => state.foldedSectionKeys,
-  );
+  const foldedSectionKeys = useFoldedSectionKeys();
   const savedSectionOrder = useSideTabStripStore(
     (state) => state.sectionOrderByGroup[groupBy],
   );
@@ -292,6 +299,7 @@ export function TaskList(props: {
     () => buildPinnedTaskIndex(pinnedData, pendingPinChanges, openLoneRowById),
     [openLoneRowById, pendingPinChanges, pinnedData],
   );
+  const projectFiling = useTaskListProjectFiling(placedRows);
   const model = useMemo(
     () =>
       groupTaskList({
@@ -303,6 +311,7 @@ export function TaskList(props: {
         sectionOrder: savedSectionOrder,
         pinnedOpenItemIds,
         pinnedEntries,
+        projectFiling,
       }),
     [
       directoryLoaded,
@@ -312,9 +321,16 @@ export function TaskList(props: {
       pinnedEntries,
       pinnedOpenItemIds,
       placedRows,
+      projectFiling,
       savedSectionOrder,
     ],
   );
+  const activeSectionKey = sectionKeyOfItem(
+    model.sections,
+    controller.activeItemId,
+  );
+  useUnfoldActiveProject(controller.activeItemId, activeSectionKey);
+  const reviewMarks = useTaskReviewMarks(openEpicIds, groupBy === "project");
   const newTargets = useNewConversationTargets(model.environmentSections);
   // With no viewer known every row the list files by its own say is under
   // "Shared", which says nothing about whose it is, so none is marked.
@@ -496,6 +512,7 @@ export function TaskList(props: {
     controller,
     handlers,
     groupBy,
+    activeSectionKey,
     needsYouByEpic,
     openEpicIds,
     ancestries,
@@ -538,13 +555,15 @@ export function TaskList(props: {
         className={taskListContainerClass(stacked, drawn.length === 0)}
       >
         <TaskListChatIndicatorScope epicIds={openEpicIds}>
-          <TaskListSectionsLayout
-            stacked={stacked}
-            sections={drawn}
-            weightsByKey={sectionWeightsByKey}
-            onCommitWeights={setSectionWeights}
-            context={context}
-          />
+          <TaskReviewContext value={reviewMarks}>
+            <TaskListSectionsLayout
+              stacked={stacked}
+              sections={drawn}
+              weightsByKey={sectionWeightsByKey}
+              onCommitWeights={setSectionWeights}
+              context={context}
+            />
+          </TaskReviewContext>
         </TaskListChatIndicatorScope>
         <NewConversationActionsHost targets={newTargets} />
         <TaskCardDialogsHost />
@@ -625,6 +644,19 @@ interface DrawnSection {
   readonly rows: readonly TaskListTabRow[];
   /** Every open row hidden by the fold across pinned and unpinned slices. */
   readonly hidden: readonly TaskListTabRow[];
+}
+
+/** The section holding the tab `itemId`, pinned or not. */
+function sectionKeyOfItem(
+  sections: readonly TaskListSection<TaskListTabRow, PinnedEntry>[],
+  itemId: string | null,
+): string | null {
+  const holding = sections.find(
+    (section) =>
+      section.pinnedEntries.some((entry) => entry.row.itemId === itemId) ||
+      section.rows.some((row) => row.itemId === itemId),
+  );
+  return holding?.key ?? null;
 }
 
 function drawnSections(
@@ -1762,12 +1794,16 @@ function TaskListSectionHeaderControl(props: {
   readonly describedBy: string | undefined;
   readonly dragProps: SectionHeaderPointerProps;
   readonly onToggleFold: () => void;
+  /** The project of the tab on screen. */
+  readonly current: boolean;
 }): ReactNode {
-  const { section, canReorder, describedBy, dragProps, onToggleFold } = props;
+  const { section, canReorder, describedBy, dragProps, onToggleFold, current } =
+    props;
   return (
     <button
       type="button"
-      className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+      className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing aria-[current=true]:[&_p]:text-foreground"
+      aria-current={current ? "true" : undefined}
       aria-expanded={!section.folded}
       aria-describedby={describedBy}
       data-section-fold={section.key}
@@ -1886,6 +1922,10 @@ function TaskListSectionHeader(props: {
             describedBy={marked ? markId : undefined}
             dragProps={dragProps}
             onToggleFold={toggleFold}
+            current={
+              context.groupBy === "project" &&
+              section.key === context.activeSectionKey
+            }
           />
           {marked ? (
             <span className="flex shrink-0 items-center">
