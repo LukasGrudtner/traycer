@@ -7,6 +7,7 @@ import {
 } from "@/lib/epic-selectors";
 import { useWorktreeListBindingsForEpicForClient } from "@/hooks/worktree/use-worktree-list-bindings-for-epic-query";
 import { workspaceFolderName } from "@/lib/worktree/workspace-folder-name";
+import { useTaskCreatePending } from "@/stores/home/pending-task";
 
 /**
  * Where a task's agents work: each directory's folder, worktree and branch, as
@@ -43,10 +44,12 @@ function ComputerDirectories(props: {
   readonly hostId: string | null;
 }): ReactNode {
   const client = useHostClientForHostId(props.hostId);
+  // A task whose create is unanswered is on no computer yet: nothing names it.
+  const createPending = useTaskCreatePending(props.epicId);
   const rows = useWorktreeListBindingsForEpicForClient({
     client,
     epicId: props.epicId,
-    enabled: true,
+    enabled: !createPending,
   }).data?.rows;
   if (rows === undefined || rows.length === 0) return null;
   return (

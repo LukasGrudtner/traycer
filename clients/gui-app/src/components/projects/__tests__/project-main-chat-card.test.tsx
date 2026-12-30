@@ -502,7 +502,8 @@ describe("a project's main chat card", () => {
       harnessId: "claude",
       model: "opus-max",
       reasoningEffort: "max",
-      permissionMode: "supervised",
+      // DEFAULTS asks for the retired "supervised", which runs as "auto".
+      permissionMode: "auto",
     });
   });
 
