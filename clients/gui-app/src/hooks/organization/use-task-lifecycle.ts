@@ -25,10 +25,11 @@ import { LABEL_COLORS } from "@/components/organization/label-colors";
 import { createLabelCommand } from "@/components/organization/label-editing";
 import { useIsAssistantTask } from "@/hooks/epic/use-is-assistant-task";
 import { useHostMutation } from "@/hooks/host/use-host-query";
-import { useHostMethodSupport } from "@/hooks/host/use-host-supports-method";
 import { useTaskMoveFreeze } from "@/hooks/task-move/use-task-move-progress";
 import { useIsMutatingOf } from "@/hooks/use-mutation-state-of";
 import { useRegisteredEpicLocalHome } from "@/lib/epic-selectors";
+import { readServingTierHostId } from "@/lib/host/app-serving-decision";
+import { readNegotiatedMethodVersion } from "@/lib/host/read-negotiated-method-version";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
 import { isSilentHostError } from "@/lib/host-error-toast";
 import { createReportIssueContext } from "@/lib/report-issue-context";
@@ -262,10 +263,6 @@ export function useSetTaskLifecycle(): (
     latestOrganization.current = organization;
   }, [organization]);
   const queryClient = useQueryClient();
-  const readSupport = useHostMethodSupport(
-    organization?.client.getActiveHostId() ?? null,
-    "organization.read",
-  );
   const { mutateAsync: readOrganization } = useHostMutation({
     client: organization?.client ?? null,
     method: "organization.read",
@@ -275,7 +272,18 @@ export function useSetTaskLifecycle(): (
 
   /** What the host holds of the task now, `null` when it cannot say. */
   async function readNow(taskId: string): Promise<OrganizationView | null> {
-    if (readSupport === false) return null;
+    // A host known not to serve the read is not asked.
+    const hostId = readServingTierHostId(
+      "organization.read",
+      organization?.client.getActiveHostId() ?? null,
+      null,
+      null,
+    );
+    if (
+      hostId !== null &&
+      readNegotiatedMethodVersion(hostId, "organization.read") === false
+    )
+      return null;
     const answer = await readOrganization({ taskIds: [taskId] }).catch(
       () => null,
     );
