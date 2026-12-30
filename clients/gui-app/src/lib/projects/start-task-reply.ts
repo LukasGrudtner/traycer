@@ -1,4 +1,5 @@
 import { assistantTurnKey } from "@traycer/protocol/persistence/chat-transcript/fork-boundary";
+import { personMessageOf } from "@traycer/protocol/persistence/chat-transcript/person-message";
 import type { ProjectTaskRequest } from "@/lib/projects/start-project-task";
 import {
   readTraycerReplyStartTasks,
@@ -32,23 +33,40 @@ export function startTaskReplyOfTurn(
   );
   const last = records.at(-1);
   if (last === undefined) return null;
-  // Only the agent's own words: not a subagent's, a tool's or a notice's.
-  const textBlocks = records.flatMap((record) =>
-    record.blocks.flatMap((block) =>
-      block.type === "text" &&
-      (block.parentBlockId ?? null) === null &&
-      block.browserSession === undefined &&
-      block.providerNotice === null
-        ? [{ blockId: block.blockId, markdown: block.text }]
-        : [],
-    ),
-  );
+  const blocks = records
+    .flatMap((record) => record.blocks)
+    .filter((block) => (block.parentBlockId ?? null) === null);
+  // A bot answers the person through a tool call, not in its own text. What
+  // was sent wins, so a block written in both places is asked for once.
+  const sent = readTraycerReplyStartTasks(blocks.flatMap(sentToPerson));
   return {
     turnKey,
     messageId: last.messageId,
     records,
-    requests: readTraycerReplyStartTasks(textBlocks),
+    requests:
+      sent.length > 0
+        ? sent
+        : readTraycerReplyStartTasks(blocks.flatMap(ownText)),
   };
+}
+
+type AssistantBlock = AssistantChatMessage["blocks"][number];
+
+/** The agent's own text: not a tool's, a notice's or a browser session's. */
+function ownText(block: AssistantBlock) {
+  return block.type === "text" &&
+    block.browserSession === undefined &&
+    block.providerNotice === null
+    ? [{ blockId: block.blockId, markdown: block.text }]
+    : [];
+}
+
+/** A call's message to the person, when it reached them. */
+function sentToPerson(block: AssistantBlock) {
+  const message = block.type === "tool_call" ? personMessageOf(block) : null;
+  return message?.reached === true
+    ? [{ blockId: block.blockId, markdown: message.text }]
+    : [];
 }
 
 /** What one block asks for, the same from the watcher and from its card. */
