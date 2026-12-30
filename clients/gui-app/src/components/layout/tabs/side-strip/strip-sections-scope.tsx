@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { StripItemsSource } from "./strip-item-tabs";
 import { StripSectionsContext } from "./strip-sections-context";
 import { useStripSections } from "./use-strip-sections";
+import { useRecordTaskReviews } from "./use-task-reviews";
 
 /**
  * The window's tasks in sections, read once per strip in either view and
@@ -13,6 +14,7 @@ export function StripSectionsScope(props: {
   readonly children: ReactNode;
 }): ReactNode {
   const sections = useStripSections(props.controller);
+  useRecordTaskReviews(sections);
   return (
     <StripSectionsContext.Provider value={sections}>
       {props.children}

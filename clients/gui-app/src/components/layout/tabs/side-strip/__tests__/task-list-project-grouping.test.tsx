@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -138,6 +139,9 @@ const UNREAD_FAILURE = { ...NO_FLAGS, unreadFailure: true };
 /** What the strip's indicators say of each task. */
 let lit: Record<string, HostNotificationsIndicatorState> = {};
 
+/** Whether the strip draws its task list, which a collapsed one does not. */
+let listDrawn = true;
+
 function Mount(): ReactNode {
   return (
     <TestRouterProvider>
@@ -149,7 +153,9 @@ function Mount(): ReactNode {
             >
               <StrictMode>
                 <StripSectionsScope controller={controller()}>
-                  <TaskList controller={controller()} edge="left" />
+                  {listDrawn ? (
+                    <TaskList controller={controller()} edge="left" />
+                  ) : null}
                 </StripSectionsScope>
               </StrictMode>
             </NotificationIndicatorsProvider>
@@ -213,6 +219,7 @@ function openTasks(ids: readonly string[], active: string | null): void {
 beforeEach(() => {
   resetWorld();
   lit = {};
+  listDrawn = true;
   useProjectsStore.setState({ projects: [] });
   useTaskReviewsStore.setState({ reviews: {} });
   useCloudNotificationsStore.getState().reset();
@@ -246,6 +253,21 @@ describe("a finished task under Group by Project", () => {
     readAll(redraw);
 
     expect(finishedMark("a")?.className).toContain("text-muted-foreground");
+  });
+
+  it("is recorded by a strip that draws no task list", async () => {
+    listDrawn = false;
+    openTasks(["a"], null);
+    lit = { a: UNREAD_DONE };
+
+    render(<Mount />);
+
+    await waitFor(() => {
+      expect(useTaskReviewsStore.getState().reviews).toEqual({
+        a: { outcome: "done", at: null, reviewed: false },
+      });
+    });
+    expect(screen.queryByRole("tablist", { name: "Open tabs" })).toBeNull();
   });
 
   it("keeps no mark under another grouping", async () => {

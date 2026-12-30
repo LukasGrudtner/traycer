@@ -15,6 +15,7 @@ import {
 } from "@/components/layout/tabs/side-strip/task-list-grouping";
 import {
   basePersistOptions,
+  CURRENT_PERSIST_VERSION,
   installCrossWindowRehydrate,
   persistKey,
   STORE_KEYS,
@@ -141,9 +142,8 @@ function persistedGroupBy(value: unknown): TaskListGroupBy {
 
 /**
  * Whether the layout record says "By project", which an earlier build kept
- * there as `sideStripView`. It stands for Group by Project until the person
- * chooses a grouping here. Nothing deletes the field: a desktop write sends
- * only the fields that changed.
+ * there as `sideStripView`. It stands for Group by Project where this store's
+ * record has no grouping.
  */
 function savedByProjectView(): boolean {
   const record = preferenceStorage.getItem(persistKey(STORE_KEYS.layout));
@@ -159,6 +159,22 @@ function savedByProjectView(): boolean {
     "arrangement",
   );
   return persistedField(arrangement, "sideStripView") === "project";
+}
+
+/**
+ * Saves the carried "By project" in this store's own record: the desktop drops
+ * `sideStripView` when it next migrates the layout record, and a grouping the
+ * store only read is in none of its later writes.
+ */
+function saveByProjectView(): void {
+  void preferenceStorage.sendEdit(
+    SIDE_TAB_STRIP_PERSIST_KEY,
+    {
+      version: CURRENT_PERSIST_VERSION,
+      fields: [{ kind: "set-if-missing", path: ["groupBy"], value: "project" }],
+    },
+    preferenceStorage.editClearRevision(),
+  );
 }
 
 function persistedSectionOrderByGroup(
@@ -321,6 +337,8 @@ export const useSideTabStripStore = create<SideTabStripState>()(
         const mobileWidthPx = persistedField(persistedState, "mobileWidthPx");
         const collapsed = persistedField(persistedState, "collapsed");
         const groupBy = persistedField(persistedState, "groupBy");
+        const carried = groupBy === undefined && savedByProjectView();
+        if (carried) saveByProjectView();
         return {
           ...currentState,
           widthPx:
@@ -332,10 +350,7 @@ export const useSideTabStripStore = create<SideTabStripState>()(
               ? clampSideStripWidth(mobileWidthPx)
               : SIDE_STRIP_DEFAULT_WIDTH_PX,
           collapsed: collapsed === true,
-          groupBy:
-            groupBy === undefined && savedByProjectView()
-              ? "project"
-              : persistedGroupBy(groupBy),
+          groupBy: carried ? "project" : persistedGroupBy(groupBy),
           foldedSectionKeys: persistedIdList(
             persistedField(persistedState, "foldedSectionKeys"),
           ),

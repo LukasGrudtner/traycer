@@ -7,12 +7,14 @@ import {
   getEpicAgentActivityWithFleetCarry,
   useAgentActivityStore,
 } from "@/stores/agent-activity-store";
+import { useSideTabStripStore } from "@/stores/layout/side-tab-strip-store";
 import { useTaskReviewsStore } from "@/stores/layout/task-reviews-store";
 import {
   useMergedNotificationRows,
   useMergedNotificationsActions,
   type MergedNotificationRow,
 } from "@/stores/notifications/merged-notifications";
+import type { StripSectionGroup } from "./strip-sections";
 import { StripSectionsContext } from "./strip-sections-context";
 import {
   reviewMarksOf,
@@ -21,10 +23,30 @@ import {
 } from "./strip-task-reviews";
 
 /**
- * Group by Project's finished tasks: records each unread finish while
- * `enabled`, and keeps it marked until the person marks it reviewed or the task
- * runs again. `null` while not `enabled`. Read it under the strip's
- * `StripSectionsScope`.
+ * While the list is grouped by Project, records each unread finish, and drops
+ * one whose task runs or asks again. The strip's sections scope reads it, so a
+ * collapsed strip, which draws no task list, records too.
+ */
+export function useRecordTaskReviews(
+  sections: ReadonlyArray<StripSectionGroup>,
+): void {
+  const enabled = useSideTabStripStore((state) => state.groupBy === "project");
+  useEffect(() => {
+    if (!enabled) return;
+    const stored = useTaskReviewsStore.getState().reviews;
+    const settled = settledReviews(
+      stored,
+      sections,
+      readFocusedHostNotificationPresenceEntity()?.epicId ?? null,
+    );
+    if (settled !== stored) useTaskReviewsStore.setState({ reviews: settled });
+  }, [enabled, sections]);
+}
+
+/**
+ * Group by Project's finished tasks, kept marked until the person marks them
+ * reviewed or they run again. `null` while not `enabled`. Read it under the
+ * strip's `StripSectionsScope`.
  */
 export function useTaskReviewMarks(
   openEpicIds: ReadonlyArray<string>,
@@ -42,16 +64,6 @@ export function useTaskReviewMarks(
         : [],
     ),
   );
-  useEffect(() => {
-    if (!enabled) return;
-    const stored = useTaskReviewsStore.getState().reviews;
-    const settled = settledReviews(
-      stored,
-      sections,
-      readFocusedHostNotificationPresenceEntity()?.epicId ?? null,
-    );
-    if (settled !== stored) useTaskReviewsStore.setState({ reviews: settled });
-  }, [enabled, sections]);
   const marks = useMemo(
     () => reviewMarksOf(sections, reviews, new Set(workingIds)),
     [sections, reviews, workingIds],
