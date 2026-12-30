@@ -231,6 +231,17 @@ export interface ComposerToolbarState extends ComposerToolbarDerived {
    */
   readonly onShownPickKept: ((settings: ChatRunSettings) => void) | null;
   /**
+   * The model records to make for an edit where the surface put values there
+   * that are not the person's, so they are not remembered as theirs. `null`,
+   * or a `null` answer, remembers the edit as it is.
+   */
+  readonly agentMemoryWrites:
+    | ((
+        hostId: string | null,
+        settings: ChatRunSettings,
+      ) => ReadonlyArray<ChatRunSettings> | null)
+    | null;
+  /**
    * Whether the last catalog push derived under a sandbox's model hold. A
    * stage or a resting sandbox can come or go with no change to the catalog.
    */
@@ -573,6 +584,7 @@ export function createComposerToolbarStore(
       handoffLabel: null,
       pickDownloading: false,
       onShownPickKept: null,
+      agentMemoryWrites: null,
       modelHeld: false,
       stageKeepsShownPick: false,
       keptPickUnwritten: false,

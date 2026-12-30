@@ -85,6 +85,12 @@ import {
 import { closeAllNewChatPrestarts } from "@/lib/epics/new-chat-prestart";
 import { createRealSignInBinding } from "@/hooks/environment/__tests__/real-sign-in-binding";
 import { useFirstTaskGuideStore } from "@/stores/onboarding/first-task-guide-store";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import {
+  setLandingDraftProject,
+  useLandingProjectStore,
+} from "@/stores/projects/landing-project-store";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 
 describe("useLandingComposerActions", () => {
   setupLandingComposerActions();
@@ -598,6 +604,12 @@ describe("useLandingComposerActions", () => {
       };
       const draftId = "draft-found";
       openDraftTab(draftId);
+      onTestFinished(() => {
+        useProjectsStore.setState({ projects: [] });
+        useLandingProjectStore.setState({ filingByEpicId: {} });
+      });
+      useProjectsStore.setState({ projects: [projectFixture({})] });
+      setLandingDraftProject(draftId, "project-a");
       useLandingDraftStore.getState().setDraftIntro(draftId, {
         kind: "task",
         badgeColor: null,
@@ -759,6 +771,10 @@ describe("useLandingComposerActions", () => {
           teamId: "team-acme",
         });
         expect(syncingAtPlacement).toEqual([expectedTask]);
+        // Filed in the draft's project once the lookup says it landed.
+        expect(useProjectsStore.getState().projects[0].tasks).toEqual([
+          expect.objectContaining({ taskId: epicId }),
+        ]);
         expect(toast.error).not.toHaveBeenCalled();
         // A task the lookup confirmed completes the first-task guide.
         expect(useFirstTaskGuideStore.getState().status).toBe("finished");

@@ -418,7 +418,7 @@ function SettingsLocalAppStateSection() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Clear local app state?"
-        description="This resets app state on this device - open tabs, layout, drafts, settings, and view preferences - then reloads. It can't be undone. You'll stay signed in."
+        description="This resets app state on this device - open tabs, layout, drafts, settings, and view preferences - then reloads. Projects are kept. It can't be undone. You'll stay signed in."
         cascadeSummary={null}
         actionLabel="Clear local app state"
         isPending={clearLocalAppStateMutation.isPending}

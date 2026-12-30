@@ -1,5 +1,6 @@
 import {
   memo,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -46,14 +47,17 @@ import {
   useHistoryRowFocusSession,
 } from "@/components/epics/use-history-row-focus-session";
 import { HistoryRowLabel } from "@/components/organization/organization-metadata";
+import { ProjectChip } from "@/components/projects/project-chip";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { TooltipWrapper } from "@/components/ui/tooltip-wrapper";
+import { isRealEpicTitle } from "@/lib/display-title";
 import { useCompactRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 
 interface HistoryPageRowProps {
   readonly item: HistoryItem;
@@ -100,6 +104,7 @@ export const HistoryPageRow = memo(function HistoryPageRow(
     rights.canEditTitle && !isDeleting && historyItemIsOrganizable(item);
   const rename = useHistoryRowRename(item, rights.canEditTitle, rowRef);
   const menu = useHistoryRowMenuFocus(rowRef);
+  useKeepFiledTaskTitle(item.epicId, item.title);
   const match = historySearchMatch(item, props.query);
   const toggleSelection = () => {
     if (rights.canDeleteItem) props.onToggleSelection(item.epicId);
@@ -207,7 +212,14 @@ export const HistoryPageRow = memo(function HistoryPageRow(
             }
           />
         </span>
-        <span className="flex w-[22%] max-w-32 shrink-0">
+        <span className="flex w-[22%] max-w-32 shrink-0 items-center gap-1.5">
+          <ProjectChip
+            taskId={item.epicId}
+            inert={selectionMode || isDeleting}
+            // The list is one Tab stop.
+            tabStop={false}
+            className="max-w-full"
+          />
           <HistoryRowLabel
             taskId={item.epicId}
             canEdit={canEditLabels}
@@ -262,6 +274,19 @@ export const HistoryPageRow = memo(function HistoryPageRow(
     </li>
   );
 });
+
+/**
+ * A project keeps each task's title for when the task cannot be read: a row
+ * that has a real title, not a placeholder, brings the stored one up to date.
+ */
+function useKeepFiledTaskTitle(taskId: string, title: string): void {
+  useEffect(() => {
+    if (!isRealEpicTitle(title)) return;
+    useProjectsStore
+      .getState()
+      .renameFiledTask({ taskId, title, now: Date.now() });
+  }, [taskId, title]);
+}
 
 /** Where a search found the task, on a line of its own in a narrow list. */
 function HistoryRowMatch(props: {

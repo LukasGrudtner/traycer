@@ -37,6 +37,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import { AgentSpinningDots } from "@/components/ui/agent-spinning-dots";
 import { TaskChatMark } from "@/components/task-bots/task-chat-mark-icon";
 import { QueueMessageInputContext } from "./queue-message-input-context";
@@ -908,6 +909,7 @@ function QueuedMessageRowText(props: {
     // interruption) are content-free: the label is all they carry.
     return <span className="text-muted-foreground">{item.description}</span>;
   }
+  const typed = withoutProjectContext(item.message.content);
   if (agentFoldCompact(props.agentFold)) {
     // Plain text, not the rich preview: a clamped rich preview still renders
     // every link in the message, so a link past the one visible line would be
@@ -919,7 +921,7 @@ function QueuedMessageRowText(props: {
           className={cn("text-foreground", COMPACT_PREVIEW)}
           data-testid="queued-message-content-preview"
         >
-          {composerDisplayPlainText(item.message.content) || "Queued message"}
+          {composerDisplayPlainText(typed) || "Queued message"}
         </div>
       </QueuedMessageAgentFoldToggle>
     );
@@ -927,7 +929,7 @@ function QueuedMessageRowText(props: {
   return (
     <QueuedMessageAgentFoldToggle fold={props.agentFold}>
       <ComposerContentPreview
-        content={item.message.content}
+        content={typed}
         emptyLabel="Queued message"
         testId="queued-message-content-preview"
         className={undefined}

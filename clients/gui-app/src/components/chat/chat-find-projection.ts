@@ -2,6 +2,7 @@ import { isReplyBubble } from "@traycer/protocol/persistence/chat-transcript/rep
 import { dashboardPreviewCall } from "@traycer/protocol/persistence/chat-transcript/dashboard-preview-call";
 import { personMessageOf } from "@traycer/protocol/persistence/chat-transcript/person-message";
 import { TRAYCER_SYSTEM_SENDER_AGENT_ID } from "@traycer/protocol/host/agent/system-sender";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import {
   inlineMessageFor,
   segmentsShownInTranscript,
@@ -1166,7 +1167,10 @@ function personMessageSearchUnits(
       unitId: chatFindMessageContentUnitId(message.id),
       text: personMessageText(
         message,
-        replyQuote?.rest ?? message.structuredContent,
+        replyQuote?.rest ??
+          (message.structuredContent === null
+            ? null
+            : withoutProjectContext(message.structuredContent)),
         rendering,
       ),
       // A long message is folded past its first lines.

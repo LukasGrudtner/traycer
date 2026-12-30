@@ -63,6 +63,7 @@ import type { WorktreeStagingKey } from "@/stores/worktree/worktree-intent-stagi
 import {
   ACCOUNT_PREFERENCE_KEYS,
   EMAIL_BUCKETED_ACCOUNT_KEYS,
+  KEPT_THROUGH_WIPE_ACCOUNT_KEYS,
 } from "@/lib/persist/routed-preference-keys";
 import {
   DesktopStateTestBridge,
@@ -1222,12 +1223,14 @@ export async function accountPresent(
   );
 }
 
-/** True only when no preference route of the account holds a record. */
+/** True only when nothing a retirement deletes is left of the account. */
 export async function accountAbsent(
   main: DesktopStateTestMain,
   accountId: string,
 ): Promise<boolean> {
-  return (await presentRoutes(main, accountId)).length === 0;
+  return (await presentRoutes(main, accountId)).every((key) =>
+    KEPT_THROUGH_WIPE_ACCOUNT_KEYS.includes(key),
+  );
 }
 
 export async function replaceFileWithB(

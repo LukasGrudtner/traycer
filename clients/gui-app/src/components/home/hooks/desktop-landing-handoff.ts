@@ -131,7 +131,8 @@ function projectionDiffersFromInput(
     ) ||
     !jsonValuesEqual(expected.sandboxSetupFixFile, input.sandboxSetupFixFile) ||
     !jsonValuesEqual(expected.sandboxSetupOrigin, input.sandboxSetupOrigin) ||
-    !jsonValuesEqual(expected.sandboxSetupStage, input.sandboxSetupStage)
+    !jsonValuesEqual(expected.sandboxSetupStage, input.sandboxSetupStage) ||
+    !jsonValuesEqual(expected.projectBinding, input.projectBinding)
   );
 }
 

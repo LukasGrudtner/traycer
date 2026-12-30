@@ -1801,6 +1801,15 @@ const appChromeAppWideReadExemptions = [
   // to that host, so the effective host is what the header names and the only
   // host it could honestly read.
   "src/components/epics/history-message-hits.tsx",
+  // The project page's folder list: a dialog mounted once at the root route,
+  // outside any tab, Epic session or picker. "Add folder" picks on the computer
+  // the app is pointed at and stores the folder under that computer's id, so
+  // the effective host is the only right read.
+  "src/components/projects/project-repositories-tab.tsx",
+  // The project page's task defaults: the same root-level dialog. A project's
+  // default agent, model and folder choices are read from the computer the
+  // app is pointed at, so the effective host is the only right read.
+  "src/components/projects/project-task-defaults-group.tsx",
 ];
 
 // Hook directories whose every RPC now takes the caller's client, because

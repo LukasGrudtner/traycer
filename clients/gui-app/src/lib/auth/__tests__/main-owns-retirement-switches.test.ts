@@ -166,6 +166,8 @@ describe("main owns retirement: switch and cleanup", () => {
         });
 
         expect(await shared.presentRoutes(pair.main, "user-1")).toEqual([
+          // A sign-out keeps the projects.
+          "traycer-gui-app:projects",
           shared.STAGING,
         ]);
         expect(shared.windowFace(pair.first).userId).toBe("user-1");

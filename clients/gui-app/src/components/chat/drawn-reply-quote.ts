@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { ChatRequestSettlement } from "@traycer/protocol/persistence/epic/content-blocks";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import {
   useChatQuoteJump,
   useReplyQuoteMemberNames,
@@ -44,7 +45,9 @@ export function userMessageDisplayContent(
       annotation.imageHash === null ? [] : [annotation.imageHash],
     ),
   );
-  return omitImageAtomsByHash(message.structuredContent, hashes);
+  return withoutProjectContext(
+    omitImageAtomsByHash(message.structuredContent, hashes),
+  );
 }
 
 /**

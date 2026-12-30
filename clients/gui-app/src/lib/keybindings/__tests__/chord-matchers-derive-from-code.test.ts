@@ -233,6 +233,9 @@ const KEYBOARD_KEY_READS: Readonly<Record<string, number>> = {
   // Escape cancels a two-finger history swipe preview in flight: a named key,
   // not a registered chord.
   "gui-app/src/components/layout/shell/desktop-history-gesture.ts": 1,
+  // The menu key and Shift+F10 open a project row's menu: named keys, not a
+  // registered chord.
+  "gui-app/src/components/layout/tabs/side-strip/open-row-menu-from-keyboard.ts": 2,
   // Every group surface (the chip, the side-strip header, the Activity view's
   // label and rail column) opens the group editor through this one anchor: F2,
   // ContextMenu and Shift+F10, plus Enter and Space on a surface that opts in

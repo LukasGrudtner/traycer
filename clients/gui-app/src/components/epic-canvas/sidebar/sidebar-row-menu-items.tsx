@@ -12,7 +12,7 @@ import { useColumnOverlayPlacement } from "@/components/layout/column-edge-conte
 import { useChatsDrawnAhead } from "@/providers/open-chat-rows-context";
 import { CHECKING_ACCESS_COPY } from "@/stores/chats/chat-access-wait";
 
-interface SidebarRowMenuTestIds {
+export interface SidebarRowMenuTestIds {
   readonly dropdown: string;
   readonly context: string;
 }

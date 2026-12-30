@@ -65,7 +65,8 @@ const UNSAFE_FILENAME_CHARACTERS = new Set([
 const WINDOWS_RESERVED_FILENAME =
   /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
-function safeFileStem(title: string): string {
+/** `title` as a file name without extension, or `fallback` if none of it can be. */
+export function safeFileStem(title: string, fallback: string): string {
   const normalized = Array.from(title.normalize("NFKC"))
     .map((character) => {
       const codePoint = character.codePointAt(0);
@@ -80,7 +81,7 @@ function safeFileStem(title: string): string {
     .replace(/\s+/g, " ")
     .replace(/^[. ]+|[. ]+$/g, "");
   const bounded = Array.from(normalized).slice(0, 120).join("");
-  const stem = bounded || "artifact";
+  const stem = bounded || fallback;
   return WINDOWS_RESERVED_FILENAME.test(stem) ? `_${stem}` : stem;
 }
 
@@ -218,7 +219,10 @@ function archivePaths(
         Math.floor((available - depth) / (depth + 1)) -
           COLLISION_SUFFIX_RESERVE,
       );
-      const baseStem = truncateStem(safeFileStem(artifact.title), stemBudget);
+      const baseStem = truncateStem(
+        safeFileStem(artifact.title, "artifact"),
+        stemBudget,
+      );
       if (!isFolder) {
         const stem = claimEntry(baseStem, fileSuffix, used);
         paths[index] = `${directory}${stem}${fileSuffix}`;
@@ -605,7 +609,7 @@ export async function createArtifactExport(
   // a save dialog and keeps the name it has always had.
   const filenames = request.archive
     ? archivePaths(request.artifacts, extension)
-    : [`${safeFileStem(request.artifacts[0].title)}.${extension}`];
+    : [`${safeFileStem(request.artifacts[0].title, "artifact")}.${extension}`];
   const markdownFiles = request.artifacts.map((artifact) =>
     request.skipUnreadable === true
       ? artifact.markdown
@@ -632,7 +636,7 @@ export async function createArtifactExport(
       blob: new Blob([zipSync(Object.fromEntries(files))], {
         type: "application/zip",
       }),
-      suggestedName: `${safeFileStem(request.archiveTitle)}.zip`,
+      suggestedName: `${safeFileStem(request.archiveTitle, "artifact")}.zip`,
     };
   }
   if (first === undefined) throw new Error("No artifacts could be exported.");

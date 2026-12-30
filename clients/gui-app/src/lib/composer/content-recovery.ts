@@ -1,5 +1,6 @@
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import { serializeTextRun } from "@traycer/protocol/common/json-content-serializer";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import { SKILL_REVIEW_NODE_TYPE } from "@/lib/composer/skill-review";
 import {
   extractPlainTextFromComposerJSONContent,
@@ -419,7 +420,9 @@ export function recoveryTextFromContent(content: JsonContent): string {
   // one block - `\n\n` between them would space out a list the serializer
   // keeps tight. Empty blocks drop out, matching `serializeDocument`'s own
   // `if (serialized)` guard.
-  return (content.content ?? [])
+  //
+  // A project context block an earlier build added was never typed.
+  return (withoutProjectContext(content).content ?? [])
     .map((block) =>
       extractPlainTextFromComposerJSONContent({
         ...content,

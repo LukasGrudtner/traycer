@@ -2,6 +2,7 @@ import {
   OrganizationMetadata,
   HistoryImportedStatus,
 } from "@/components/organization/organization-metadata";
+import { ProjectChip } from "@/components/projects/project-chip";
 import { type ReactNode, useId } from "react";
 import { Pin } from "lucide-react";
 import type { WorktreeHostEntryV12 } from "@traycer/protocol/host/worktree-schemas";
@@ -128,6 +129,14 @@ export function HistoryTaskRow(props: HistoryTaskRowProps): ReactNode {
             </span>
           )}
         </span>
+        {props.organization === null ? null : (
+          <ProjectChip
+            taskId={props.item.epicId}
+            inert={isDeleting}
+            tabStop
+            className="max-w-[20%]"
+          />
+        )}
         {props.organization === null ? null : (
           <OrganizationMetadata
             taskId={props.item.epicId}

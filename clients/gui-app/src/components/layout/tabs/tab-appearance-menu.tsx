@@ -25,6 +25,8 @@ export function TabColorPicker(props: {
   readonly menu: boolean;
   readonly color: string | null;
   readonly onChange: (color: string) => void;
+  /** What a screen reader calls the custom colour input. */
+  readonly customColorLabel: string;
 }) {
   const customColorId = useId();
   const selectedColor = props.color?.toLowerCase() ?? null;
@@ -35,7 +37,7 @@ export function TabColorPicker(props: {
     <input
       id={customColorId}
       type="color"
-      aria-label="Custom tab color"
+      aria-label={props.customColorLabel}
       value={props.color ?? LABEL_COLORS[1].value}
       onChange={(event) => props.onChange(event.currentTarget.value)}
       className="absolute inset-0 size-full min-w-0 cursor-pointer appearance-none rounded-full border-0 p-0 opacity-0"

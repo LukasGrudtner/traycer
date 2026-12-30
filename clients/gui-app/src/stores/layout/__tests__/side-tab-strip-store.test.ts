@@ -301,3 +301,29 @@ describe("rehydrate", () => {
       .toEqual({ widthPx: 280, collapsed: true });
   });
 });
+
+describe("the Projects folds an earlier build saved", () => {
+  it("survive a load followed by a write", async () => {
+    writeRecord({
+      foldedProjectIds: ["project-a", "project-b"],
+      noProjectFolded: true,
+    });
+    await useSideTabStripStore.persist.rehydrate();
+
+    useSideTabStripStore.getState().setProjectsFolded(true);
+
+    const stored: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? "");
+    expect(stored).toMatchObject({
+      state: {
+        projectsFolded: true,
+        foldedProjectIds: ["project-a", "project-b"],
+        noProjectFolded: true,
+      },
+    });
+    useSideTabStripStore.setState({
+      projectsFolded: false,
+      foldedProjectIds: [],
+      noProjectFolded: false,
+    });
+  });
+});

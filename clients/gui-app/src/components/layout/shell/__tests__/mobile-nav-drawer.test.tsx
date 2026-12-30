@@ -2877,6 +2877,7 @@ describe("MobileNavDrawer", () => {
         "Task",
         "Factory",
         "Labels",
+        "Project",
         "Sweep Worktrees…",
         "Delete",
       ]);

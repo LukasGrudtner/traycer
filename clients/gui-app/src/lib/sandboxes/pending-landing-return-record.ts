@@ -48,6 +48,7 @@ const fields = new Set([
   "sandboxSetupFixFile",
   "sandboxSetupOrigin",
   "sandboxSetupStage",
+  "projectBinding",
   "intro",
   "landingSource",
   "taskHostId",

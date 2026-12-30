@@ -114,8 +114,8 @@ import { nextFrames } from "../support/fixtures.ts";
 //   status.  A working task's mark shows whole at the list's scrolled edge;
 //            on the rail a tile going into waiting pulses, and the ring
 //            reaches 8px past the tile and is painted past the last one.
-//   top.     The rail is one centred column - expand, the bell, History, the
-//            tiles, the avatar - with an even rhythm, a hairline that reads and
+//   top.     The rail is one centred column - expand, the bell, History,
+//            Projects, the tiles, the avatar - with an even rhythm, a hairline that reads and
 //            no badge spilling past its tile; the expanded list's controls sit
 //            on one line ending with the rows, past the traffic lights under a
 //            title band.
@@ -1061,6 +1061,7 @@ interface StripTopRead {
   readonly bell: Box | null;
   readonly bellMark: Box | null;
   readonly history: Box | null;
+  readonly projects: Box | null;
   readonly divider: Box | null;
   readonly tracy: Box | null;
   /** The expanded list's controls: each one in the row (or the band) that holds it. */
@@ -1142,6 +1143,7 @@ const STRIP_TOP_PROBE = `(() => {
     bell: box(q('[data-testid="notifications-bell"]')),
     bellMark: box(q('[data-testid="notifications-needs-you-badge"]') ?? q('[data-testid="notifications-attention-badge"]') ?? q('[data-testid="notifications-unknown-indicator"]')),
     history: box(q('[data-testid="history-button"]')),
+    projects: box(q('[data-testid="side-strip-projects-tile"]')),
     divider: box(q('[data-testid="side-strip-rail-divider"]')),
     tracy: box(q('[data-testid="tab-tracy"]')),
     controls,
@@ -1178,7 +1180,7 @@ function gapBetween(above: Box | null, below: Box | null): number | null {
 
 type Named = readonly [string, Box | null];
 
-/** Every part of the rail is centred on its axis: the toggle, the bell, History, the avatar and each tile's chip and meter. */
+/** Every part of the rail is centred on its axis: the toggle, the bell, History, Projects, the avatar and each tile's chip and meter. */
 function axisProblems(read: StripTopRead): string[] {
   const problems: string[] = [];
   const axis = read.strip.x + read.strip.width / 2;
@@ -1186,6 +1188,7 @@ function axisProblems(read: StripTopRead): string[] {
     ["expand", read.toggle],
     ["bell", read.bell],
     ["history", read.history],
+    ["projects", read.projects],
     ["avatar", read.avatar],
     ...read.tiles.flatMap((tile): readonly Named[] => [
       [`${tile.text} chip`, tile.chip],
@@ -1205,13 +1208,14 @@ function axisProblems(read: StripTopRead): string[] {
 }
 
 /**
- * The toggle and the avatar are the rail's 32px tiles; the bell and History,
+ * The toggle, Projects and the avatar are the rail's 32px tiles; the bell and History,
  * the list's own icon buttons, are one square size between them.
  */
 function navTileProblems(read: StripTopRead): string[] {
   const problems: string[] = [];
   for (const [name, rect] of [
     ["expand", read.toggle],
+    ["projects", read.projects],
     ["avatar", read.avatar],
   ] as const) {
     if (
@@ -1284,18 +1288,22 @@ function rhythmProblems(read: StripTopRead): string[] {
   const navGaps = [
     gapBetween(read.toggle, read.bell),
     gapBetween(read.bell, read.history),
+    gapBetween(read.history, read.projects),
   ].filter((value): value is number => value !== null);
   problems.push(...apartProblems("the rail's controls", navGaps));
   if (read.items.length === 0) problems.push("the rail draws no items");
   if (read.tracy !== null && read.divider === null)
     problems.push("the rail draws Tracy without a divider above it");
-  const rhythm = [read.history, read.divider, read.tracy, ...read.items].filter(
-    (rect): rect is Box => rect !== null,
-  );
+  const rhythm = [
+    read.projects,
+    read.divider,
+    read.tracy,
+    ...read.items,
+  ].filter((rect): rect is Box => rect !== null);
   const itemGaps = rhythm
     .slice(1)
     .map((rect, index) => rect.y - (rhythm[index].y + rhythm[index].height));
-  problems.push(...apartProblems("History and the list's items", itemGaps));
+  problems.push(...apartProblems("Projects and the list's items", itemGaps));
   return problems;
 }
 

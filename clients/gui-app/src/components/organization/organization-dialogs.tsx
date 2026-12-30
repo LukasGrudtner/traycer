@@ -152,6 +152,7 @@ function NameColorFields(props: {
         <Label>Color</Label>
         <TabColorPicker
           menu={false}
+          customColorLabel="Custom tab color"
           color={props.color}
           onChange={props.onColor}
         />

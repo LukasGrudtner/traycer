@@ -10,6 +10,7 @@ import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { ChatMessageDelivery } from "@traycer/protocol/host/agent/gui/message-delivery";
 import type { ChatRunSettings } from "@traycer/protocol/host/agent/gui/subscribe";
 import type { WorktreeBinding } from "@traycer/protocol/host/worktree-schemas";
+import { withoutProjectContext } from "@/lib/projects/project-context-block";
 import type {
   ChatMessageActions,
   ChatMessageDeliveryPhase,
@@ -803,7 +804,10 @@ export function useChatMessageActions(
       ) {
         return;
       }
-      const content = structuredClone(message.structuredContent);
+      // A message an earlier build sent is edited without the context in it.
+      const content = structuredClone(
+        withoutProjectContext(message.structuredContent),
+      );
       // Minted here, not in the reducer: React may invoke a reducer twice and
       // `uuidv4()` would answer differently each time.
       const sessionId = uuidv4();
@@ -877,8 +881,9 @@ export function useChatMessageActions(
       const committed = committedInlineEditRef.current;
       const content = sendableOrTold(
         withCourierReplyTarget(
-          committed?.sessionId === edit.sessionId
-            ? committed.originalMessage.structuredContent
+          committed?.sessionId === edit.sessionId &&
+            committed.originalMessage.structuredContent !== null
+            ? withoutProjectContext(committed.originalMessage.structuredContent)
             : null,
           buildSubmittedChatJSONContent(
             inlineHashOnlyImageBytes(edit.content, supplied.imageBase64ByHash),

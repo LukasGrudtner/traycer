@@ -1,4 +1,5 @@
 import type { ProviderUsage } from "@traycer/protocol/host/agent/gui/agent-runtime";
+import { bindReturnedDraftToTaskProject } from "@/stores/projects/landing-project-store";
 import { updateRequestDraft } from "@/stores/composer/request-drafts";
 import { activityReplyReads } from "./activity-reply-reads";
 import { getEpicSessionHostId } from "@/lib/registries/epic-session-registry";
@@ -16169,6 +16170,11 @@ function buildChatSessionStore(
           // The roots outlive the INSTALL, not just the call: see
           // `releaseCaptureRoots` above.
           .then(async (outcome) => {
+            bindReturnedDraftToTaskProject(
+              outcome.draftId,
+              options.epicId,
+              source.content,
+            );
             const draft = useLandingDraftStore
               .getState()
               .drafts.find(({ id }) => id === outcome.draftId);

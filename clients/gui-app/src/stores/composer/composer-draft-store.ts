@@ -88,6 +88,7 @@ import type {
 import type { DraftDocument, DraftPublication } from "@traycer/protocol/host";
 import { isJsonContent } from "@/lib/editor/prosemirror-json";
 import { basePersistOptions, persistKey, STORE_KEYS } from "@/lib/persist";
+import { splitProjectContext } from "@/lib/projects/project-context-block";
 import {
   persistedComposerDraftId,
   migratedLegacyComposerDraftId,
@@ -97,6 +98,7 @@ import {
 import { joinComposerEdits } from "@/lib/drafts/join-composer-edits";
 import { notifyDraftLocalEdit } from "@/lib/drafts/draft-local-edits";
 import { sameDraftHostContent } from "@/stores/home/landing-draft-content";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import {
   chatDraftAddressFromKey,
   chatDraftKey,
@@ -273,6 +275,13 @@ export interface DraftState {
   readonly selection: DraftSelection | null;
   readonly browserAnnotations: ReadonlyArray<BrowserAnnotationRecord>;
   /**
+   * The project whose context the person asked to send with this draft. It
+   * counts only while the task is filed in that project.
+   */
+  readonly projectContextProjectId?: string | undefined;
+  /** The hash of the context file attached for that project, once it is in. */
+  readonly projectContextHash?: string | undefined;
+  /**
    * Bumped only when the draft is replaced from outside the editor
    * (queue-edit restore, failed-send handoff, submit-clear). The composer
    * watches this counter to push the new content into Tiptap; routine
@@ -385,6 +394,12 @@ interface ComposerDraftStore {
     content: JsonContent,
     selection: DraftSelection | null,
   ) => void;
+  /** Records the project context asked for on this draft, and its file. */
+  readonly setProjectContext: (
+    address: ChatDraftAddress,
+    projectId: string | undefined,
+    hash: string | undefined,
+  ) => void;
   readonly addBrowserAnnotation: (
     address: ChatDraftAddress,
     record: BrowserAnnotationRecord,
@@ -487,6 +502,13 @@ export const EMPTY_COMPOSER_DRAFT: DraftState = {
   chatTitle: null,
   epicTitle: null,
 };
+
+/** A message's context block names its project; this finds it again. */
+function activeProjectIdNamed(name: string): string | undefined {
+  return useProjectsStore
+    .getState()
+    .projects.find((entry) => entry.name === name && !entry.archived)?.id;
+}
 
 function ensureDraft(
   drafts: Partial<Record<string, DraftState>>,
@@ -949,6 +971,8 @@ function clearedSubmittedRow(current: DraftState): DraftState {
     content: EMPTY_COMPOSER_CONTENT,
     selection: EMPTY_COMPOSER_SELECTION,
     browserAnnotations: [],
+    projectContextProjectId: undefined,
+    projectContextHash: undefined,
     revision: current.revision + 1,
     resetEpoch: current.resetEpoch + 1,
   };
@@ -1091,12 +1115,51 @@ export const useComposerDraftStore = create<ComposerDraftStore>()(
       replaceDraft: (address, content, selection) => {
         const key = writableChatDraftKey(address);
         if (key === null) return;
-        replaceComposerRow(key, content, selection, false);
+        // A message an earlier build sent with the context inside it is edited
+        // without it, and asks for the project's context as it is now.
+        const split = splitProjectContext(content);
+        if (split !== null) {
+          get().setProjectContext(
+            address,
+            activeProjectIdNamed(split.projectName),
+            undefined,
+          );
+        }
+        replaceComposerRow(
+          key,
+          split?.rest ?? content,
+          split === null ? selection : null,
+          false,
+        );
         // As typing does: after a send the desktop's main process keeps only
         // an edit announced to it, and its next record would empty the box.
         // A restore announces its own write.
         if (!isProjectingRoutedStore(COMPOSER_DRAFTS_KEY))
           recordComposerAuthoredEdit(address);
+      },
+      setProjectContext: (address, projectId, hash) => {
+        const key = writableChatDraftKey(address);
+        if (key === null) return;
+        set((state) => {
+          const current = ensureDraft(state.drafts, key);
+          if (
+            current.projectContextProjectId === projectId &&
+            current.projectContextHash === hash
+          ) {
+            return state;
+          }
+          return {
+            drafts: {
+              ...state.drafts,
+              [key]: {
+                ...current,
+                projectContextProjectId: projectId,
+                projectContextHash: hash,
+                revision: current.revision + 1,
+              },
+            },
+          };
+        });
       },
       addBrowserAnnotation: (address, record) => {
         const key = writableChatDraftKey(address);
@@ -1184,11 +1247,21 @@ export const useComposerDraftStore = create<ComposerDraftStore>()(
         // be in the state that broadcast is observed against.
         set((state) => {
           const current = ensureDraft(state.drafts, key);
-          if (current.browserAnnotations.length === 0) return state;
+          if (
+            current.browserAnnotations.length === 0 &&
+            current.projectContextProjectId === undefined
+          ) {
+            return state;
+          }
           return {
             drafts: {
               ...state.drafts,
-              [key]: { ...current, browserAnnotations: [] },
+              [key]: {
+                ...current,
+                browserAnnotations: [],
+                projectContextProjectId: undefined,
+                projectContextHash: undefined,
+              },
             },
           };
         });
@@ -2671,6 +2744,7 @@ function parsePersistedComposerDrafts(
       browserAnnotations: parseBrowserAnnotationRecords(
         value.browserAnnotations,
       ).filter((record) => record.source.kind === "browser"),
+      ...parseProjectContextMark(value),
       resetEpoch: normalizedLegacyResetEpoch(value) + 1,
       revision: normalizedLegacyRevision(value),
       draftId,
@@ -2698,6 +2772,18 @@ function parsePersistedComposerDrafts(
     };
   }
   return drafts;
+}
+
+function parseProjectContextMark(
+  rawDraft: Record<string, unknown>,
+): Pick<DraftState, "projectContextProjectId" | "projectContextHash"> {
+  const { projectContextProjectId: projectId, projectContextHash: hash } =
+    rawDraft;
+  return {
+    projectContextProjectId:
+      typeof projectId === "string" ? projectId : undefined,
+    projectContextHash: typeof hash === "string" ? hash : undefined,
+  };
 }
 
 function normalizedLegacyResetEpoch(rawDraft: Record<string, unknown>): number {
@@ -4371,6 +4457,8 @@ function clearComposerDraftLine(key: string, draftId: string): boolean {
         ...current,
         content: EMPTY_COMPOSER_CONTENT,
         selection: EMPTY_COMPOSER_SELECTION,
+        projectContextProjectId: undefined,
+        projectContextHash: undefined,
         resetEpoch: current.resetEpoch + 1,
         revision: current.revision + 1,
         generation: current.generation,

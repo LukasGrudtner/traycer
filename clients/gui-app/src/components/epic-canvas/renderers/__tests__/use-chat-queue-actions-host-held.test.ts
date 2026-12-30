@@ -7,7 +7,15 @@
  * half: it must clear that claim when the queue-edit is abandoned.
  */
 import { renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  onTestFinished,
+} from "vitest";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type {
   ChatQueuedPromptItem,
@@ -22,7 +30,10 @@ import type { ChatActions } from "@/hooks/chats/use-chat-actions";
 import { createChatSessionStore } from "@/stores/chats/chat-session-store";
 import { IMMEDIATE_STREAM_FLUSH_COORDINATOR } from "@/stores/chats/stream-flush-coordinator";
 import { CHAT_STORE_TEST_ENVIRONMENT } from "@/stores/chats/test-support/chat-store-test-environment";
-import { useComposerDraftStore } from "@/stores/composer/composer-draft-store";
+import {
+  readComposerDraftSnapshot,
+  useComposerDraftStore,
+} from "@/stores/composer/composer-draft-store";
 import {
   __resetHostHeldImageHashesForTests,
   hostHeldImageHashes,
@@ -44,6 +55,8 @@ import "@/lib/drafts/draft-mirror-coordinator";
 import { epic1Chat } from "@/lib/drafts/__tests__/epic-1-chat";
 import type { ChatDraftAddress } from "@/lib/drafts/chat-draft-address";
 import { chatDraftKey } from "@/lib/drafts/chat-draft-address";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 
 const NODE_ID = "chat-queue-1";
 const IMAGE_HASH = "a".repeat(64);
@@ -526,5 +539,73 @@ describe("R1: a successful save (or a switch into same_turn) releases the saved-
     rerender({ editingQueueItemId: null, activeEditingQueueItemId: null });
 
     expect(landingLiveImageRootHashes().has(SAVED_HASH)).toBe(false);
+  });
+});
+
+describe("a queue edit and the draft's project context mark", () => {
+  const address = { epicId: "epic-1", chatId: NODE_ID };
+  const mark = () => {
+    const draft = readComposerDraftSnapshot(address);
+    return [draft.projectContextProjectId, draft.projectContextHash];
+  };
+
+  it("sets the draft's mark aside for the edit and puts it back on cancel", () => {
+    useComposerDraftStore
+      .getState()
+      .setProjectContext(address, "project-a", "file-hash");
+    const { result } = renderHook(() => useChatQueueActions(baseInput({})));
+
+    result.current.editQueuedItem(
+      queuedPromptItem("next_turn", docWithImageHash(IMAGE_HASH)),
+    );
+    expect(mark()).toEqual([undefined, undefined]);
+
+    result.current.cancelQueueEditMode();
+    expect(mark()).toEqual(["project-a", "file-hash"]);
+  });
+
+  it("asks for the task's project context when the queued message carried a 1.5 block", () => {
+    onTestFinished(() => {
+      useProjectsStore.setState({ projects: [] });
+    });
+    useProjectsStore.setState({
+      projects: [
+        projectFixture({
+          tasks: [
+            {
+              taskId: "epic-1",
+              title: "Task",
+              addedAt: 1,
+              startedByMainChat: false,
+            },
+          ],
+        }),
+      ],
+    });
+    const lines = [
+      "<project-context>",
+      "This task belongs to the project below.",
+      "",
+      "# Project: Project A",
+      "</project-context>",
+    ];
+    const { result } = renderHook(() => useChatQueueActions(baseInput({})));
+
+    result.current.editQueuedItem(
+      queuedPromptItem("next_turn", {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: lines.flatMap((text, index) => [
+              ...(index === 0 ? [] : [{ type: "hardBreak" }]),
+              ...(text === "" ? [] : [{ type: "text", text }]),
+            ]),
+          },
+        ],
+      }),
+    );
+
+    expect(mark()).toEqual(["project-a", undefined]);
   });
 });
