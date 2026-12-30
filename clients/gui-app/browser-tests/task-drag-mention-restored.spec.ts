@@ -101,7 +101,7 @@ test.beforeEach(async () => {
   // Pressing the rail icon of the panel that is open collapses it, so press it
   // only when another panel was left open by the test before.
   if (!(await botRow(page, OTHER_BOT_ID).isVisible())) {
-    await page.getByTestId("epic-rail-bots").click();
+    await page.getByTestId("epic-rail-summary").click();
   }
   await expect(botRow(page, OTHER_BOT_ID)).toBeVisible();
   // Build runner, restored, is in front with its own editor.

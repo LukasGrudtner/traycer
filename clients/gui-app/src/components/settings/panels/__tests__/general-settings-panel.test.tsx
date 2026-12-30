@@ -309,6 +309,7 @@ describe("GeneralSettingsPanel", () => {
     useLocalSnapshotClearStore.setState({ clearedAtByScope: {} });
     useSettingsStore.setState({
       quoteReplyEnabled: true,
+      sessionSummariesEnabled: true,
       linkOpen: {
         default: "in-app",
         markdown: "in-app",
@@ -533,6 +534,16 @@ describe("GeneralSettingsPanel", () => {
       expect(botConfirmSkipped("owner-test", asks)).toBe(true);
     },
   );
+
+  it("turns session summaries off", () => {
+    renderPanel();
+
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Write session summaries" }),
+    );
+
+    expect(useSettingsStore.getState().sessionSummariesEnabled).toBe(false);
+  });
 
   it("labels the steering chord with the platform modifier", () => {
     renderPanel();

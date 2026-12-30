@@ -41,7 +41,7 @@ test("keeps the unread dot on an Artifacts-first stack after reordering", async 
   page,
 }) => {
   await open(page, "?unread=1");
-  const initialButton = railButton(page, "Bots · Artifacts");
+  const initialButton = railButton(page, "Session summary · Bots · Artifacts");
   const initialDot = initialButton.locator("span[aria-hidden]");
   await expect(initialDot).toBeVisible();
   await expect(initialDot).toHaveClass(/\bbg-info\b/u);
@@ -51,7 +51,10 @@ test("keeps the unread dot on an Artifacts-first stack after reordering", async 
 
   await moveArtifactsAboveBots(page);
 
-  const reorderedButton = railButton(page, "Artifacts · Bots");
+  const reorderedButton = railButton(
+    page,
+    "Session summary · Artifacts · Bots",
+  );
   const reorderedDot = reorderedButton.locator("span[aria-hidden]");
   await expect(reorderedDot).toBeVisible();
   await expect(reorderedDot).toHaveClass(/\bbg-info\b/u);
@@ -71,7 +74,10 @@ test("does not add a dot to an Artifacts-first stack without attention", async (
 
   await moveArtifactsAboveBots(page);
 
-  const reorderedButton = railButton(page, "Artifacts · Bots");
+  const reorderedButton = railButton(
+    page,
+    "Session summary · Artifacts · Bots",
+  );
   await expect(reorderedButton).toBeVisible();
   await expect(reorderedButton.locator("span[aria-hidden]")).toHaveCount(0);
 });

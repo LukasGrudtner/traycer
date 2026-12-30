@@ -38,9 +38,7 @@ describe("switcherCategories", () => {
     // phone reads it as shown rather than applying the rail's presence rule.
     const result = ids(switcherCategories(DEFAULT_RAIL, {}, listedInSheet));
     expect(result.bar).toEqual(
-      visibleRailPanelIds(DEFAULT_RAIL, () => true).filter(
-        (id) => id !== "bots",
-      ),
+      visibleRailPanelIds(DEFAULT_RAIL, listedInSheet),
     );
     expect(result.bar).toContain("pull-requests");
     expect(result.bar).toContain("comments");
@@ -53,7 +51,7 @@ describe("switcherCategories", () => {
     const result = ids(
       switcherCategories(railFromPanelIdOrder(reversed), {}, listedInSheet),
     );
-    expect(result.bar).toEqual(reversed.filter((id) => id !== "bots"));
+    expect(result.bar).toEqual(reversed.filter(listedInSheet));
   });
 
   it("moves only a panel explicitly turned off into More, in rail order", () => {
@@ -109,7 +107,7 @@ describe("switcherCategories", () => {
     ]);
     expect(result.more).toEqual(["pull-requests"]);
     expect([...result.bar, ...result.more]).toHaveLength(
-      RAIL_PANEL_IDS.length - 1,
+      RAIL_PANEL_IDS.filter(listedInSheet).length,
     );
   });
 
@@ -122,16 +120,16 @@ describe("switcherCategories", () => {
         switcherCategories(DEFAULT_RAIL, overrides, listedInSheet),
       );
       expect([...result.bar, ...result.more].sort()).toEqual(
-        RAIL_PANEL_IDS.filter((panelId) => panelId !== "bots").sort(),
+        RAIL_PANEL_IDS.filter(listedInSheet).sort(),
       );
     }
   });
 
-  it("lists Bots and no Threads tab when the caller keeps every panel, as the phone's drawer does", () => {
+  it("lists Session summary, Bots and no Threads tab when the caller keeps every panel, as the phone's drawer does", () => {
     const result = ids(switcherCategories(DEFAULT_RAIL, {}, () => true));
 
     expect(result.bar).toEqual(visibleRailPanelIds(DEFAULT_RAIL, () => true));
-    expect(result.bar).toContain("bots");
+    expect(result.bar.slice(0, 2)).toEqual(["summary", "bots"]);
     expect(result.bar).not.toContain("threads");
   });
 
@@ -163,9 +161,10 @@ describe("switcherCategories", () => {
       expect(shownCategory(sheet, "bots")).toBe(ids(sheet).bar[0]);
     });
 
-    it("falls back to the list's first panel when none is chosen", () => {
+    it("falls back to the list's first panel past Session summary when none is chosen", () => {
       expect(shownCategory(sheet, null)).toBe(ids(sheet).bar[0]);
-      expect(shownCategory(drawer, null)).toBe(ids(drawer).bar[0]);
+      expect(ids(drawer).bar[0]).toBe("summary");
+      expect(shownCategory(drawer, null)).toBe("bots");
     });
 
     it("answers null for a list with no category at all", () => {

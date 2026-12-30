@@ -53,6 +53,7 @@ test("stacks a fifth panel dragged off the rail onto the open body", async ({
   await expect
     .poll(() => readRail(page))
     .toEqual([
+      "railSummary",
       "railBots",
       [
         "railBots",
@@ -102,6 +103,7 @@ test("reorders a stacked section dropped by its header past the next section", a
   await expect
     .poll(() => readRail(page))
     .toEqual([
+      "railSummary",
       "railBots",
       ["railBots", "railSharing", "railArtifacts", "railGitDiff"],
       "railSharing",
@@ -133,6 +135,7 @@ test("takes a stacked section out to the rail when its header is dropped there",
   await expect
     .poll(() => readRail(page))
     .toEqual([
+      "railSummary",
       "railBots",
       ["railBots", "railArtifacts", "railGitDiff"],
       "railArtifacts",

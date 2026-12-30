@@ -41,9 +41,9 @@ export interface SwitcherCategory<Id extends LeftPanelId> {
   readonly icon: LucideIcon;
 }
 
-/** The panels the sheet has a list for: all but the task drawer's Bots. */
+/** The panels the sheet has a list for: all but the task drawer's own two. */
 export function listedInSheet(panelId: RailPanelId): boolean {
-  return panelId !== "bots";
+  return panelId !== "bots" && panelId !== "summary";
 }
 
 export function switcherCategories(
@@ -63,7 +63,8 @@ export function switcherCategories(
 
 /**
  * The category a list shows for the task's chosen panel: that panel while the
- * list has it, else the list's first. The choice itself stays as it is, so a
+ * list has it, else the list's first past Session summary, which says what a
+ * task is about but switches to nothing. The choice itself stays as it is, so a
  * list without the chosen panel (the sheet has no Bots) or
  * one whose id this build does not know never overwrites it. `null` only for
  * a list with no category at all.
@@ -74,5 +75,6 @@ export function shownCategory<Id extends LeftPanelId>(
 ): Id | null {
   const listed = [...categories.bar, ...categories.more];
   const shown = listed.find((definition) => definition.id === chosen);
-  return (shown ?? listed.at(0))?.id ?? null;
+  const first = listed.find((definition) => definition.id !== "summary");
+  return (shown ?? first ?? listed.at(0))?.id ?? null;
 }

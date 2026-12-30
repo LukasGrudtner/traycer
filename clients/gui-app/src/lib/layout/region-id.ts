@@ -43,6 +43,7 @@ export type DockRegionId =
  * searching for one would type.
  */
 export type RailRegionId =
+  | "railSummary"
   | "railBots"
   | "railTerminals"
   | "railBrowsers"

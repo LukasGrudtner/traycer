@@ -14,6 +14,7 @@ import {
   getLayoutSnapshot,
   useLayoutStore,
 } from "@/stores/layout/layout-store";
+import { RAIL_DEFAULT_REVISION } from "@/stores/layout/layout-persisted";
 
 type StoredRailEntry = { readonly kind: string; readonly id: string };
 
@@ -33,6 +34,42 @@ const OLD_VERSION_11_RAIL: ReadonlyArray<RailEntry> = [
   { kind: "panel", id: "railSharing" },
   { kind: "panel", id: "railComments" },
 ];
+
+/** The rail shipped before Session summary joined Bots and Artifacts. */
+const REVISION_1_RAIL: ReadonlyArray<RailEntry> = [
+  { kind: "panel", id: "railBots" },
+  { kind: "stack", id: "stack:railBots+railArtifacts" },
+  { kind: "panel", id: "railArtifacts" },
+  { kind: "panel", id: "railTerminals" },
+  { kind: "panel", id: "railBrowsers" },
+  { kind: "stack", id: "stack:railBrowsers+railSimulators" },
+  { kind: "panel", id: "railSimulators" },
+  { kind: "panel", id: "railGitDiff" },
+  { kind: "stack", id: "stack:railGitDiff+railPullRequests" },
+  { kind: "panel", id: "railPullRequests" },
+  { kind: "panel", id: "railFileTree" },
+  { kind: "panel", id: "railSharing" },
+  { kind: "panel", id: "railComments" },
+];
+
+/** The rail the 1.5 builds shipped, saved as version 7. */
+const SUMMARY_1_5_RAIL: ReadonlyArray<StoredRailEntry> = [
+  { kind: "panel", id: "railSummary" },
+  { kind: "stack", id: "stack:railSummary+railAgents+railArtifacts" },
+  { kind: "panel", id: "railAgents" },
+  { kind: "panel", id: "railArtifacts" },
+  { kind: "panel", id: "railTerminals" },
+  { kind: "panel", id: "railBrowsers" },
+  { kind: "panel", id: "railSimulators" },
+  { kind: "panel", id: "railGitDiff" },
+  { kind: "panel", id: "railPullRequests" },
+  { kind: "panel", id: "railFileTree" },
+  { kind: "panel", id: "railSharing" },
+  { kind: "panel", id: "railComments" },
+];
+
+/** The old rail as this build reads it: Session summary alone on top. */
+const RECREATED_RAIL = normalizeRail(OLD_VERSION_11_RAIL);
 
 function recordState(
   rail: ReadonlyArray<unknown>,
@@ -95,6 +132,35 @@ function reset(): void {
 describe("layout rail default revision", () => {
   beforeEach(reset);
   afterEach(reset);
+
+  it("draws an untouched 1.5 rail as today's default", async () => {
+    await rehydrateStored(recordState(SUMMARY_1_5_RAIL, {}), 7);
+
+    expect(getLayoutSnapshot().arrangement.rail).toEqual(DEFAULT_RAIL);
+    expect(layoutChanges(getLayoutSnapshot()).arrangement).not.toContainEqual(
+      expect.objectContaining({ kind: "order", group: "rail" }),
+    );
+  });
+
+  it("keeps the order and the stack of a 1.5 rail the person arranged", async () => {
+    const moved = { kind: "panel", id: "railComments" };
+    const arranged = [
+      moved,
+      ...SUMMARY_1_5_RAIL.filter((entry) => entry.id !== moved.id),
+    ];
+
+    await rehydrateStored(recordState(arranged, {}), 7);
+
+    const rail = getLayoutSnapshot().arrangement.rail;
+    expect(rail.slice(0, 5)).toEqual([
+      moved,
+      { kind: "panel", id: "railSummary" },
+      { kind: "stack", id: "stack:railSummary+railBots+railArtifacts" },
+      { kind: "panel", id: "railBots" },
+      { kind: "panel", id: "railArtifacts" },
+    ]);
+    expect(rail).not.toEqual(DEFAULT_RAIL);
+  });
 
   it("draws an untouched v11 rail as the new default while keeping its saved rail and revision", async () => {
     const original = JSON.stringify({
@@ -160,7 +226,7 @@ describe("layout rail default revision", () => {
         recordState(OLD_VERSION_11_RAIL, { railDefaultRevision: revision }),
         11,
       );
-      expect(getLayoutSnapshot().arrangement.rail).toEqual(OLD_VERSION_11_RAIL);
+      expect(getLayoutSnapshot().arrangement.rail).toEqual(RECREATED_RAIL);
       expect(useLayoutStore.getState().railDefaultRevision).toBe(revision);
 
       useLayoutStore
@@ -171,8 +237,21 @@ describe("layout rail default revision", () => {
       expect(saved.state.railDefaultRevision).toBe(revision);
       expect(useLayoutStore.getState().railDefaultRevision).toBe(revision);
       const second = await reloadStore();
-      expect(second.snapshot.arrangement.rail).toEqual(OLD_VERSION_11_RAIL);
+      expect(second.snapshot.arrangement.rail).toEqual(RECREATED_RAIL);
       expect(second.revision).toBe(revision);
+    },
+  );
+
+  it.each([
+    ["absent, as a values-only write leaves it", {}],
+    ["1", { railDefaultRevision: 1 }],
+  ])(
+    "adds Session summary to the untouched Bots and Artifacts stack at revision %s",
+    async (_label, fields) => {
+      await rehydrateStored(recordState(REVISION_1_RAIL, fields), 11);
+
+      expect(getLayoutSnapshot().arrangement.rail).toEqual(DEFAULT_RAIL);
+      expect(resetWouldChange(getLayoutSnapshot())).toBe(false);
     },
   );
 
@@ -209,7 +288,10 @@ describe("layout rail default revision", () => {
     const expectedSnapshot: LayoutSnapshot = {
       basePreset: "default",
       overrides: { railBrowsers: { shown: "hidden" } },
-      arrangement: originalState.arrangement,
+      arrangement: {
+        ...customArrangement,
+        rail: [{ kind: "panel", id: "railSummary" }, ...customRail],
+      },
     };
 
     await rehydrateStored(originalState, 11);
@@ -221,7 +303,11 @@ describe("layout rail default revision", () => {
       .setArrangement({ ...expectedSnapshot.arrangement });
     expect(storedRecord()).toEqual({
       version: 11,
-      state: { ...originalState, railDefaultRevision: 0 },
+      state: {
+        ...originalState,
+        arrangement: expectedSnapshot.arrangement,
+        railDefaultRevision: 0,
+      },
     });
     expect(useLayoutStore.getState().railDefaultRevision).toBe(0);
     const second = await reloadStore();
@@ -235,17 +321,19 @@ describe("layout rail default revision", () => {
 
     useLayoutStore.getState().setArrangement({
       ...getLayoutSnapshot().arrangement,
-      rail: OLD_VERSION_11_RAIL,
+      rail: RECREATED_RAIL,
     });
-    expect(useLayoutStore.getState().railDefaultRevision).toBe(1);
+    expect(useLayoutStore.getState().railDefaultRevision).toBe(
+      RAIL_DEFAULT_REVISION,
+    );
     expect(storedRecord().state).toMatchObject({
-      arrangement: { rail: OLD_VERSION_11_RAIL },
-      railDefaultRevision: 1,
+      arrangement: { rail: RECREATED_RAIL },
+      railDefaultRevision: RAIL_DEFAULT_REVISION,
     });
 
     const second = await reloadStore();
-    expect(second.snapshot.arrangement.rail).toEqual(OLD_VERSION_11_RAIL);
-    expect(second.revision).toBe(1);
+    expect(second.snapshot.arrangement.rail).toEqual(RECREATED_RAIL);
+    expect(second.revision).toBe(RAIL_DEFAULT_REVISION);
   });
 
   it("leaves the rail revision unchanged on preset and visibility writes", async () => {
@@ -270,7 +358,7 @@ describe("layout rail default revision", () => {
     expect(storedRecord().state.railDefaultRevision).toBe(0);
   });
 
-  it("writes revision 1 together with a changed rail, never by itself", async () => {
+  it("writes the current revision together with a changed rail, never by itself", async () => {
     await rehydrateStored(recordState(OLD_VERSION_11_RAIL, {}), 11);
     const unchangedRail = getLayoutSnapshot().arrangement.rail;
     useLayoutStore.getState().setArrangement({
@@ -284,33 +372,37 @@ describe("layout rail default revision", () => {
     });
 
     const changedRail = DEFAULT_RAIL.filter(
-      (entry) => entry.id !== "stack:railBots+railArtifacts",
+      (entry) => entry.id !== "stack:railSummary+railBots+railArtifacts",
     );
     useLayoutStore.getState().setArrangement({
       ...getLayoutSnapshot().arrangement,
       rail: changedRail,
     });
-    expect(useLayoutStore.getState().railDefaultRevision).toBe(1);
+    expect(useLayoutStore.getState().railDefaultRevision).toBe(
+      RAIL_DEFAULT_REVISION,
+    );
     expect(storedRecord().state).toMatchObject({
       arrangement: { rail: changedRail },
-      railDefaultRevision: 1,
+      railDefaultRevision: RAIL_DEFAULT_REVISION,
     });
   });
 
-  it("replaceAll writes revision 1 with its changed rail", async () => {
+  it("replaceAll writes the current revision with its changed rail", async () => {
     await rehydrateStored(recordState(OLD_VERSION_11_RAIL, {}), 11);
     const changedRail = DEFAULT_RAIL.filter(
-      (entry) => entry.id !== "stack:railBots+railArtifacts",
+      (entry) => entry.id !== "stack:railSummary+railBots+railArtifacts",
     );
     useLayoutStore.getState().replaceAll({
       ...getLayoutSnapshot(),
       arrangement: { ...getLayoutSnapshot().arrangement, rail: changedRail },
     });
 
-    expect(useLayoutStore.getState().railDefaultRevision).toBe(1);
+    expect(useLayoutStore.getState().railDefaultRevision).toBe(
+      RAIL_DEFAULT_REVISION,
+    );
     expect(storedRecord().state).toMatchObject({
       arrangement: { rail: changedRail },
-      railDefaultRevision: 1,
+      railDefaultRevision: RAIL_DEFAULT_REVISION,
     });
   });
 

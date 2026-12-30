@@ -161,10 +161,10 @@ const layoutStorage = {
  * The revision a write saves beside a rail it sets: today's when the rail
  * changes, nothing otherwise.
  *
- * INVARIANT: revision 1 is only ever written together with a rail. The desktop
+ * INVARIANT: today's revision is only ever written together with a rail. The desktop
  * sends a write as a diff against what the store last read, and the rail it
  * read is already the one it draws, so an edit that leaves the rail alone
- * sends no rail. Saving the revision with such an edit would put "revision 1"
+ * sends no rail. Saving the revision with such an edit would put it
  * beside a record that may still hold the earlier shipped rail, and that rail
  * would come back on the next read. An edit that leaves the rail alone also
  * leaves another window's rail change alone.

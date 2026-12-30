@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { listedInSheet } from "@/components/epic-canvas/mobile/switcher-categories";
 import { join } from "node:path";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -160,7 +161,7 @@ describe("<TabSwitcherSheet />", () => {
     renderSheet(true, () => {});
     expect(tabIds()).toEqual([
       ...reversed
-        .filter((panelId) => panelId !== "bots")
+        .filter(listedInSheet)
         .map((panelId) => `mobile-switcher-tab-${panelId}`),
     ]);
   });

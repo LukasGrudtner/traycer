@@ -1,5 +1,7 @@
 import { use, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
+import { sessionStateOf } from "@/components/session-summary/session-state";
+import { SessionSummaryPanel } from "@/components/session-summary/session-summary-panel";
 import { useAddBotAction } from "@/components/task-bots/task-panel-actions";
 import { Button } from "@/components/ui/button";
 import { PanelSectionFoldedContext } from "@/components/epic-canvas/sidebar/panel-section-folded";
@@ -33,6 +35,18 @@ export function WaitingBotsRail(props: RailBodyProps) {
     <RailBodyFrame>
       <WaitingBots {...props} />
     </RailBodyFrame>
+  );
+}
+
+/** The Session summary rail panel: the person's last request and the task's state. */
+export function SummaryRailBody(props: RailBodyProps): ReactNode {
+  const { bots } = useTaskRailBots();
+  return (
+    <SessionSummaryPanel
+      epicId={props.epicId}
+      state={sessionStateOf(bots)}
+      beforeOpen={null}
+    />
   );
 }
 

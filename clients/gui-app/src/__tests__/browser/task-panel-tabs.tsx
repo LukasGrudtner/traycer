@@ -633,7 +633,7 @@ if (PAGE_PARAMS.get("rail") === "reversed") {
   setRailOrder([...LEFT_PANEL_IDS].reverse());
 }
 // `?showall=1` shows File Tree too, which the shipped layout leaves off, for
-// the rail's twelve panels.
+// every panel of the rail.
 if (PAGE_PARAMS.get("showall") === "1") {
   useLayoutStore.getState().setRegionValues("railFileTree", {
     shown: "shown",

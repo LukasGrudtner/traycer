@@ -1,0 +1,59 @@
+---
+title: "Session summary"
+description: "See what a Task is for, where it stands, your last request, and what it is doing now."
+---
+
+The **Session summary** panel helps you pick up a Task where you left it. It sits at the top of the sidebar, above **Bots** and **Artifacts**.
+
+| Line | What it shows |
+|---|---|
+| **Goal** | What the Task is for: the goal a bot wrote down, or otherwise one sentence Claude wrote. |
+| **Where it stands** | How far the Task has got, when a bot wrote it down. |
+| **Your last request** | One sentence on the newest message you wrote in the Task, and when you wrote it. Click it to open the conversation at that message. |
+| The Task's state | The most urgent state among the Task's bots and threads. |
+
+Only messages you wrote count. Messages from agents, from other people, and from Slack don't.
+
+## How Summaries Are Written
+
+Claude writes the goal and the sentence on your last request when you send a message, and again when the bot finishes. Each time, part of the conversation is sent to Claude, whichever model your bot uses, and it counts toward your Claude usage.
+
+The computer the conversation runs on needs Claude Code installed and signed in. A Windows computer also needs Git Bash.
+
+Without a summary, you see your own messages instead. **Goal** is the message the Task was created with, and when that is also your last request it shows once, as **Goal**. Long messages are shortened, and a message with no text reads "Image or file, no text".
+
+To stop writing summaries, turn off **Write session summaries** in [General](/settings/general#session-summaries). It is on by default.
+
+## Have A Bot Write The Goal
+
+Ask a bot in the Task:
+
+```text
+Keep a document called "Session summary" with a line starting "Goal:" and a line starting "Where it stands:". One sentence each. Update it when either changes.
+```
+
+The panel reads that document, and it appears under **Artifacts** like any other. Writing it uses some of the bot's tokens, and it is only as current as the bot keeps it. To get one in every Task, add the request to the instructions your bots read.
+
+## Task State
+
+| State | Meaning |
+|---|---|
+| **Needs you** | A bot is waiting for you, for example to approve an action. |
+| **Failed** | Something failed and you haven't looked at it yet. |
+| **Working** | A bot is working. |
+| **Waiting** | Only background work is running. |
+| **Idle** | Nothing is running. |
+
+## In The Task List
+
+Hover a Task in the task list to see its goal, where it stands and your last request, without opening it.
+
+## Requests From Other Devices
+
+Your last request is kept separately on each device, and so is what the panel last read from the bot's document. A message you sent from another computer or phone appears after you open that conversation on this device. Until then, you see the newest request this device knows about.
+
+If the panel reads "Your requests will show here.", open a conversation in the Task.
+
+## Hide Or Move The Panel
+
+Right-click the rail to hide **Session summary**, or drag it to another place. See [Rearranging panels](/panels#rearranging-panels).
