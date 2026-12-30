@@ -60,6 +60,7 @@ import {
 import { sha256Hex } from "@/lib/composer/landing-image-store";
 import { recordNegotiatedHostManifest } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
 import { readEffectiveHostIdSnapshot } from "@/stores/host/selection-authority-store";
+import { useSettingsStore } from "@/stores/settings/settings-store";
 import type {
   SandboxListFetchResult,
   SandboxCreateFetchResult,
@@ -536,5 +537,8 @@ export function FixtureApp(): ReactNode {
   }, []);
   return <RouterProvider router={router} />;
 }
+
+// The specs compare what is sent with exactly what was typed.
+useSettingsStore.setState({ suggestMarkingTasksDone: false });
 
 createRoot(container).render(<FixtureApp />);

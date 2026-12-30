@@ -28,6 +28,8 @@ import { useHostMutation } from "@/hooks/host/use-host-query";
 import { useTaskMoveFreeze } from "@/hooks/task-move/use-task-move-progress";
 import { useIsMutatingOf } from "@/hooks/use-mutation-state-of";
 import { useRegisteredEpicLocalHome } from "@/lib/epic-selectors";
+import { readServingTierHostId } from "@/lib/host/app-serving-decision";
+import { readNegotiatedMethodVersion } from "@/lib/host/read-negotiated-method-version";
 import { organizationKeys } from "@/lib/query-keys/organization-query-keys";
 import { isSilentHostError } from "@/lib/host-error-toast";
 import { requestCleanupOfMarkedTask } from "@/lib/worktree/done-worktree-cleanup";
@@ -291,6 +293,18 @@ export function useSetTaskLifecycle(): (
 
   /** What the host holds of the task now, `null` when it cannot say. */
   async function readNow(taskId: string): Promise<OrganizationView | null> {
+    // A host known not to serve the read is not asked.
+    const hostId = readServingTierHostId(
+      "organization.read",
+      organization?.client.getActiveHostId() ?? null,
+      null,
+      null,
+    );
+    if (
+      hostId !== null &&
+      readNegotiatedMethodVersion(hostId, "organization.read") === false
+    )
+      return null;
     const answer = await readOrganization({ taskIds: [taskId] }).catch(
       () => null,
     );
