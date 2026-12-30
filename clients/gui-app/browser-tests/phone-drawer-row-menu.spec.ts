@@ -333,6 +333,8 @@ test.describe("phone drawer task row menu", () => {
         "Rename",
         "Pin",
         "Move to…",
+        "Mark done",
+        "Dismiss task",
         "Task",
         "Factory",
         "Labels",

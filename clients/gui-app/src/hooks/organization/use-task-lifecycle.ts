@@ -25,6 +25,7 @@ import { LABEL_COLORS } from "@/components/organization/label-colors";
 import { createLabelCommand } from "@/components/organization/label-editing";
 import { useIsAssistantTask } from "@/hooks/epic/use-is-assistant-task";
 import { useHostMutation } from "@/hooks/host/use-host-query";
+import { useHostMethodSupport } from "@/hooks/host/use-host-supports-method";
 import { useTaskMoveFreeze } from "@/hooks/task-move/use-task-move-progress";
 import { useIsMutatingOf } from "@/hooks/use-mutation-state-of";
 import { useRegisteredEpicLocalHome } from "@/lib/epic-selectors";
@@ -261,6 +262,10 @@ export function useSetTaskLifecycle(): (
     latestOrganization.current = organization;
   }, [organization]);
   const queryClient = useQueryClient();
+  const readSupport = useHostMethodSupport(
+    organization?.client.getActiveHostId() ?? null,
+    "organization.read",
+  );
   const { mutateAsync: readOrganization } = useHostMutation({
     client: organization?.client ?? null,
     method: "organization.read",
@@ -270,6 +275,7 @@ export function useSetTaskLifecycle(): (
 
   /** What the host holds of the task now, `null` when it cannot say. */
   async function readNow(taskId: string): Promise<OrganizationView | null> {
+    if (readSupport === false) return null;
     const answer = await readOrganization({ taskIds: [taskId] }).catch(
       () => null,
     );

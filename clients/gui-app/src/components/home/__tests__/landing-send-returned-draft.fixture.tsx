@@ -7,12 +7,13 @@ import {
 import { untilAborted } from "@traycer-clients/shared/auth/request-abort";
 import { render, waitFor } from "@testing-library/react";
 import { createRef } from "react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { recordNegotiatedHostManifest } from "@traycer-clients/shared/host-transport/negotiated-manifest-registry";
 import { HostRpcError } from "@traycer-clients/shared/host-transport/host-messenger";
 import type { JsonContent } from "@traycer/protocol/common/registry";
 import type { DraftDocument } from "@traycer/protocol/host";
 import * as landingStore from "@/stores/home/landing-draft-store";
+import { useSettingsStore } from "@/stores/settings/settings-store";
 import { tabCommandCoordinator } from "@/stores/tabs/tab-command-coordinator";
 import { createComposerPickerStore } from "@/components/chat/composer/picker/composer-picker-store";
 import {
@@ -54,6 +55,10 @@ import {
 
 export function checkReturnedLandingDraft(minor: 0 | 1): void {
   setupLandingAccountWindow();
+  beforeEach(() => {
+    // These cases compare the sent message with exactly what was typed.
+    useSettingsStore.setState({ suggestMarkingTasksDone: false });
+  });
 
   async function openOtherDevice(
     document: Extract<DraftDocument, { kind: "landing" }>,
