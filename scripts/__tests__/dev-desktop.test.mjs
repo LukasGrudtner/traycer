@@ -52,13 +52,13 @@ describe("dev-desktop CLI argv construction", () => {
     ]);
   });
 
-  it("`host uninstall` carries --all so the dev service is deregistered", () => {
-    expect(devDesktop.buildHostUninstallArgs()).toEqual([
+  it("teardown deregisters the slot's service and keeps the host installed", () => {
+    expect(devDesktop.buildHostServiceUninstallArgs()).toEqual([
       "run",
       CLI_ENTRY,
       "host",
+      "service",
       "uninstall",
-      "--all",
     ]);
   });
 

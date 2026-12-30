@@ -30,6 +30,7 @@ import { StreamRuntimeContext } from "@/lib/host/stream-runtime-context";
 import { registerDynamicActionHandler } from "@/lib/keybindings/dispatch";
 import { providerDisplayName } from "@/lib/provider-ordering";
 import { useBarPlacements, useRegionShown } from "@/lib/layout-overrides";
+import { isDesktopDevBuild } from "@/lib/desktop-dev-build";
 import {
   barClusterRegionsAt,
   type BarPlacement,
@@ -314,6 +315,7 @@ function ScopedAppStatusBar(props: {
         */}
         <Popover open={usagePanelOpen} onOpenChange={setUsageOpen}>
           <div className="flex h-6 items-center gap-2 px-2 text-ui-xs tabular-nums">
+            {isDesktopDevBuild() ? <DevBuildTag /> : null}
             {cluster("left")}
             {/*
               The row's one GROWER: the spare room has to be absorbed by
@@ -343,6 +345,18 @@ function ScopedAppStatusBar(props: {
         </Popover>
       </div>
     </StatusBarVisibilityMenu>
+  );
+}
+
+/**
+ * Tells a development window from an installed one. Black in every theme: the
+ * success green is light enough for it in both schemes, and too light for white.
+ */
+function DevBuildTag(): ReactNode {
+  return (
+    <span className="-ml-2 flex shrink-0 items-center self-stretch bg-success px-3 text-overline text-black">
+      DEV
+    </span>
   );
 }
 

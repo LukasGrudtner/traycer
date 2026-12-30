@@ -34,10 +34,11 @@
 //     renderer port — a fixed port would make every worktree but the first
 //     fail outright) + tails `~/.traycer/host/dev-runs/<slot>/host.log` under
 //     `concurrently`.
-//   - On Ctrl-C, runs `traycer host uninstall --all` so this run's dev
-//     install + service are gone. `~/.traycer/` user data is preserved (no
-//     --purge); any production host/CLI state in the prod slot, and any other
-//     run's dev-runs/<slot>, are never touched.
+//   - On Ctrl-C, runs `traycer host service uninstall`: the slot's host ends,
+//     busy or not, and no longer starts at login. Its install stays, so the next
+//     start does not have to pass the store-format floor again. Any production
+//     host/CLI state in the prod slot, and any other run's dev-runs/<slot>, are
+//     never touched.
 
 "use strict";
 
@@ -60,7 +61,7 @@ const CLI_ENTRY = path.join(
 const DESKTOP_WORKSPACE = path.join(REPO_ROOT, "clients", "desktop");
 const TRAYCER_HOME = path.join(os.homedir(), ".traycer");
 // Local, version-keyed cache of downloaded host archives so repeated
-// `make dev-desktop` runs (the Ctrl-C teardown uninstalls the dev host) don't
+// `make dev-desktop` runs of one release don't
 // re-download the same release. Outside the repo tree, so `git clean` never
 // nukes it and it's shared across worktrees. Each archive is installed via
 // `host install --from`, which re-checks its sha256.
@@ -280,7 +281,7 @@ function readHostPidMetadata(hostHome) {
 // the SAME worktree, without an explicit `--slot`, derives the identical
 // default slot as an already-running instance. Without this check, the second
 // run's install races the first's, and its Ctrl-C teardown then runs
-// `host uninstall --all` for that slot - deregistering the FIRST run's host,
+// `host service uninstall` for that slot - ending the FIRST run's host,
 // not its own. This is a best-effort advisory check (pid liveness against the
 // host's own pid.json), not an OS-level lock - proportionate for a dev tool,
 // and simpler than the internal orchestrator's worktree lock, which exists
@@ -505,8 +506,11 @@ function createHostRegistryClient(registry, environment) {
   return registry.createDefaultRegistryClient(environment, null);
 }
 
-function buildHostUninstallArgs() {
-  return ["run", CLI_ENTRY, "host", "uninstall", "--all"];
+function buildHostServiceUninstallArgs() {
+  // Deregister the service, never remove the install: without it the next start
+  // of this slot is a fresh install, which the store-format floor can refuse.
+  // Not `host stop`, which a busy host refuses.
+  return ["run", CLI_ENTRY, "host", "service", "uninstall"];
 }
 
 function runCli(args, env) {
@@ -569,7 +573,7 @@ function buildDevDesktopEntries(hostLogPath, slot, port) {
 // Collapse every shutdown trigger (terminal signal, child exit, spawn error)
 // onto one promise. A boolean-only guard lets later triggers return while the
 // first async teardown is still running; their process.exit() can then cut the
-// host uninstall short and leave the slot's host alive for the next launch.
+// host teardown short and leave the slot's host alive for the next launch.
 function createTeardown(onTeardown) {
   let teardownPromise = null;
   return function teardown() {
@@ -723,15 +727,15 @@ async function main() {
     entries: buildDevDesktopEntries(hostLog, slot, port),
     cwd: REPO_ROOT,
     onTeardown: async () => {
-      // Deregister the dev host + service. Leaves ~/.traycer/ user data
-      // (credentials, config) intact; the production slot was never touched.
-      const code = runCli(buildHostUninstallArgs(), slotEnv);
+      // End this slot's dev host. The install and ~/.traycer/ user data stay;
+      // the production slot was never touched.
+      const code = runCli(buildHostServiceUninstallArgs(), slotEnv);
       if (code !== 0) {
         console.warn(
-          `[dev-desktop] traycer host uninstall --all failed (exit ${code})`,
+          `[dev-desktop] traycer host service uninstall failed (exit ${code})`,
         );
       } else {
-        log("dev host + service deregistered via CLI");
+        log("dev host service deregistered via CLI");
       }
     },
   });
@@ -748,7 +752,7 @@ module.exports = {
   createHostRegistryClient,
   buildHostInstallArgs,
   buildHostInstallFromArgs,
-  buildHostUninstallArgs,
+  buildHostServiceUninstallArgs,
   buildDevDesktopEntries,
   buildDevDesktopSlotEnv,
   createTeardown,
