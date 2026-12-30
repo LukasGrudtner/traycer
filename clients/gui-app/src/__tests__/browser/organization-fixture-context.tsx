@@ -38,7 +38,7 @@ export function FixtureOrganizationContext(props: {
       register: () => () => undefined,
       command: (action) => {
         recordOrganizationCommand(action);
-        return Promise.resolve(undefined);
+        return Promise.resolve("command-1");
       },
       refresh: () => Promise.resolve(undefined),
       openDialog: () => undefined,

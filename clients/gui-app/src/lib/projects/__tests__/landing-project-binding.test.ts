@@ -98,6 +98,24 @@ describe("parseLandingProjectBinding", () => {
     ).toEqual(NOTHING_PICKED);
   });
 
+  it("reads picks saved without the folder list as leaving it unchanged", () => {
+    const stored = {
+      model: true,
+      reasoningEffort: false,
+      permissionMode: false,
+      folders: ["host-a:/work/app"],
+    };
+
+    expect(
+      parseLandingProjectBinding({
+        projectId: "project-a",
+        includeContext: true,
+        applied: null,
+        picked: stored,
+      })?.picked,
+    ).toEqual({ ...stored, folderList: false });
+  });
+
   it("reads a malformed applied record as nothing applied, keeping the binding", () => {
     expect(
       parseLandingProjectBinding({

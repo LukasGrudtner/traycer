@@ -1950,6 +1950,17 @@ import {
   useStagedSandboxStore,
   type StagedSandboxTarget,
 } from "@/stores/composer/staged-sandbox-store";
+import {
+  carriesMainChatRole,
+  splitAddedBlocks,
+  withAddedBlocks,
+  withMainChatRoleBlock,
+  withoutAddedBlocks,
+} from "@/lib/composer/added-blocks";
+import { buildMainChatRoleBlock } from "@/lib/projects/main-chat-role";
+import { oldProjectContextBlock } from "@/lib/projects/__tests__/project-context-fixtures";
+import { projectFixture } from "@/lib/projects/__tests__/project-fixtures";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useEpicCanvasStore } from "@/stores/epics/canvas/store";
 import { ChangeHostDialogMount } from "@/components/epic-canvas/renderers/change-host-dialog-mount";
 import {
@@ -4700,6 +4711,7 @@ describe("<ChatTile />", () => {
     useListedSandboxStatesStore.setState({ byHostId: null });
     poolDirectoryListeners.clear();
     sandboxCatalogueTestState.catalogue = null;
+    useProjectsStore.setState({ projects: [] });
     poolComposerActionsTestState.account.user = null;
     poolComposerActionsTestState.directoryEntry = null;
     poolComposerActionsTestState.teamAttachCalls.length = 0;
@@ -13372,6 +13384,63 @@ describe("<ChatTile />", () => {
     await waitFor(() => expectSurfaces(["View usage for box-1"]));
   });
 
+  it.each([
+    { which: "a project's main chat", isMain: true },
+    { which: "another chat", isMain: false },
+  ])(
+    "hands a send to $which on a resting sandbox on with its role only if it is the main chat",
+    async ({ isMain }) => {
+      if (isMain) {
+        useProjectsStore.setState({
+          projects: [
+            projectFixture({
+              mainChat: {
+                taskId: EPIC_ID,
+                chatId: CHAT_ARTIFACT.id,
+                hostId: HOST_ID,
+                startedAt: 1,
+              },
+            }),
+          ],
+        });
+      }
+      const liveTile = renderChatTile();
+      await waitForChatTileLoaded();
+      const handle = __getChatSessionRegistryForTests().peek(
+        EPIC_ID,
+        CHAT_ARTIFACT.id,
+        HOST_ID,
+      );
+      if (handle === null) {
+        throw new Error("expected the live chat session handle");
+      }
+      liveTile.unmount();
+      sandboxCatalogueTestState.catalogue = {
+        providers: [],
+        offeredAgents: ["codex"],
+      };
+      renderRestingCopy(handle, {
+        tabHostId: POOL_HOST_ID,
+        ownerHostId: HOST_ID,
+      });
+      // The transcript it holds carries no role, so this send has to.
+      await waitFor(() => {
+        const button = screen.getByRole("button", { name: "Send" });
+        if (!(button instanceof HTMLButtonElement)) {
+          throw new Error("expected send button");
+        }
+        expect(button.disabled).toBe(false);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      const sends = Object.values(usePendingSandboxSendStore.getState().sends);
+      expect(sends).toHaveLength(1);
+      expect(carriesMainChatRole(sends[0].content)).toBe(isMain);
+      usePendingSandboxSendStore.setState({ sends: {} });
+      useStagedSandboxStore.getState().clearAll();
+    },
+  );
+
   it("keeps an unconfirmed send and its delivery check beside a resting sandbox footer", async () => {
     taskSandboxTestState.personalEnvironmentId = PERSONAL_SANDBOX_ENVIRONMENT;
     taskSandboxTestState.sandboxes = [
@@ -14705,6 +14774,84 @@ describe("<ChatTile />", () => {
       throw new Error("expected deleteMessageSuffix frame");
     }
     expect(frame.fromMessageId).toBe("message-1");
+  });
+
+  it("keeps a main chat's role exactly once through an inline edit of the message that carries it", async () => {
+    // The task is filed, so the edit builds the project's context again.
+    const project = projectFixture({
+      instructions: "Use pnpm.",
+      tasks: [
+        {
+          taskId: EPIC_ID,
+          title: "Main chat",
+          addedAt: 1,
+          startedByMainChat: false,
+        },
+      ],
+      mainChat: {
+        taskId: EPIC_ID,
+        chatId: CHAT_ARTIFACT.id,
+        hostId: HOST_ID,
+        startedAt: 1,
+      },
+    });
+    useProjectsStore.setState({ projects: [project] });
+    const typed: JsonContent = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "plan it" }] },
+      ],
+    };
+    const content = withMainChatRoleBlock(
+      withAddedBlocks(typed, [
+        oldProjectContextBlock(project.name, "Use pnpm."),
+      ]),
+      buildMainChatRoleBlock({
+        project,
+        agentId: CHAT_ARTIFACT.id,
+        labelNames: [],
+        folderNames: [],
+      }),
+    );
+    setCourierDetailedView(CHAT_ARTIFACT.id, true);
+    renderChatTile();
+    await waitForChatTileLoaded();
+    act(() => {
+      emitChatSnapshotWithMessages({
+        callbacks: chatHarness.callbacks(),
+        access: "owner",
+        queueItems: [],
+        settings: null,
+        messages: [
+          {
+            role: "user",
+            messageId: "message-1",
+            sender: { type: "user", userId: "owner-1" },
+            message: { kind: "user", content, browserAnnotations: [] },
+            timestamp: 1,
+            sessionAnchor: null,
+          },
+        ],
+        activeTurn: null,
+      });
+    });
+
+    await chooseOwnMessageAction("message-1", "Edit");
+    const editor = screen.getByRole("textbox", { name: "Edit message" });
+    expect(editor.textContent).toBe("plan it");
+    fireEvent.click(getButtonByAriaLabel("Send edit"));
+
+    const edit = chatHarness.sent.find(
+      (frame) => frame.kind === "editUserMessage",
+    );
+    if (edit?.kind !== "editUserMessage") throw new Error("expected an edit");
+    // The role stays once; the old project context goes, as on any edit.
+    expect(splitAddedBlocks(edit.content).blocks).toEqual(
+      splitAddedBlocks(content).blocks.filter(
+        (block) => block.kind !== "project-context",
+      ),
+    );
+    expect(withoutAddedBlocks(edit.content)).toEqual(typed);
   });
 
   it("resubmits an unchanged inline message with current composer settings", async () => {

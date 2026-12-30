@@ -133,6 +133,17 @@ vi.mock("@/hooks/host/use-host-query", () => ({
     fetchStatus: "idle",
   }),
 }));
+// What a card says of where the task works has its own suite.
+vi.mock("@/components/session-summary/task-workspace-summary", () => ({
+  TaskWorkspaceSummary: (props: {
+    readonly epicId: string;
+    readonly hostId: string | null;
+  }) => (
+    <div data-testid="task-workspace-summary">
+      {props.epicId} on {props.hostId ?? "the selected computer"}
+    </div>
+  ),
+}));
 vi.mock("../task-card-status", () => ({
   TaskCardStatus: () => null,
   TaskCardDialogsHost: () => null,
@@ -189,7 +200,7 @@ function organizationWith(
     createsTeamLabels: true,
     ...organizationViewSource(view),
     register: () => () => undefined,
-    command: () => Promise.resolve(undefined),
+    command: () => Promise.resolve("command-1"),
     refresh: () => Promise.resolve(undefined),
     openDialog: () => undefined,
   };
@@ -217,6 +228,7 @@ function Providers(props: {
 async function renderCard(input: {
   readonly environmentName: string | null;
   readonly labels: readonly TaskLabel[];
+  readonly servingHostId: string | null;
 }): Promise<void> {
   render(
     <Providers organization={organizationWith("task-1", input.labels)}>
@@ -225,7 +237,7 @@ async function renderCard(input: {
           id: "task-1",
           title: "A task",
           onOpen: () => undefined,
-          servingHostId: null,
+          servingHostId: input.servingHostId,
           tabId: "tab-1",
           factoryBadge: null,
           environmentName: input.environmentName,
@@ -263,6 +275,7 @@ describe("the card's environment line and labels", () => {
     await renderCard({
       environmentName: "acme",
       labels: [label("Backend", "custom"), label("Urgent", "custom")],
+      servingHostId: null,
     });
 
     expect(screen.getByTestId(ENVIRONMENT).textContent).toBe("acme");
@@ -277,6 +290,7 @@ describe("the card's environment line and labels", () => {
     await renderCard({
       environmentName: null,
       labels: [label("Backend", "custom")],
+      servingHostId: null,
     });
 
     expect(screen.queryByTestId(ENVIRONMENT)).toBeNull();
@@ -287,10 +301,22 @@ describe("the card's environment line and labels", () => {
     { name: "no label", labels: [] },
     { name: "only system labels", labels: [label("Imported", "system")] },
   ])("draws no labels block for a task with $name", async ({ labels }) => {
-    await renderCard({ environmentName: "acme", labels });
+    await renderCard({ environmentName: "acme", labels, servingHostId: null });
 
     expect(screen.queryByTestId(LABELS)).toBeNull();
     expect(screen.getByTestId(ENVIRONMENT).textContent).toBe("acme");
+  });
+
+  it("says where the task works, as its computer has it", async () => {
+    await renderCard({
+      environmentName: null,
+      labels: [],
+      servingHostId: "host-b",
+    });
+
+    expect(screen.getByTestId("task-workspace-summary").textContent).toBe(
+      "task-1 on host-b",
+    );
   });
 
   it("draws the project chip of a filed task that has no labels", async () => {
@@ -309,7 +335,11 @@ describe("the card's environment line and labels", () => {
       ],
     });
 
-    await renderCard({ environmentName: null, labels: [] });
+    await renderCard({
+      environmentName: null,
+      labels: [],
+      servingHostId: null,
+    });
 
     const chips = screen.getByTestId(LABELS);
     expect(chips.textContent).toBe("Project A");
@@ -325,6 +355,7 @@ describe("the card's environment line and labels", () => {
         ownedLabel("backend", null),
         ownedLabel("Q1", "#8ab4f8"),
       ],
+      servingHostId: null,
     });
 
     expect(
@@ -338,6 +369,7 @@ describe("the card's environment line and labels", () => {
     await renderCard({
       environmentName: null,
       labels: [label("Imported", "system"), label("Backend", "custom")],
+      servingHostId: null,
     });
 
     expect(screen.getByTestId(LABELS).textContent).toBe("Backend");

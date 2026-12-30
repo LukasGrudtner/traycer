@@ -488,9 +488,9 @@ function inlineEditSendOutstanding(
 
 /**
  * What the edited message held as it was sent: the typed part, `null` where it
- * cannot be read, and the blocks an edit puts back. The task note stays on the
- * message. Project context an earlier build wrote into it does not: it goes as
- * a file now.
+ * cannot be read, and the blocks an edit puts back. Every block Traycer added
+ * stays on the message but the project context an earlier build wrote into it:
+ * that goes as a file now.
  */
 function originalOfEdit(
   committed: InlineEditState | null,
@@ -508,7 +508,7 @@ function originalOfEdit(
   return {
     typed: rest,
     kept: blocks
-      .filter((block) => block.kind === "task-instructions")
+      .filter((block) => block.kind !== "project-context")
       .map((block) => block.text),
   };
 }

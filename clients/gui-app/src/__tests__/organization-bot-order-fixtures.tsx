@@ -52,7 +52,7 @@ export function OrganizationBotOrderFixture(props: {
     subscribeView: () => () => undefined,
     register: () => () => undefined,
     openDialog: () => undefined,
-    command: () => Promise.resolve(),
+    command: () => Promise.resolve("command-1"),
     refresh: () => Promise.resolve(),
   };
   return (

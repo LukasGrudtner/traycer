@@ -40,6 +40,17 @@ export function mainCheckoutHasCommit(summary: {
   return head === undefined || head === null || !/^0+$/u.test(head);
 }
 
+/** The branch the folder's own checkout is on, `null` when it names none. */
+export function mainCheckoutBranch(summary: {
+  readonly worktrees: ReadonlyArray<
+    Pick<DiskWorktreeEntry, "isMain" | "branch">
+  >;
+  readonly mainBranch: string | null;
+}): string | null {
+  const main = summary.worktrees.find((worktree) => worktree.isMain);
+  return main?.branch ?? summary.mainBranch;
+}
+
 /**
  * The default a freshly-added folder seeds to: a new worktree forking a fresh
  * branch off the working tree (the folder's current branch). A non-git folder, a
@@ -80,15 +91,18 @@ export function defaultFolderIntent(
  * Whether validating `remembered` against disk truth needs the full branch list
  * (from `worktree.listBranches`), which the seeder fetches lazily. Only an
  * existing-branch checkout, or a new-branch fork from a source other than the
- * working tree, can't be confirmed from the cheap workspace summary alone.
+ * working tree and the main branch, can't be confirmed from the cheap workspace
+ * summary alone.
  */
 export function rememberedNeedsBranchValidation(
   remembered: WorktreeFolderIntent | null,
   currentBranch: string | null,
+  mainBranch: string | null,
 ): boolean {
   if (remembered === null || remembered.kind !== "worktree") return false;
   if (remembered.branch.type === "existing") return true;
-  return remembered.branch.source !== currentBranch;
+  const { source } = remembered.branch;
+  return source !== currentBranch && source !== mainBranch;
 }
 
 /**
@@ -171,6 +185,27 @@ export function resolveRememberedFolderIntent(input: {
   };
 }
 
+/**
+ * The first of a project's choices for a folder that still fits it, or `null`
+ * when none does. Validated as {@link resolveRememberedFolderIntent} does.
+ */
+export function resolveProjectFolderIntent(input: {
+  readonly choices: ReadonlyArray<WorktreeFolderIntent>;
+  readonly branches: ReadonlyArray<WorktreeBranch> | null;
+  readonly folder: SeedFolderContext;
+}): WorktreeFolderIntent | null {
+  const { choices, branches, folder } = input;
+  for (const remembered of choices) {
+    const resolved = resolveRememberedFolderIntent({
+      remembered,
+      branches,
+      folder,
+    });
+    if (resolved !== null) return resolved;
+  }
+  return null;
+}
+
 function isSourceValid(
   source: string,
   folder: SeedFolderContext,
@@ -187,8 +222,8 @@ function isSourceValid(
 
 interface SeedEntryInput {
   readonly seedFolderIntent: WorktreeFolderIntent | null;
-  /** How the draft's project has this folder start; `null` when it says not. */
-  readonly projectChoice: WorktreeFolderIntent | null;
+  /** What the draft's project says of this folder, strongest first. */
+  readonly projectChoices: ReadonlyArray<WorktreeFolderIntent>;
   readonly epicIntentEntry: WorktreeFolderIntent | null;
   readonly rememberedFolderIntent: WorktreeFolderIntent | null;
   readonly branches: ReadonlyArray<WorktreeBranch> | null;
@@ -207,9 +242,9 @@ interface SeedEntryInput {
  *    directly - it already reflects a binding running on this host, so the
  *    generic memory/default tiers below never compete. This is what keeps a new
  *    agent on the SAME workspace as the chat it was created from.
- *  - project choice: how the draft's project has the folder start. Checked
- *    against disk like a remembered one, with a fresh name for a new branch;
- *    one that no longer fits leaves the tiers below.
+ *  - project choices: how the draft's project has the folder start, the first
+ *    that still fits it on disk. Checked like a remembered one, with a fresh
+ *    name for a new branch; when none fits, the tiers below are left.
  *  - per-epic intent: replay the remembered entry for this folder, validated
  *    against disk (its own `isPrimary` carries over) - reopening an epic
  *    restores it, but a stale branch/worktree self-heals to the default rather
@@ -227,8 +262,8 @@ export function seedEntryForFolder(
   if (input.seedFolderIntent !== null) {
     return input.seedFolderIntent;
   }
-  const chosen = resolveRememberedFolderIntent({
-    remembered: input.projectChoice,
+  const chosen = resolveProjectFolderIntent({
+    choices: input.projectChoices,
     branches: input.branches,
     folder: input.folder,
   });

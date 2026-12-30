@@ -3,6 +3,7 @@ import { useCanvasHostId } from "@/components/epic-canvas/hooks/use-canvas-host-
 import type { SessionState } from "./session-state";
 import { SessionSummarySection } from "./session-summary-view";
 import { TaskRequestsSummary } from "./task-requests-summary";
+import { TaskWorkspaceSummary } from "./task-workspace-summary";
 
 /** The Session summary panel's body, on desktop and in the phone's task drawer. */
 export function SessionSummaryPanel(props: {
@@ -25,6 +26,9 @@ export function SessionSummaryPanel(props: {
           </p>
         }
       />
+      <div className="px-2 py-1.5 empty:hidden">
+        <TaskWorkspaceSummary epicId={props.epicId} hostId={hostId} />
+      </div>
     </SessionSummarySection>
   );
 }

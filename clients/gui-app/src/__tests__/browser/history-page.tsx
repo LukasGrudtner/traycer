@@ -558,7 +558,7 @@ function Labels(props: { readonly children: ReactNode }): ReactNode {
     subscribeView: LABEL_VIEW.subscribeView,
     register: () => () => undefined,
     openDialog: () => undefined,
-    command: () => Promise.resolve(undefined),
+    command: () => Promise.resolve("command-1"),
     refresh: () => Promise.resolve(undefined),
   };
   return (

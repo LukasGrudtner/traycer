@@ -14,6 +14,7 @@ import {
 import {
   deriveA2AReceivedCollapsibleKey,
   deriveA2ASendCollapsibleKey,
+  deriveStartBriefCollapsibleKey,
   deriveActivityGroupCollapsibleKey,
   deriveInterviewCollapsibleKey,
   derivePromotedSubagentRenderId,
@@ -88,7 +89,10 @@ import {
   assistantTurnPartCuts,
   assistantTurnPartKey,
 } from "@/stores/chats/assistant-turn-parts";
-import { parseTraycerNextStepsMarkdown } from "@/markdown/traycer-next-steps";
+import {
+  parseTraycerReplyMarkdown,
+  type TraycerReplyPart,
+} from "@/markdown/traycer-start-task";
 import { drawnComposerText } from "@/components/chat/composer/content-renderer/drawn-composer-text";
 import { COURIER_QUOTE_BLOCKS_SHOWN } from "@/components/courier/courier-reply-quote";
 import { segmentStepLabel } from "@/lib/chat/todo-status-tones";
@@ -251,6 +255,8 @@ interface ChatFindRendering extends Omit<
    * cards differ from the full transcript's.
    */
   readonly isBotConversationRow: (message: ChatMessageModel) => boolean;
+  /** A project's main chat, whose replies paint start blocks as cards. */
+  readonly mainChat: boolean;
 }
 
 /** The rendering, and what one row reads of the others. */
@@ -343,17 +349,72 @@ function textSegmentSearchText(
   segment: { readonly markdown: string; readonly isStreaming: boolean },
   reading: ChatFindUnitReading,
 ): ReadonlyArray<string> {
-  return parseTraycerNextStepsMarkdown(
+  return replyPartsSearchText(
+    parseTraycerReplyMarkdown(segment.markdown, segment.isStreaming, false),
+    reading,
+  );
+}
+
+function replyPartsSearchText(
+  parts: ReadonlyArray<TraycerReplyPart>,
+  reading: ChatFindUnitReading,
+): ReadonlyArray<string> {
+  return parts.flatMap((part) => {
+    // A start block's card gives find its title and its folded brief.
+    if (part.kind === "start_task") {
+      return [part.task.title, part.task.brief].map(normalizeSearchableText);
+    }
+    if (part.kind === "start_task_writing") {
+      return [normalizeSearchableText(part.title)];
+    }
+    if (part.kind === "markdown") return [reading.markdownText(part.markdown)];
+    return [
+      reading.markdownText(part.prose),
+      ...part.options.map((option) => searchableLine(option.prompt)),
+    ];
+  });
+}
+
+/**
+ * A main chat's own reply, whose start blocks paint as cards. `null` for every
+ * other item. A match opens the folded briefs of its segment, so that one in a
+ * brief can be shown.
+ */
+function startTaskSearchUnits(
+  item: ChatActivityTimelineItem,
+  rendering: ChatFindReading,
+): ReadonlyArray<ChatFindUnit> | null {
+  if (!rendering.mainChat || item.kind !== "segment") return null;
+  const { segment } = item;
+  if (
+    segment.kind !== "text" ||
+    segment.parentId !== undefined ||
+    segment.browserSession !== undefined
+  ) {
+    return null;
+  }
+  const parts = parseTraycerReplyMarkdown(
     segment.markdown,
     segment.isStreaming,
-  ).flatMap((part) =>
-    part.kind === "markdown"
-      ? [reading.markdownText(part.markdown)]
-      : [
-          reading.markdownText(part.prose),
-          ...part.options.map((option) => searchableLine(option.prompt)),
-        ],
+    true,
   );
+  return compactUnits([
+    chatFindUnit({
+      unitId: chatFindSegmentUnitId(segment.id),
+      text: replyPartsSearchText(parts, rendering).join("\n"),
+      owningChain: parts.flatMap((part) =>
+        part.kind === "start_task"
+          ? [
+              deriveStartBriefCollapsibleKey(
+                rendering.tileInstanceId,
+                segment.id,
+                part.id,
+              ),
+            ]
+          : [],
+      ),
+    }),
+  ]);
 }
 
 /** The steps `ReplyNextSteps` draws under a bot's message to the person. */
@@ -619,9 +680,10 @@ function chatFindUnitsForMessage(
         if (item.segment.id === settled?.noticeId) return NO_UNITS;
       }
       const units =
-        settled !== null && item.kind === "segment"
+        startTaskSearchUnits(item, rendering) ??
+        (settled !== null && item.kind === "segment"
           ? settledCardSearchUnits(item.segment, settled, rendering)
-          : timelineItemSearchUnits(item, rendering);
+          : timelineItemSearchUnits(item, rendering));
       const isBotBubble =
         botConversation &&
         item.kind === "segment" &&

@@ -91,10 +91,12 @@ import {
   type CloudEpicTasksCacheScope,
 } from "@/lib/cloud-epic-tasks-query/cache";
 import { notifyDraftTargetsGone } from "@/lib/drafts/draft-local-edits";
+import { useProjectsStore } from "@/stores/projects/projects-store";
 import { publishDeletedEpicNotification } from "@/lib/epics/deleted-epic-events";
 import {
   clearDeletedEpicRunSettings,
   epicIdsLostInWindow,
+  type DeletedEpicScopes,
   forgetDeletedEpicRequests,
 } from "@/lib/epics/deleted-epic-scope";
 import { tabCommandCoordinator } from "@/stores/tabs/tab-command-coordinator";
@@ -1155,6 +1157,7 @@ function settleDeletedEpics(input: {
   );
   applyAccountWrite(input.lifetime, () => {
     clearDeletedEpicRunSettings(scopes);
+    forgetDeletedMainChats(scopes);
     notifyDraftTargetsGone({
       hostId: null,
       includes: ({ epicId }) =>
@@ -1702,6 +1705,20 @@ function splitEpicDeleteScopes(
     accountWideIds,
     hostScopedIds: deletedIds.filter((id) => !accountWideIds.includes(id)),
   };
+}
+
+/** A project's main chat goes with its Task, in the scope the delete had. */
+function forgetDeletedMainChats(scopes: DeletedEpicScopes): void {
+  const { forgetProjectMainChat } = useProjectsStore.getState();
+  const now = Date.now();
+  for (const taskId of scopes.accountWideIds) {
+    forgetProjectMainChat({ taskId, chatId: null, hostId: null, now });
+  }
+  const hostId = scopes.deletingHostId;
+  if (hostId === null) return;
+  for (const taskId of scopes.hostScopedIds) {
+    forgetProjectMainChat({ taskId, chatId: null, hostId, now });
+  }
 }
 
 /**

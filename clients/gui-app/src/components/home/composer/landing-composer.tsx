@@ -130,7 +130,9 @@ import { useProjectTaskDefaults } from "@/components/home/composer/use-project-t
 import {
   landingDraftAgentMemoryWrites,
   landingDraftLastUsedSettings,
+  moveLandingDraftFolders,
   noteProjectDraftPick,
+  restoreLandingDraftFolders,
   settleProjectDefaults,
 } from "@/stores/projects/landing-project-store";
 import {
@@ -2153,7 +2155,7 @@ function ComputerLandingComposer(
         .getState()
         .drafts.find((entry) => entry.id === id);
       if (draft === undefined || !isOpenLandingDraft(draft)) return false;
-      useLandingDraftStore.getState().restoreDraftWorkspaceForHost(id, hostId);
+      moveLandingDraftFolders(id, hostId);
       const { drafts } = useLandingDraftStore.getState();
       // Not the person's edit: it would fork a draft of another computer, and
       // the send would end with nothing said.
@@ -2364,9 +2366,7 @@ function ComputerLandingComposer(
     }
     // Keep the workspace aligned with the caller's captured placement, which
     // supplied the settings above, before accepting a submit.
-    useLandingDraftStore
-      .getState()
-      .restoreDraftWorkspaceForHost(createdDraftId, activeHostId);
+    restoreLandingDraftFolders(createdDraftId, activeHostId);
     createdUnboundDraftIdRef.current = createdDraftId;
     // The workspace picker's staging key is keyed by this draft id
     // (`{surface:"landing", draftId}`), so minting it here flips that key

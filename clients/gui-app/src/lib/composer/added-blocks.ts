@@ -11,6 +11,10 @@ import {
   parseLeadingSlashCommand,
 } from "@/lib/composer/tiptap-json-content";
 import {
+  isMainChatRoleBlock,
+  MAIN_CHAT_ROLE_LABEL,
+} from "@/lib/projects/main-chat-role";
+import {
   isTaskInstructionsBlock,
   TASK_INSTRUCTIONS_LABEL,
 } from "@/lib/composer/task-instructions-block";
@@ -18,8 +22,16 @@ import {
   projectContextFoldLabel,
   projectNameInContextBlock,
 } from "@/lib/projects/project-context-block";
+import {
+  isStartedTaskBlock,
+  STARTED_TASK_LABEL,
+} from "@/lib/projects/started-task-block";
 
-type AddedBlockKind = "project-context" | "task-instructions";
+type AddedBlockKind =
+  | "project-context"
+  | "started-task"
+  | "task-instructions"
+  | "main-chat-role";
 
 export interface AddedBlock {
   readonly kind: AddedBlockKind;
@@ -30,6 +42,8 @@ export interface AddedBlock {
 
 interface KnownBlock {
   readonly kind: AddedBlockKind;
+  /** The name of the tags around it. */
+  readonly tag: string;
   /** The fold label of `text` read as this kind, or `null` when it is not one. */
   readonly label: (text: string) => string | null;
 }
@@ -41,17 +55,35 @@ interface KnownBlock {
 const KNOWN_BLOCKS: ReadonlyArray<KnownBlock> = [
   {
     kind: "project-context",
+    tag: "project-context",
     label: (text) => {
       const name = projectNameInContextBlock(text);
       return name === null ? null : projectContextFoldLabel(name);
     },
   },
   {
+    kind: "started-task",
+    tag: "traycer-started-task",
+    label: (text) => (isStartedTaskBlock(text) ? STARTED_TASK_LABEL : null),
+  },
+  {
     kind: "task-instructions",
+    tag: "task-instructions",
     label: (text) =>
       isTaskInstructionsBlock(text) ? TASK_INSTRUCTIONS_LABEL : null,
   },
+  {
+    kind: "main-chat-role",
+    tag: "traycer-main-chat",
+    label: (text) => (isMainChatRoleBlock(text) ? MAIN_CHAT_ROLE_LABEL : null),
+  },
 ];
+
+/** The `<` that starts any block's tag, opening or closing. */
+const ANY_TAG_START = new RegExp(
+  `<(?=/?(?:${KNOWN_BLOCKS.map((known) => known.tag).join("|")}))`,
+  "gi",
+);
 
 interface AddedBlocksSplit {
   readonly blocks: ReadonlyArray<AddedBlock>;
@@ -121,6 +153,24 @@ export function withAddedBlocks(
   };
 }
 
+/**
+ * A message of `blocks` and then `text`, which an agent wrote rather than the
+ * person. It stays plain text: no tag in it can end or imitate a block, and it
+ * holds no mention. `blocks` must name at least one, so the text never opens
+ * the message, where it could be read as a command.
+ */
+export function addedBlocksThenPlainText(
+  blocks: ReadonlyArray<string | null>,
+  text: string,
+): JsonContent {
+  const led = withAddedBlocks({ type: "doc", content: [] }, blocks);
+  const plain = text.replace(/\r\n?/g, "\n").replace(ANY_TAG_START, "&lt;");
+  return {
+    ...led,
+    content: [...(led.content ?? []), paragraphOfLines(plain)],
+  };
+}
+
 /** A sent message as the person wrote it. */
 export function withoutAddedBlocks(content: JsonContent): JsonContent {
   return splitAddedBlocks(content).rest;
@@ -139,6 +189,43 @@ export function changingAroundAddedBlocks(
     change(split.rest),
     split.blocks.map((block) => block.text),
   );
+}
+
+export function carriesMainChatRole(content: JsonContent): boolean {
+  return splitAddedBlocks(content).blocks.some(
+    (block) => block.kind === "main-chat-role",
+  );
+}
+
+/**
+ * `content` with the main chat's role among the blocks it already has. The
+ * role is last in {@link KNOWN_BLOCKS}, so it goes after them.
+ */
+export function withMainChatRoleBlock(
+  content: JsonContent,
+  role: string,
+): JsonContent {
+  const split = splitAddedBlocks(content);
+  return withAddedBlocks(split.rest, [
+    ...split.blocks.map((block) => block.text),
+    role,
+  ]);
+}
+
+/**
+ * `content` with the main chat role `earlier` carries, if any: an edit of a
+ * message the agent has not read yet must not drop it.
+ */
+export function keepingMainChatRole(
+  content: JsonContent,
+  earlier: JsonContent,
+): JsonContent {
+  const role = splitAddedBlocks(earlier).blocks.find(
+    (block) => block.kind === "main-chat-role",
+  );
+  return role === undefined
+    ? content
+    : withMainChatRoleBlock(content, role.text);
 }
 
 /** The name of the project whose context `content` carries, or `null`. */

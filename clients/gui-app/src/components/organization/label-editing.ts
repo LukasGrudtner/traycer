@@ -96,9 +96,9 @@ export function sendLabelCommandOnPress(
   action: OrganizationCommandAction,
 ): Promise<void> {
   let started = false;
-  return sendOnPress(write, "organization.command", null, () => {
+  return sendOnPress(write, "organization.command", null, async () => {
     started = true;
-    return organization.command(action);
+    await organization.command(action);
   }).catch((error: unknown) => {
     // A command that started is toasted by the organization provider.
     if (!started && error instanceof SettingsSaveSignInEndedError)

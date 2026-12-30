@@ -66,7 +66,8 @@ export interface OrganizationContextValue {
   readonly subscribeView: (listener: () => void) => () => void;
   readonly register: (key: string, taskIds: readonly string[]) => () => void;
   readonly openDialog: (dialog: OrganizationDialog) => void;
-  readonly command: (action: OrganizationCommandAction) => Promise<void>;
+  /** Resolves with the command's id once the host has accepted it. */
+  readonly command: (action: OrganizationCommandAction) => Promise<string>;
   readonly refresh: () => Promise<void>;
 }
 export const OrganizationContext =

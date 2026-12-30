@@ -11,6 +11,11 @@ export const organizationKeys = {
       userId,
     ] as const,
   command: () => ["organization", "command"] as const,
+  taskLabelsReady: (
+    hostId: string | null,
+    userId: string | null,
+    taskId: string,
+  ) => ["organization", "task-labels-ready", hostId, userId, taskId] as const,
   /** A one-off read of what the host holds now, outside the live view. */
   read: () => ["organization", "read"] as const,
   /** A task marked done, dismissed or reopened. */

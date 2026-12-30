@@ -184,6 +184,22 @@ describe("parseTraycerNextStepsMarkdown", () => {
     ]);
   });
 
+  it("ignores tags fenced after a line that starts with inline backticks", () => {
+    const markdown = [
+      "```x``` is inline.",
+      "",
+      "```",
+      "<TRAYCER_NEXT_STEPS>",
+      "- [] Follow up",
+      "</TRAYCER_NEXT_STEPS>",
+      "```",
+    ].join("\n");
+
+    expect(parseTraycerNextStepsMarkdown(markdown, false)).toEqual([
+      { kind: "markdown", id: "markdown:0", markdown },
+    ]);
+  });
+
   it("falls back to tag-stripped markdown for blocks without prompt options", () => {
     const parts = parseTraycerNextStepsMarkdown(
       [

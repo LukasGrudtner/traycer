@@ -556,7 +556,7 @@ function Organization(props: { readonly children: ReactNode }): ReactNode {
       ...LABEL_VIEW,
       register: () => () => undefined,
       openDialog: setDialog,
-      command: () => Promise.resolve(undefined),
+      command: () => Promise.resolve("command-1"),
       refresh: () => Promise.resolve(undefined),
     }),
     [client],

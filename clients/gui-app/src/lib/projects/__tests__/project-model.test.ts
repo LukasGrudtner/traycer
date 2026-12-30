@@ -266,3 +266,66 @@ describe("parseProjectsState", () => {
     ]);
   });
 });
+
+describe("a stored project's main chat fields", () => {
+  const MAIN_CHAT = {
+    taskId: "task-0",
+    chatId: "chat-main",
+    hostId: "host-a",
+    startedAt: 7,
+  };
+
+  it("read as their defaults on a project saved without them", () => {
+    const stored = {
+      id: "a",
+      name: "A",
+      color: "#112233",
+      createdAt: 1,
+      updatedAt: 1,
+      tasks: [{ taskId: "task-0", title: "task 0", addedAt: 1 }],
+    };
+
+    const [project] = parseProjectsState({ projects: [stored] }).projects;
+
+    expect(project).toMatchObject({
+      mainChat: null,
+      startTasksAutomatically: true,
+      labelId: null,
+      tasks: [{ taskId: "task-0", startedByMainChat: false }],
+    });
+  });
+
+  it.each([
+    { name: "is not a record", mainChat: "chat-main" },
+    { name: "has no chat", mainChat: { ...MAIN_CHAT, chatId: "" } },
+    { name: "has no host", mainChat: { ...MAIN_CHAT, hostId: undefined } },
+    { name: "has no start time", mainChat: { ...MAIN_CHAT, startedAt: "7" } },
+    {
+      name: "names a task not filed in the project",
+      mainChat: { ...MAIN_CHAT, taskId: "task-elsewhere" },
+    },
+  ])("read a main chat that $name as none", ({ mainChat }) => {
+    const stored = projectFixture({ tasks: taskFixtures(1) });
+
+    const [project] = parseProjectsState({
+      projects: [{ ...stored, mainChat }],
+    }).projects;
+
+    expect(project.mainChat).toBeNull();
+    expect(project.tasks).toEqual(taskFixtures(1));
+  });
+
+  it("drop a main chat whose task an earlier project already holds", () => {
+    const projects = ["a", "b"].map((id) =>
+      projectFixture({ id, tasks: taskFixtures(1), mainChat: MAIN_CHAT }),
+    );
+
+    const parsed = parseProjectsState({ projects });
+
+    expect(parsed.projects.map((project) => project.mainChat)).toEqual([
+      MAIN_CHAT,
+      null,
+    ]);
+    expect(parsed.projects[1].tasks).toEqual([]);
+  });
+});

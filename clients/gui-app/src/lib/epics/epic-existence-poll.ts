@@ -29,6 +29,7 @@ import {
   HostRequestAbortedError,
   HostRpcError,
   isTransientHostRpcFailure,
+  type ResponseOfMethod,
 } from "@traycer-clients/shared/host-transport/host-messenger";
 import type { RpcErrorCode } from "@traycer/protocol/framework";
 import {
@@ -162,6 +163,40 @@ export function pollEpicExistence(input: {
     return Promise.resolve<EpicExistenceVerdict>("unknown");
   }
   return runPoll(client, epicId, isCurrent);
+}
+
+/**
+ * One look, with no waiting for a create still under way. `absent` here also
+ * covers the host answering that neither it nor the cloud holds a task the
+ * account can see: for a task the account asked this host to make, the same.
+ */
+export async function lookForEpic(
+  client: EpicExistenceClient,
+  epicId: string,
+): Promise<EpicExistenceVerdict> {
+  try {
+    return taskContextVerdict(
+      await client.request("epic.getTaskContexts", { taskIds: [epicId] }),
+      epicId,
+    );
+  } catch {
+    return "unknown";
+  }
+}
+
+/** {@link lookForEpic}'s reading of the host's answer. */
+export function taskContextVerdict(
+  response: ResponseOfMethod<HostRpcRegistry, "epic.getTaskContexts">,
+  epicId: string,
+): EpicExistenceVerdict {
+  // A task the host could not look up is left out of the answer.
+  if (!Object.hasOwn(response.tasks, epicId)) return "unknown";
+  const resolution = response.tasks[epicId];
+  if (isFoundTaskContext(resolution)) return "exists";
+  if (isConfirmedAbsentTaskContext(resolution)) return "absent";
+  return resolution.reason === "not-found-or-not-permitted"
+    ? "absent"
+    : "unknown";
 }
 
 async function runPoll(

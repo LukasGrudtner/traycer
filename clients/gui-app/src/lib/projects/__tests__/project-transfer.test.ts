@@ -80,6 +80,19 @@ const SOURCE = projectFixture({
   },
 });
 
+const WITH_MAIN_CHAT = {
+  ...SOURCE,
+  tasks: [{ ...taskFixtures(1)[0], startedByMainChat: true }],
+  mainChat: {
+    taskId: "task-0",
+    chatId: "chat-main",
+    hostId: "host-a",
+    startedAt: 7,
+  },
+  startTasksAutomatically: false,
+  labelId: "label-a",
+};
+
 function fileOf(value: unknown): Blob {
   return new Blob([JSON.stringify(value)]);
 }
@@ -141,6 +154,35 @@ describe("a project file", () => {
       });
     },
   );
+
+  it.each([{ includeTasks: true }, { includeTasks: false }])(
+    "never holds the main chat or the label, with the task list: $includeTasks",
+    ({ includeTasks }) => {
+      const file = serializeProjectFile(WITH_MAIN_CHAT, includeTasks);
+
+      expect(file).not.toContain("mainChat");
+      expect(file).not.toContain("chat-main");
+      expect(file).not.toContain("labelId");
+      expect(file).not.toContain("label-a");
+    },
+  );
+
+  it("imports no main chat or label a file names, and keeps who started what", async () => {
+    const file = fileOf({
+      format: "traycer-project",
+      version: 1,
+      project: WITH_MAIN_CHAT,
+    });
+
+    const imported = importedInto({ projects: [] }, await projectIn(file));
+
+    expect(imported).toMatchObject({
+      mainChat: null,
+      labelId: null,
+      startTasksAutomatically: false,
+      tasks: [{ startedByMainChat: true }],
+    });
+  });
 
   it.each([
     {

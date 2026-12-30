@@ -1,5 +1,8 @@
 import { dashboardPreviewConversation } from "@/components/chat/__tests__/dashboard-preview-conversation";
-import { PLAIN_FIND_RENDERING } from "@/components/chat/__tests__/chat-find-rendering-fixture";
+import {
+  drawnMarkdownText,
+  PLAIN_FIND_RENDERING,
+} from "@/components/chat/__tests__/chat-find-rendering-fixture";
 import { answerRow } from "@/components/chat/__tests__/request-answer-fixtures";
 import {
   questionInput,
@@ -29,6 +32,7 @@ import {
   deriveActivityGroupRenderId,
   deriveInterviewCollapsibleKey,
   derivePromotedSubagentRenderId,
+  deriveStartBriefCollapsibleKey,
   deriveSubagentCollapsibleKey,
 } from "@/components/chat/chat-collapsible-key";
 import { sandboxSetupProposalStamp } from "@traycer/protocol/host/__tests__/__fixtures__/sandbox-setup";
@@ -2463,6 +2467,52 @@ function startedCommand(id: string, parentId: string | null): ToolSegment {
     parentId,
   };
 }
+
+describe("chat find projection of a start block", () => {
+  const BLOCK = [
+    "<TRAYCER_START_TASK>",
+    "title: Fix dates",
+    "branch: fix/dates",
+    "",
+    "Read them day first.",
+    "</TRAYCER_START_TASK>",
+  ].join("\n");
+
+  function unitOf(mainChat: boolean, parentId: string | undefined) {
+    const text: TextSegment = {
+      id: "text-1",
+      kind: "text",
+      markdown: BLOCK,
+      isStreaming: false,
+      ...(parentId === undefined ? {} : { parentId }),
+    };
+    return buildChatFindRows(
+      [{ ...makeMessage(1, "assistant"), segments: [text] }],
+      TILE_INSTANCE_ID,
+      new Set(),
+      { ...PLAIN_FIND_RENDERING, mainChat },
+    )[0].units[0];
+  }
+
+  it("gives a main chat's reply as the card's title and brief, behind the brief's fold", () => {
+    const unit = unitOf(true, undefined);
+
+    expect(unit.text).toBe("Fix dates\nRead them day first.");
+    expect(unit.owningChain).toEqual([
+      deriveStartBriefCollapsibleKey(TILE_INSTANCE_ID, "text-1", "start:0"),
+    ]);
+  });
+
+  it.each([
+    { where: "outside a main chat", mainChat: false, parentId: undefined },
+    { where: "in a subagent's text", mainChat: true, parentId: "subagent-1" },
+  ])("keeps the block as raw text $where", ({ mainChat, parentId }) => {
+    const unit = unitOf(mainChat, parentId);
+
+    expect(unit.text).toBe(drawnMarkdownText(BLOCK));
+    expect(unit.owningChain).toEqual([]);
+  });
+});
 
 function interviewSegment(
   id: string,

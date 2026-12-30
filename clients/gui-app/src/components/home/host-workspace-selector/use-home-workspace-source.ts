@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  use,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   captureRestoredFolderSeedLifetime,
@@ -21,6 +28,8 @@ import {
   useLandingDraftStore,
   type LandingDraftWorkspaceSnapshot,
 } from "@/stores/home/landing-draft-store";
+import { LandingDraftKeyContext } from "@/components/home/composer/landing-draft-key-context";
+import { noteProjectFolderListPick } from "@/stores/projects/landing-project-store";
 import { useNewConversationModalStore } from "@/stores/epics/new-conversation-modal-store";
 import {
   applyWorktreeStagingWrite,
@@ -83,6 +92,8 @@ export function useHomeWorkspaceSource(
     | undefined,
 ): HomeWorkspaceSource {
   const draftId = stagingKey.surface === "landing" ? stagingKey.draftId : null;
+  // Set on a start page only, where it also names a page with no draft yet.
+  const landingDraftKey = use(LandingDraftKeyContext);
   const modalEpicId =
     stagingKey.surface === "new-conversation" ? stagingKey.epicId : null;
   const draftWorkspace = useLandingDraftStore(
@@ -265,6 +276,7 @@ export function useHomeWorkspaceSource(
       primaryWorkspacePath,
       addResolvedFolders: (folders) => {
         if (!canEdit()) return;
+        noteProjectFolderListPick(landingDraftKey);
         // The 50-folder cap can evict a SECONDARY folder as a side effect of
         // an add; an evicted folder disappears from rows/persistence but its
         // staged intent entry (if any) would otherwise survive and still
@@ -321,6 +333,7 @@ export function useHomeWorkspaceSource(
           beforePrimaryPath,
         );
         unstageStoreEntry(stagingKey, folderPath);
+        noteProjectFolderListPick(landingDraftKey);
         if (modalEpicId !== null) {
           removeModalFolder(modalEpicId, modalSeedWorkspace, folderPath);
         } else {
@@ -416,6 +429,7 @@ export function useHomeWorkspaceSource(
     folders,
     globalFolders,
     hostId,
+    landingDraftKey,
     modalEpicId,
     modalSeedWorkspace,
     primaryPath,

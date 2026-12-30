@@ -8,6 +8,15 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+  type RouterHistory,
+} from "@tanstack/react-router";
 import { userEvent, type UserEvent } from "@testing-library/user-event";
 import {
   ProjectsRailTile,
@@ -26,6 +35,7 @@ import { useProjectSurfaceStore } from "@/stores/projects/project-surface-store"
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import { tabItemId } from "@/stores/tabs/layout";
 import { useTabsStore } from "@/stores/tabs/store";
+import { __resetTabNavigationControllerForTesting } from "@/lib/tab-navigation";
 
 const ALPHA = projectFixture({
   id: "alpha",
@@ -93,7 +103,38 @@ async function pickNewProject(
   );
 }
 
+/** The section under a router, for what navigates. */
+function renderSection(): RouterHistory {
+  const queryClient = new QueryClient();
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={queryClient}>
+        <ProjectsSection />
+      </QueryClientProvider>
+    ),
+  });
+  const history = createMemoryHistory({ initialEntries: ["/"] });
+  render(
+    <RouterProvider
+      router={createRouter({
+        routeTree: rootRoute.addChildren(
+          ["/", "/epics/$epicId", "/epics/$epicId/$tabId"].map((path) =>
+            createRoute({
+              getParentRoute: () => rootRoute,
+              path,
+              component: () => null,
+            }),
+          ),
+        ),
+        history,
+      })}
+    />,
+  );
+  return history;
+}
+
 function resetStores(): void {
+  __resetTabNavigationControllerForTesting();
   useProjectsStore.setState({ projects: [] });
   useProjectSurfaceStore.setState({
     page: null,
@@ -360,6 +401,46 @@ describe("the strip's Projects section", () => {
 
     expect(useSideTabStripStore.getState().projectsFolded).toBe(true);
     expect(rowTexts()).toEqual([]);
+  });
+});
+
+describe("a project menu's Open main chat", () => {
+  it("is not offered while the project has no main chat", () => {
+    seed([ALPHA]);
+    render(<ProjectsSection />);
+
+    openMenu("Alpha");
+
+    expect(screen.getByRole("menuitem", { name: "Open" })).toBeTruthy();
+    expect(
+      screen.queryByRole("menuitem", { name: "Open main chat" }),
+    ).toBeNull();
+  });
+
+  it("opens the main chat's task, closing the project page", async () => {
+    seed([
+      {
+        ...ALPHA,
+        mainChat: {
+          taskId: "task-1",
+          chatId: "chat-main",
+          hostId: "host-a",
+          startedAt: 1,
+        },
+      },
+    ]);
+    useProjectSurfaceStore.getState().openProjectPage("alpha", "tasks");
+    const history = renderSection();
+    await screen.findByRole("region", { name: "Projects" });
+
+    openMenu("Alpha");
+    chooseFromMenu("Open main chat");
+
+    await waitFor(() => {
+      expect(history.location.pathname).toMatch(/^\/epics\/task-1\//);
+    });
+    expect(history.location.search).toContain("chat-main");
+    expect(useProjectSurfaceStore.getState().page).toBeNull();
   });
 });
 

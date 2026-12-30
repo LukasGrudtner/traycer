@@ -7,7 +7,7 @@ import {
 } from "./drawn-markdown";
 import { PARAGRAPH_TAGS } from "./paragraph-tags";
 import { TRAYCER_MERMAID_TAG, TRAYCER_WIREFRAME_TAG } from "./plugins/const";
-import { parseTraycerNextStepsMarkdown } from "./traycer-next-steps";
+import { parseTraycerReplyMarkdown } from "./traycer-start-task";
 
 /**
  * A reply's paragraphs, projected from its markdown for a row that does not
@@ -17,25 +17,32 @@ import { parseTraycerNextStepsMarkdown } from "./traycer-next-steps";
  * (`spokenParagraphsFromRenderedReply`).
  *
  * It follows the render step by step so the two agree: `TextSegment` splits
- * next-step blocks out with `parseTraycerNextStepsMarkdown` and shows their
- * prose and option labels; each markdown part is parsed as it is drawn
- * (`drawn-markdown.ts`); an agent or role reference reads the chip's label, or
- * the id as written when it resolves to nothing. Code blocks, diagrams and
- * images are not read; raw HTML reads whatever the sanitized render keeps, and
- * a closed `<details>` only its summary.
+ * blocks out with `parseTraycerReplyMarkdown`, shows a next-step block's prose
+ * and option labels, and a start block as its card, which reads as its title;
+ * each markdown part is parsed as it is drawn (`drawn-markdown.ts`); an agent
+ * or role reference reads the chip's label, or the id as written when it
+ * resolves to nothing. Code blocks, diagrams and images are not read; raw HTML
+ * reads whatever the sanitized render keeps, and a closed `<details>` only its
+ * summary.
  */
 export function spokenParagraphsFromReplyMarkdown(
   markdowns: ReadonlyArray<string>,
   resolveAgentLabel: AgentLabelResolver,
+  readStartTasks: boolean,
 ): string[] {
   return markdowns.flatMap((markdown) =>
-    parseTraycerNextStepsMarkdown(markdown, false).flatMap((part) =>
-      part.kind === "markdown"
-        ? spokenMarkdown(part.markdown, resolveAgentLabel)
-        : [
-            ...spokenMarkdown(part.prose, resolveAgentLabel),
-            ...part.options.map((option) => option.prompt),
-          ],
+    parseTraycerReplyMarkdown(markdown, false, readStartTasks).flatMap(
+      (part) => {
+        if (part.kind === "markdown") {
+          return spokenMarkdown(part.markdown, resolveAgentLabel);
+        }
+        if (part.kind === "start_task") return [part.task.title];
+        if (part.kind === "start_task_writing") return [part.title];
+        return [
+          ...spokenMarkdown(part.prose, resolveAgentLabel),
+          ...part.options.map((option) => option.prompt),
+        ];
+      },
     ),
   );
 }

@@ -108,6 +108,13 @@ const ACTIVITY_PATHS_ALLOWLIST: readonly CountedAllowlistEntry[] = [
     reason:
       "the Sweep dialog's cached first read and forced proof (one shared request helper), cached under hostQueryKeys.sweepWorktreeCandidates - deliberately OUTSIDE the worktree.listAllForHost method scope, so it is not a multi-path key under that scope at all",
   },
+  {
+    file: "lib/worktree/done-worktree-proof.ts",
+    initializer: "[...paths]",
+    expectedCount: 1,
+    reason:
+      "a done task's act-time forced proof before deleting, cached under hostQueryKeys.doneWorktreeProof - outside the worktree.listAllForHost method scope",
+  },
 ];
 
 /**
@@ -150,6 +157,13 @@ const INCLUDE_ACTIVITY_ALLOWLIST: readonly CountedAllowlistEntry[] = [
     expectedCount: 1,
     reason:
       "the shorthand `{ includeActivity, ... }` in the perf telemetry payload logPerfEvent sends - not a request at all",
+  },
+  {
+    file: "lib/worktree/done-worktree-proof.ts",
+    initializer: "true",
+    expectedCount: 1,
+    reason:
+      "a done task's act-time forced proof - selection-mode, own key, outside the listAllForHost method scope",
   },
 ];
 

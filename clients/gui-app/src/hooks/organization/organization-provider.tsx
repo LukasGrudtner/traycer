@@ -514,8 +514,11 @@ export function OrganizationProvider({
     [mutateAsync, client, userId, hostId],
   );
   const command = useCallback(
-    (action: OrganizationCommandAction): Promise<void> =>
-      sendCommand({ commandId: crypto.randomUUID(), action }),
+    async (action: OrganizationCommandAction): Promise<string> => {
+      const commandId = crypto.randomUUID();
+      await sendCommand({ commandId, action });
+      return commandId;
+    },
     [sendCommand],
   );
   const saveBotOrder = useCallback(

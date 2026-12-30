@@ -12,7 +12,7 @@ import {
 const PROJECT_CONTEXT_FILE_NAME = "project-context.md";
 const PROJECT_CONTEXT_MAX_BYTES = 200 * 1024;
 
-interface ProjectContextFile {
+export interface ProjectContextFile {
   readonly fileName: string;
   readonly text: string;
 }

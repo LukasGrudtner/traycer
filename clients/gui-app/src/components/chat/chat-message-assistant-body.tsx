@@ -186,7 +186,8 @@ import { ReasoningSegment } from "./segments/reasoning-segment";
 import { SandboxGroupSegment } from "./segments/sandbox-group-segment";
 import { SkillsLine } from "./segments/skills-line";
 import { SubagentSegment } from "./segments/subagent-segment";
-import { TextSegment } from "./segments/text-segment";
+import { ReplyTextSegment, TextSegment } from "./segments/text-segment";
+import { useMainChatProject } from "@/hooks/projects/use-main-chat-project";
 import { TodoSegment } from "./segments/todo-segment";
 import { ToolSegment } from "./segments/tool-segment";
 import { distinctRenderKeys } from "./segment-render-keys";
@@ -1170,12 +1171,13 @@ function CourierTextBubble({
                   waiting={null}
                 >
                   {quote === null ? null : <CourierBubbleQuote quote={quote} />}
-                  <TextSegment
+                  <ReplyTextSegment
                     findUnitId={chatFindSegmentUnitId(id)}
                     markdown={segment.markdown}
                     isStreaming={segment.isStreaming}
                     nextStepActions={nextStepActions}
                     imageContext={segment.assistantImageContext}
+                    startTaskBlockId={segment.id}
                   />
                   <ConnectorPostFiles
                     blockId={segment.id}
@@ -1727,13 +1729,15 @@ function BoundaryReplyReadAloudButton({
   segments: ReadonlyArray<MessageSegment>;
 }) {
   const readChipLabels = useReferenceChipLabels();
+  const mainChat = useMainChatProject() !== null;
   const readParagraphs = useCallback(
     () =>
       spokenParagraphsFromReplyMarkdown(
         collectAssistantReplyMarkdowns(segments),
         readChipLabels().ofReference,
+        mainChat,
       ),
-    [readChipLabels, segments],
+    [mainChat, readChipLabels, segments],
   );
   return <ReadAloudButton readParagraphs={readParagraphs} />;
 }
@@ -2130,7 +2134,7 @@ function RunElapsedTimer({
   );
 }
 
-interface AssistantSegmentProps {
+export interface AssistantSegmentProps {
   id: string;
   segment: MessageSegment;
   backgroundToolBlockIds: ReadonlySet<string>;
@@ -2282,12 +2286,15 @@ export function AssistantSegment({
       }
       return (
         <>
-          <TextSegment
+          <ReplyTextSegment
             findUnitId={findUnitId}
             markdown={segment.markdown}
             isStreaming={segment.isStreaming}
             nextStepActions={nextStepActions}
             imageContext={segment.assistantImageContext}
+            startTaskBlockId={
+              segment.parentId === undefined ? segment.id : null
+            }
           />
           {segment.externalReply === undefined ? null : (
             <ExternalReplyStatus status={segment.externalReply.status} />

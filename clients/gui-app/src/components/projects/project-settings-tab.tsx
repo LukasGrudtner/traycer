@@ -6,8 +6,10 @@ import {
 import { ProjectDraftActions } from "@/components/projects/project-draft-actions";
 import { ProjectExportControl } from "@/components/projects/project-export-control";
 import { ProjectFields } from "@/components/projects/project-fields";
+import { ProjectMainChatSettings } from "@/components/projects/project-main-chat-settings";
 import { ProjectTaskDefaultsGroup } from "@/components/projects/project-task-defaults-group";
 import { Button } from "@/components/ui/button";
+import { useProjectLabelRename } from "@/hooks/projects/use-project-label-rename";
 import {
   normalizeProjectName,
   type Project,
@@ -26,6 +28,7 @@ export function ProjectSettingsTab(props: {
   const openDeleteProject = useProjectSurfaceStore(
     (state) => state.openDeleteProject,
   );
+  const renameLabel = useProjectLabelRename();
   const values = draft?.kind === "settings" ? draft : project;
 
   return (
@@ -53,12 +56,15 @@ export function ProjectSettingsTab(props: {
               description: values.description.trim(),
               now: Date.now(),
             });
-            if (saved) props.onDraftChange(null);
+            if (!saved) return;
+            renameLabel(project);
+            props.onDraftChange(null);
           }}
           onDiscard={() => props.onDraftChange(null)}
         />
       )}
       <ProjectTaskDefaultsGroup project={project} />
+      <ProjectMainChatSettings project={project} />
       <div className="flex flex-wrap gap-2 border-t border-border/60 pt-4">
         <Button
           type="button"
