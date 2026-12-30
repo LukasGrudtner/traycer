@@ -5,6 +5,7 @@ import { setImmediate as waitImmediate } from "node:timers/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { credentialAccountHash } from "@traycer/protocol/config/credentials-wal";
+import { traycerDataRoot } from "@traycer/protocol/config/data-root";
 import { landingDraftContentFingerprint } from "@traycer-clients/shared/landing-send-operations";
 import { createDesktopPerWindowProjectionBridge } from "@/lib/windows/per-window-projection-debounce";
 import { hexHashesIn } from "../../draft-images/draft-image-store";
@@ -17,7 +18,11 @@ import { DesktopAuthSession } from "../../auth/desktop-auth-session";
 import { DesktopStateAdmissions } from "../../desktop-state/desktop-state-admissions";
 import { newPendingIndexWriteId } from "../../desktop-state/pending-index-write";
 import { PerWindowState, type PerWindowStateChange } from "../per-window-state";
-import { DesktopStateStore } from "../desktop-state-store";
+import {
+  DesktopStateStore,
+  resolveDesktopStateFilePath,
+} from "../desktop-state-store";
+import { config } from "../../../config";
 import { isRecord } from "../../browser-view/guards";
 
 // Faults at the fs boundary. Everything not overridden passes through to the
@@ -158,6 +163,43 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   await rm(tempDir, { recursive: true, force: true });
+});
+
+describe("resolveDesktopStateFilePath", () => {
+  const bakedEnvironment = config.environment;
+
+  afterEach(() => {
+    config.environment = bakedEnvironment;
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    {
+      name: "gives a dev run slot its own file",
+      environment: "dev",
+      slot: "v154",
+      segments: ["dev", "dev-runs", "v154"],
+    },
+    {
+      name: "keeps the dev file without a slot",
+      environment: "dev",
+      slot: undefined,
+      segments: ["dev"],
+    },
+    {
+      name: "ignores a slot in production",
+      environment: "production",
+      slot: "v154",
+      segments: [],
+    },
+  ])("$name", ({ environment, slot, segments }) => {
+    config.environment = environment;
+    vi.stubEnv("DEV_DESKTOP_SLOT", slot);
+
+    expect(resolveDesktopStateFilePath()).toBe(
+      join(traycerDataRoot(), ...segments, "desktop-windows.json"),
+    );
+  });
 });
 
 describe("DesktopStateStore writes", () => {
