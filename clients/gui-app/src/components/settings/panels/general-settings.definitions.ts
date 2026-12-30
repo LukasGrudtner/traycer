@@ -261,6 +261,16 @@ export const GENERAL = defineSettingsSection("general", {
     availableWhen: alwaysAvailable,
     keywords: ["delete", "remove", "confirm", "don't ask again"],
   },
+  sessionSummaries: {
+    kind: "row",
+    group: "agents",
+    search: { anchor: "general-session-summaries" },
+    label: "Write session summaries",
+    description:
+      "Sends your conversations to Claude to sum up each task's goal and your last request. Counts toward your Claude usage.",
+    availableWhen: alwaysAvailable,
+    keywords: ["summary", "goal", "last request", "claude", "privacy"],
+  },
   beta: {
     kind: "group",
     search: { anchor: "general-beta" },

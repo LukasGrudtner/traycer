@@ -332,6 +332,11 @@ export interface SettingsState {
   suggestMarkingTasksDone: boolean;
   /** Whether Tracy, a Beta feature, has its place beside the person's tasks. */
   tracyEnabled: boolean;
+  /**
+   * Has Claude write each task's goal and last request in a few words. Off, no
+   * conversation is sent and the person's own messages show.
+   */
+  sessionSummariesEnabled: boolean;
   /** Where app-rendered http(s) links open: default plus per-kind overrides. */
   linkOpen: LinkOpenSettings;
   browserSearchEngine: BrowserSearchEngine;
@@ -456,6 +461,7 @@ export interface SettingsState {
   setQuoteReplyEnabled: (value: boolean) => void;
   setSuggestMarkingTasksDone: (value: boolean) => void;
   setTracyEnabled: (value: boolean) => void;
+  setSessionSummariesEnabled: (value: boolean) => void;
   setLinkOpen: (patch: Partial<LinkOpenSettings>) => void;
   setBrowserSearchEngine: (engine: BrowserSearchEngine) => void;
   addBrowserDevOrigin: (origin: string) => void;
@@ -519,6 +525,7 @@ type PersistedSettingsState = Pick<
   | "quoteReplyEnabled"
   | "suggestMarkingTasksDone"
   | "tracyEnabled"
+  | "sessionSummariesEnabled"
   | "linkOpen"
   | "browserSearchEngine"
   | "browserDevOrigins"
@@ -613,6 +620,7 @@ function partializeSettingsState(state: SettingsState): PersistedSettingsState {
     quoteReplyEnabled: state.quoteReplyEnabled,
     suggestMarkingTasksDone: state.suggestMarkingTasksDone,
     tracyEnabled: state.tracyEnabled,
+    sessionSummariesEnabled: state.sessionSummariesEnabled,
     linkOpen: state.linkOpen,
     browserSearchEngine: state.browserSearchEngine,
     browserDevOrigins: state.browserDevOrigins,
@@ -673,6 +681,7 @@ export const useSettingsStore = create<SettingsState>()(
       quoteReplyEnabled: true,
       suggestMarkingTasksDone: true,
       tracyEnabled: false,
+      sessionSummariesEnabled: true,
       linkOpen: DEFAULT_LINK_OPEN_SETTINGS,
       browserSearchEngine: "google",
       browserDevOrigins: [],
@@ -771,6 +780,7 @@ export const useSettingsStore = create<SettingsState>()(
       setQuoteReplyEnabled: makeSetter(set, "quoteReplyEnabled"),
       setSuggestMarkingTasksDone: makeSetter(set, "suggestMarkingTasksDone"),
       setTracyEnabled: makeSetter(set, "tracyEnabled"),
+      setSessionSummariesEnabled: makeSetter(set, "sessionSummariesEnabled"),
       setBrowserSearchEngine: (browserSearchEngine) =>
         set({ browserSearchEngine }),
       setLinkOpen: (patch) => {

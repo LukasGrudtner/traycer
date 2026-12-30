@@ -111,6 +111,7 @@ import {
   invalidateBindingListingsExceptHeld,
 } from "@/lib/worktree/pending-epic-create-seeds";
 import { evictChatTabPersistenceForChat } from "@/stores/chats/chat-tab-persistence-eviction";
+import { useLastRequestStore } from "@/stores/task-bots/last-request-store";
 import {
   beginCloudChatDeletion,
   confirmCloudChatDeletion,
@@ -1746,6 +1747,9 @@ function useEpicDeleteChatMutation(
           epicId: variables.epicId,
           chatId: variables.chatId,
         });
+        useLastRequestStore
+          .getState()
+          .forgetChat(variables.epicId, variables.chatId, Date.now());
         // A chat deleted before any real record retired its stand-in would
         // otherwise stay on screen forever. Absence is precisely what
         // `applyChatRecords` PRESERVES a pending creation through - that is the

@@ -138,9 +138,21 @@ for (const form of [
     }) => {
       await page.setViewportSize({
         width: form.name === "desktop" ? 1280 : 390,
-        height: form.name === "desktop" ? 236 : 245,
+        height: form.name === "desktop" ? 272 : 245,
       });
       await open(page, `?pending=all&unread=1${form.suffix}`);
+      // The desktop column draws the Session summary section above Bots. Folded,
+      // its header is 36px of the window, which leaves Bots a panel just short
+      // enough for the button to lie over the row. The phone drawer gives the
+      // summary a tab of its own.
+      if (form.name === "desktop") {
+        const summary = page
+          .getByTestId("epic-left-panel-section-summary")
+          .locator("button[aria-expanded]")
+          .first();
+        await summary.click();
+        await expect(summary).toHaveAttribute("aria-expanded", "false");
+      }
       const button = page.getByRole("button", {
         name: /^↓ \d+ need attention$/,
       });

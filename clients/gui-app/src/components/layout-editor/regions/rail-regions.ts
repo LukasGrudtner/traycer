@@ -61,6 +61,11 @@ function railRegionBase<K extends RailRegionId>(
   };
 }
 
+export const RAIL_SUMMARY_REGION: LayoutRegion<"railSummary"> = {
+  id: "railSummary",
+  ...railRegionBase("railSummary", ["summary", "request", "recap"], null),
+};
+
 export const RAIL_BOTS_REGION: LayoutRegion<"railBots"> = {
   id: "railBots",
   ...railRegionBase("railBots", ["bots", "assistants", "teammates"], null),

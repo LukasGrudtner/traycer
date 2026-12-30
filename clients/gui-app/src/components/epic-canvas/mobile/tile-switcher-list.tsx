@@ -310,8 +310,9 @@ function SwitcherCategoryBody(props: SwitcherCategoryBodyProps) {
           />
         </Suspense>
       );
-    // The task panel's own view: the sheet does not list it
-    // (`switcherCategories`), so it never draws it.
+    // The task panel's own views: the sheet does not list them
+    // (`listedInSheet`), so it never draws them.
+    case "summary":
     case "bots":
       return null;
   }

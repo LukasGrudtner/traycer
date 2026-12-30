@@ -102,7 +102,7 @@ function unstackShippedPair(): void {
   const { arrangement } = useLayoutStore.getState();
   const withoutBotsStack = unstackRail(
     arrangement,
-    "stack:railBots+railArtifacts",
+    "stack:railSummary+railBots+railArtifacts",
   );
   useLayoutStore
     .getState()
@@ -127,7 +127,7 @@ function hidePanel(railRegion: "railBrowsers"): void {
 }
 
 describe("the sample sidebar's icon rail", () => {
-  it("draws the Bots stack first, with no Threads tile", () => {
+  it("draws the Session summary stack first, with no Threads tile", () => {
     useLayoutStore.setState({ ...DEFAULT_LAYOUT_SNAPSHOT });
     render(<SampleWorkspaceSidebar />);
 
@@ -138,7 +138,9 @@ describe("the sample sidebar's icon rail", () => {
     const stacks = screen.getAllByTestId("epic-rail-stack");
     expect(stacks).toHaveLength(2);
     expect(
-      screen.getByRole("button", { name: "Bots · Artifacts" }),
+      screen.getByRole("button", {
+        name: "Session summary · Bots · Artifacts",
+      }),
     ).not.toBeNull();
     expect(nodes.map((node) => node.getAttribute("aria-label"))).not.toContain(
       "Threads",
