@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import {
   FailedIcon,
   NeedsYouDot,
@@ -8,7 +8,7 @@ import {
   needsYouAsk,
   panelTimeLabel,
 } from "@/components/task-bots/task-panel/task-thread-state";
-import { useSampledNow } from "@/lib/relative-time";
+import { sampledMinuteNow, subscribeMinuteClock } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import type {
   LastRequest,
@@ -141,6 +141,15 @@ function TextRow(props: {
   );
 }
 
+/**
+ * When a request was written. The row is woken only when these words change, so
+ * a task screen that is hidden does no work as the clock ticks.
+ */
+function useRequestTimeLabel(at: number): string {
+  const read = (): string => panelTimeLabel(at, sampledMinuteNow());
+  return useSyncExternalStore(subscribeMinuteClock, read, read);
+}
+
 function RequestRow(props: {
   readonly label: "Goal" | "Your last request";
   readonly clamp: string;
@@ -151,7 +160,7 @@ function RequestRow(props: {
   readonly onOpen: (request: LastRequest) => void;
 }): ReactNode {
   const { request, text } = props;
-  const now = useSampledNow();
+  const timeLabel = useRequestTimeLabel(request.at);
   return (
     <button
       type="button"
@@ -166,9 +175,7 @@ function RequestRow(props: {
     >
       <span className="flex w-full min-w-0 items-baseline justify-between gap-2 text-ui-xs text-muted-foreground">
         <span className="truncate">{props.label}</span>
-        <span className="shrink-0 tabular-nums">
-          {panelTimeLabel(request.at, now)}
-        </span>
+        <span className="shrink-0 tabular-nums">{timeLabel}</span>
       </span>
       {text.length === 0 ? (
         <span className="text-ui-sm text-muted-foreground">

@@ -134,15 +134,20 @@ declare global {
 }
 
 /**
- * `?stack=terminals`: Terminals joins Bots and Artifacts in their one stack,
+ * `?stack=terminals`: Terminals joins Session summary, Bots and Artifacts in their one stack,
  * a rail the person arranged, not the shipped one (Terminals alone).
  */
 export function stackTerminalsUnderBots(): void {
-  const stack = railStackId(["railBots", "railArtifacts", "railTerminals"]);
+  const stack = railStackId([
+    "railSummary",
+    "railBots",
+    "railArtifacts",
+    "railTerminals",
+  ]);
   applyRail(
     DEFAULT_RAIL.map((entry) =>
       entry.kind === "stack" &&
-      entry.id === railStackId(["railBots", "railArtifacts"])
+      entry.id === railStackId(["railSummary", "railBots", "railArtifacts"])
         ? { ...entry, id: stack }
         : entry,
     ),
