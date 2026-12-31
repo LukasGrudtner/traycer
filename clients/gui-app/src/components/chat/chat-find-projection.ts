@@ -376,9 +376,10 @@ function replyPartsSearchText(
 }
 
 /**
- * A main chat's own reply, whose start blocks paint as cards. `null` for every
- * other item. A match opens the folded briefs of its segment, so that one in a
- * brief can be shown.
+ * A main chat's own reply, whose start blocks paint as cards: its text, or in
+ * the Detailed view the message it sent the person. `null` for every other
+ * item. A match opens the folded briefs of its segment, so that one in a brief
+ * can be shown.
  */
 function startTaskSearchUnits(
   item: ChatActivityTimelineItem,
@@ -386,35 +387,77 @@ function startTaskSearchUnits(
 ): ReadonlyArray<ChatFindUnit> | null {
   if (!rendering.mainChat || item.kind !== "segment") return null;
   const { segment } = item;
-  if (
-    segment.kind !== "text" ||
-    segment.parentId !== undefined ||
-    segment.browserSession !== undefined
-  ) {
-    return null;
+  if (segment.kind === "text") {
+    if (
+      segment.parentId !== undefined ||
+      segment.browserSession !== undefined
+    ) {
+      return null;
+    }
+    return compactUnits([
+      startTaskReplyUnit(
+        {
+          segmentId: segment.id,
+          unitId: chatFindSegmentUnitId(segment.id),
+          markdown: segment.markdown,
+          isStreaming: segment.isStreaming,
+        },
+        rendering,
+      ),
+    ]);
   }
+  if (segment.kind !== "tool" || segment.parentId !== null) return null;
+  const message = personMessageOf(segment);
+  if (message?.reached !== true) return null;
+  return compactUnits([
+    startTaskReplyUnit(
+      {
+        segmentId: segment.id,
+        unitId: chatFindA2ASendBodyUnitId(segment.id),
+        markdown: message.text,
+        isStreaming: segment.isStreaming,
+      },
+      rendering,
+    ),
+    nextStepsSearchUnit(segment, []),
+    connectorLineSearchUnit(
+      segment.id,
+      drawnConnectorLine(segment.connectorLine),
+      rendering,
+      [],
+    ),
+  ]);
+}
+
+function startTaskReplyUnit(
+  reply: {
+    readonly segmentId: string;
+    readonly unitId: string;
+    readonly markdown: string;
+    readonly isStreaming: boolean;
+  },
+  rendering: ChatFindReading,
+): ChatFindUnit | null {
   const parts = parseTraycerReplyMarkdown(
-    segment.markdown,
-    segment.isStreaming,
+    reply.markdown,
+    reply.isStreaming,
     true,
   );
-  return compactUnits([
-    chatFindUnit({
-      unitId: chatFindSegmentUnitId(segment.id),
-      text: replyPartsSearchText(parts, rendering).join("\n"),
-      owningChain: parts.flatMap((part) =>
-        part.kind === "start_task"
-          ? [
-              deriveStartBriefCollapsibleKey(
-                rendering.tileInstanceId,
-                segment.id,
-                part.id,
-              ),
-            ]
-          : [],
-      ),
-    }),
-  ]);
+  return chatFindUnit({
+    unitId: reply.unitId,
+    text: replyPartsSearchText(parts, rendering).join("\n"),
+    owningChain: parts.flatMap((part) =>
+      part.kind === "start_task"
+        ? [
+            deriveStartBriefCollapsibleKey(
+              rendering.tileInstanceId,
+              reply.segmentId,
+              part.id,
+            ),
+          ]
+        : [],
+    ),
+  });
 }
 
 /** The steps `ReplyNextSteps` draws under a bot's message to the person. */

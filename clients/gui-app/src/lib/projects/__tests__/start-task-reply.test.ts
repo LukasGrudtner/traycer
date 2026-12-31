@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   startTaskReplyOfTurn,
+  startTaskRequestAt,
   startTaskReplyWithBlock,
   type ChatMessage,
 } from "@/lib/projects/start-task-reply";
@@ -86,13 +87,85 @@ describe("start blocks of a reply", () => {
     ).toBe("traycer_reply:1");
   });
 
-  it("asks once for a block written both as text and as a message", () => {
-    expect(
-      titles([
-        textBlock("text-1", startBlock("sent")),
+  it.each([
+    {
+      where: "as text and as a message",
+      blocks: [
+        textBlock("text-1", startBlock("same")),
+        sentBlock("traycer_reply:1", startBlock("same"), {}),
+      ],
+      kept: "traycer_reply:1",
+      copy: "text-1",
+    },
+    {
+      where: "in two messages",
+      blocks: [
+        sentBlock("traycer_reply:1", startBlock("same"), {}),
+        sentBlock("traycer_reply:2", startBlock("same"), {}),
+      ],
+      kept: "traycer_reply:1",
+      copy: "traycer_reply:2",
+    },
+  ])("asks once for a task written $where", ({ blocks, kept, copy }) => {
+    const reply = startTaskReplyOfTurn(replyWith(blocks), TURN_ID);
+    if (reply === null) throw new Error("expected a reply");
+
+    expect(reply.requests).toHaveLength(1);
+    expect(reply.requests[0]).toMatchObject({
+      textBlockId: kept,
+      blockIndex: 0,
+    });
+    expect(startTaskRequestAt(reply, copy, "start:0")).toBe(reply.requests[0]);
+    expect(startTaskRequestAt(reply, kept, "start:0")).toBe(reply.requests[0]);
+  });
+
+  it("numbers what was sent before the reply's own text", () => {
+    const reply = startTaskReplyOfTurn(
+      replyWith([
+        textBlock("text-1", startBlock("written")),
         sentBlock("traycer_reply:1", startBlock("sent"), {}),
       ]),
-    ).toEqual(["sent"]);
+      TURN_ID,
+    );
+
+    expect(
+      reply?.requests.map((request) => [
+        request.task.title,
+        request.blockIndex,
+      ]),
+    ).toEqual([
+      ["sent", 0],
+      ["written", 1],
+    ]);
+  });
+
+  it("keeps two identical blocks of one message as two requests", () => {
+    const twice = `${startBlock("same")}\n\n${startBlock("same")}`;
+
+    expect(titles([sentBlock("traycer_reply:1", twice, {})])).toEqual([
+      "same",
+      "same",
+    ]);
+  });
+
+  it("numbers a reply with only text across its text blocks in order", () => {
+    const reply = startTaskReplyOfTurn(
+      replyWith([
+        textBlock("text-1", startBlock("first")),
+        textBlock("text-2", startBlock("second")),
+      ]),
+      TURN_ID,
+    );
+
+    expect(
+      reply?.requests.map((request) => [
+        request.textBlockId,
+        request.blockIndex,
+      ]),
+    ).toEqual([
+      ["text-1", 0],
+      ["text-2", 1],
+    ]);
   });
 
   it("still reads the reply's own text when the message has no block", () => {

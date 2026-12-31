@@ -25,6 +25,7 @@ import { projectTaskStartId } from "@/lib/projects/start-project-task";
 import {
   mainChatRunSettings,
   projectTaskDetails,
+  startTaskRequestAt,
   startTaskReplyWithBlock,
   type StartTaskReply,
 } from "@/lib/projects/start-task-reply";
@@ -111,10 +112,8 @@ function CardOfSession(
     () => startTaskReplyWithBlock(messages, blockId),
     [messages, blockId],
   );
-  const request = reply?.requests.find(
-    (candidate) =>
-      candidate.textBlockId === blockId && candidate.partId === partId,
-  );
+  const request =
+    reply === null ? undefined : startTaskRequestAt(reply, blockId, partId);
   const chat = {
     messages,
     activeTurn,

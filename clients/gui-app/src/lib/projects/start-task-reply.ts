@@ -21,6 +21,8 @@ export interface StartTaskReply {
   readonly messageId: string;
   readonly records: ReadonlyArray<AssistantChatMessage>;
   readonly requests: ReadonlyArray<TraycerReplyStartTask>;
+  /** The request a repeated start block stands for, by where it is written. */
+  readonly repeats: ReadonlyMap<string, TraycerReplyStartTask>;
 }
 
 export function startTaskReplyOfTurn(
@@ -37,17 +39,55 @@ export function startTaskReplyOfTurn(
     .flatMap((record) => record.blocks)
     .filter((block) => (block.parentBlockId ?? null) === null);
   // A bot answers the person through a tool call, not in its own text. What
-  // was sent wins, so a block written in both places is asked for once.
-  const sent = readTraycerReplyStartTasks(blocks.flatMap(sentToPerson));
-  return {
-    turnKey,
-    messageId: last.messageId,
-    records,
-    requests:
-      sent.length > 0
-        ? sent
-        : readTraycerReplyStartTasks(blocks.flatMap(ownText)),
-  };
+  // was sent is read first, so a text copy never takes its place or number.
+  const { requests, repeats } = askedOnce(
+    readTraycerReplyStartTasks([
+      ...blocks.flatMap(sentToPerson),
+      ...blocks.flatMap(ownText),
+    ]),
+  );
+  return { turnKey, messageId: last.messageId, records, requests, repeats };
+}
+
+function blockPartKey(textBlockId: string, partId: string): string {
+  return `${textBlockId}:${partId}`;
+}
+
+/** The same task written again in another block of the reply is one request. */
+function askedOnce(
+  all: ReadonlyArray<TraycerReplyStartTask>,
+): Pick<StartTaskReply, "requests" | "repeats"> {
+  const first = new Map<string, TraycerReplyStartTask>();
+  const requests: TraycerReplyStartTask[] = [];
+  const repeats = new Map<string, TraycerReplyStartTask>();
+  for (const request of all) {
+    const task = JSON.stringify(request.task);
+    const original = first.get(task);
+    if (
+      original !== undefined &&
+      original.textBlockId !== request.textBlockId
+    ) {
+      repeats.set(blockPartKey(request.textBlockId, request.partId), original);
+      continue;
+    }
+    first.set(task, request);
+    requests.push(request);
+  }
+  return { requests, repeats };
+}
+
+/** The request behind the start block a card is drawn from. */
+export function startTaskRequestAt(
+  reply: StartTaskReply,
+  textBlockId: string,
+  partId: string,
+): TraycerReplyStartTask | undefined {
+  return (
+    reply.requests.find(
+      (request) =>
+        request.textBlockId === textBlockId && request.partId === partId,
+    ) ?? reply.repeats.get(blockPartKey(textBlockId, partId))
+  );
 }
 
 type AssistantBlock = AssistantChatMessage["blocks"][number];
