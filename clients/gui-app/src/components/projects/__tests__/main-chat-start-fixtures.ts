@@ -2,6 +2,7 @@
  * The host's side of chat streams, for tests that hold several chats at once.
  * Records and frame order are those of `chat-turn-completion-without-tile`.
  */
+import { COURIER_PERSON_RECIPIENT } from "@traycer/protocol/host/courier/constants";
 import { act } from "@testing-library/react";
 import type {
   IStreamSession,
@@ -392,8 +393,36 @@ export function endTurn(turn: Turn, ending: TurnEnding): void {
   turnState(turn, "idle", null);
 }
 
+/** A bot's message to the person, as the reply records it. */
+export interface SentMessage {
+  readonly blockId: string;
+  readonly message: string;
+}
+
+function sentBlock(sent: SentMessage) {
+  return {
+    type: "tool_call",
+    blockId: sent.blockId,
+    status: "completed",
+    timestamp: 4,
+    toolName: "traycer_reply",
+    inputSummary: null,
+    inputDetail: null,
+    error: null,
+    agentMessageSend: {
+      receiverAgentId: COURIER_PERSON_RECIPIENT,
+      message: sent.message,
+      responseId: null,
+      expectReply: false,
+    },
+    agentMessageReceipt: null,
+  };
+}
+
 export interface FinishedReply {
   readonly blocks: ReadonlyArray<ReplyText>;
+  /** The messages the reply sent the person, after its text. */
+  readonly sends?: ReadonlyArray<SentMessage>;
   readonly steers: ReadonlyArray<Steer>;
   readonly ending: TurnEnding;
 }
@@ -419,7 +448,11 @@ export function sendFinishedSnapshot(turn: Turn, reply: FinishedReply): void {
       reply: { expectsReply: false },
       inReplyTo: null,
     },
-    blocks: [...reply.blocks.map(textBlock), ...reply.steers.map(steerBlock)],
+    blocks: [
+      ...reply.blocks.map(textBlock),
+      ...(reply.sends ?? []).map(sentBlock),
+      ...reply.steers.map(steerBlock),
+    ],
     startedAt: 2,
     timestamp: 4,
     turnId: turn.turnId,

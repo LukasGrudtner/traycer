@@ -2424,6 +2424,7 @@ export function AssistantSegment({
             artifact={segment.artifact}
             mcpApp={segment.mcpApp}
             feedbackDraft={segment.feedbackDraft}
+            startTaskBlockId={segment.parentId === null ? segment.id : null}
             connectorProposal={segment.connectorProposal}
             triggerProposal={segment.triggerProposal}
             deferredTriggerProposal={segment.deferredTriggerProposal}

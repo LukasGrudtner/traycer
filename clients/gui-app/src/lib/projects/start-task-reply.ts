@@ -1,4 +1,5 @@
 import { assistantTurnKey } from "@traycer/protocol/persistence/chat-transcript/fork-boundary";
+import { personMessageOf } from "@traycer/protocol/persistence/chat-transcript/person-message";
 import type { ProjectTaskRequest } from "@/lib/projects/start-project-task";
 import {
   readTraycerReplyStartTasks,
@@ -20,6 +21,8 @@ export interface StartTaskReply {
   readonly messageId: string;
   readonly records: ReadonlyArray<AssistantChatMessage>;
   readonly requests: ReadonlyArray<TraycerReplyStartTask>;
+  /** The request a repeated start block stands for, by where it is written. */
+  readonly repeats: ReadonlyMap<string, TraycerReplyStartTask>;
 }
 
 export function startTaskReplyOfTurn(
@@ -32,23 +35,78 @@ export function startTaskReplyOfTurn(
   );
   const last = records.at(-1);
   if (last === undefined) return null;
-  // Only the agent's own words: not a subagent's, a tool's or a notice's.
-  const textBlocks = records.flatMap((record) =>
-    record.blocks.flatMap((block) =>
-      block.type === "text" &&
-      (block.parentBlockId ?? null) === null &&
-      block.browserSession === undefined &&
-      block.providerNotice === null
-        ? [{ blockId: block.blockId, markdown: block.text }]
-        : [],
-    ),
+  const blocks = records
+    .flatMap((record) => record.blocks)
+    .filter((block) => (block.parentBlockId ?? null) === null);
+  // A bot answers the person through a tool call, not in its own text. What
+  // was sent is read first, so a text copy never takes its place or number.
+  const { requests, repeats } = askedOnce(
+    readTraycerReplyStartTasks([
+      ...blocks.flatMap(sentToPerson),
+      ...blocks.flatMap(ownText),
+    ]),
   );
-  return {
-    turnKey,
-    messageId: last.messageId,
-    records,
-    requests: readTraycerReplyStartTasks(textBlocks),
-  };
+  return { turnKey, messageId: last.messageId, records, requests, repeats };
+}
+
+function blockPartKey(textBlockId: string, partId: string): string {
+  return `${textBlockId}:${partId}`;
+}
+
+/** The same task written again in another block of the reply is one request. */
+function askedOnce(
+  all: ReadonlyArray<TraycerReplyStartTask>,
+): Pick<StartTaskReply, "requests" | "repeats"> {
+  const first = new Map<string, TraycerReplyStartTask>();
+  const requests: TraycerReplyStartTask[] = [];
+  const repeats = new Map<string, TraycerReplyStartTask>();
+  for (const request of all) {
+    const task = JSON.stringify(request.task);
+    const original = first.get(task);
+    if (
+      original !== undefined &&
+      original.textBlockId !== request.textBlockId
+    ) {
+      repeats.set(blockPartKey(request.textBlockId, request.partId), original);
+      continue;
+    }
+    first.set(task, request);
+    requests.push(request);
+  }
+  return { requests, repeats };
+}
+
+/** The request behind the start block a card is drawn from. */
+export function startTaskRequestAt(
+  reply: StartTaskReply,
+  textBlockId: string,
+  partId: string,
+): TraycerReplyStartTask | undefined {
+  return (
+    reply.requests.find(
+      (request) =>
+        request.textBlockId === textBlockId && request.partId === partId,
+    ) ?? reply.repeats.get(blockPartKey(textBlockId, partId))
+  );
+}
+
+type AssistantBlock = AssistantChatMessage["blocks"][number];
+
+/** The agent's own text: not a tool's, a notice's or a browser session's. */
+function ownText(block: AssistantBlock) {
+  return block.type === "text" &&
+    block.browserSession === undefined &&
+    block.providerNotice === null
+    ? [{ blockId: block.blockId, markdown: block.text }]
+    : [];
+}
+
+/** A call's message to the person, when it reached them. */
+function sentToPerson(block: AssistantBlock) {
+  const message = block.type === "tool_call" ? personMessageOf(block) : null;
+  return message?.reached === true
+    ? [{ blockId: block.blockId, markdown: message.text }]
+    : [];
 }
 
 /** What one block asks for, the same from the watcher and from its card. */

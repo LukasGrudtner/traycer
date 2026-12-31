@@ -2512,6 +2512,71 @@ describe("chat find projection of a start block", () => {
     expect(unit.text).toBe(drawnMarkdownText(BLOCK));
     expect(unit.owningChain).toEqual([]);
   });
+
+  function sendUnitsOf(mainChat: boolean, overrides: Partial<ToolSegment>) {
+    const send: ToolSegment = {
+      ...sendTool("send-1", ""),
+      agentMessageSend: {
+        receiverAgentId: COURIER_PERSON_RECIPIENT,
+        message: BLOCK,
+        responseId: null,
+        expectReply: false,
+      },
+      ...overrides,
+    };
+    return buildChatFindRows(
+      [{ ...makeMessage(1, "assistant"), segments: [send] }],
+      TILE_INSTANCE_ID,
+      new Set(),
+      { ...PLAIN_FIND_RENDERING, mainChat },
+    )[0].units;
+  }
+
+  function sendBodyOf(mainChat: boolean, overrides: Partial<ToolSegment>) {
+    return sendUnitsOf(mainChat, overrides).find(
+      (unit) => unit.unitId === chatFindA2ASendBodyUnitId("send-1"),
+    );
+  }
+
+  it("gives a main chat's message to the person as the card's title and brief, behind the brief's fold", () => {
+    const unit = sendBodyOf(true, {});
+
+    expect(unit?.text).toBe("Fix dates\nRead them day first.");
+    expect(unit?.owningChain).toEqual([
+      deriveStartBriefCollapsibleKey(TILE_INSTANCE_ID, "send-1", "start:0"),
+    ]);
+  });
+
+  it("still finds the next steps drawn under a main chat's message", () => {
+    expect(
+      sendUnitsOf(true, { nextSteps: ["Open the task"] }).map(
+        (unit) => unit.text,
+      ),
+    ).toEqual(["Fix dates\nRead them day first.", "Open the task"]);
+  });
+
+  it.each<{
+    readonly where: string;
+    readonly mainChat: boolean;
+    readonly overrides: Partial<ToolSegment>;
+  }>([
+    { where: "outside a main chat", mainChat: false, overrides: {} },
+    {
+      where: "when the send failed",
+      mainChat: true,
+      overrides: { status: "errored", error: "not reachable" },
+    },
+    {
+      where: "when a subagent sent it",
+      mainChat: true,
+      overrides: { parentId: "subagent-1" },
+    },
+  ])("adds no card to a message's unit $where", ({ mainChat, overrides }) => {
+    const unit = sendBodyOf(mainChat, overrides);
+
+    expect(unit?.text).toContain("TRAYCER_START_TASK");
+    expect(unit?.owningChain).toEqual([]);
+  });
 });
 
 function interviewSegment(

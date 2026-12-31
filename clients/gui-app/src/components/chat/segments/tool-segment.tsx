@@ -92,6 +92,8 @@ import type { WebhookStamp } from "@traycer/protocol/environment/connector-webho
 import { ArtifactRow } from "./artifact-row";
 import { ToolImageGallery } from "./tool-image-gallery";
 import { genericToolRowName } from "./tool-row-display";
+import { ReplyTextSegment } from "./text-segment";
+import { useMainChatProject } from "@/hooks/projects/use-main-chat-project";
 import {
   ExternalReplyStatus,
   NotDeliveredBadge,
@@ -158,6 +160,9 @@ interface ToolSegmentProps {
   // The next steps a message to the person offers, drawn under its text in
   // the Detailed view. Absent for every other call.
   personNextSteps?: ReactNode;
+  // Its own id when a main chat's cards may be drawn from the message in the
+  // Detailed view. Absent for every other call.
+  startTaskBlockId?: string | null;
   variant: "card" | "row";
   headerFindUnitId: string | null;
 }
@@ -1172,6 +1177,12 @@ function PersonMessageSegment(
       isStreaming={isStreaming}
       awaitsReply={sendAwaitsReply(send, refusal !== null, destructive)}
       srLabel={externalReplySrLabel(props.externalReply, delivery.srLabel)}
+      startTaskBlockId={
+        // A refused call can end `errored` with no error text.
+        props.status !== "errored" && error === null && endState === null
+          ? (props.startTaskBlockId ?? null)
+          : null
+      }
       status={
         settled ? null : <ToolBadge state={badgeState} endState={endState} />
       }
@@ -1246,6 +1257,8 @@ function externalReplyBadge(
 function PersonMessageText(props: {
   readonly message: string;
   readonly bodyFindUnitId: string;
+  /** The block whose start blocks a main chat draws as cards, `null` for none. */
+  readonly startTaskBlockId: string | null;
   readonly isStreaming: boolean;
   readonly awaitsReply: boolean;
   /** What the card told a screen reader: that this text was sent, and how it fared. */
@@ -1260,6 +1273,7 @@ function PersonMessageText(props: {
   /** The people's reactions to the message, one plain line each. */
   readonly reactions: ReactNode;
 }): ReactNode {
+  const mainChat = useMainChatProject();
   const statusLine =
     props.status === null && props.deliveryBadge === null ? null : (
       <div className="flex items-center gap-1.5">
@@ -1270,19 +1284,30 @@ function PersonMessageText(props: {
   return (
     <div data-testid="person-message-text" className="flex flex-col gap-1">
       <span className="sr-only">{props.srLabel}</span>
-      <div
-        data-chat-find-unit={props.bodyFindUnitId}
-        {...{ [SPOKEN_TEXT_ATTR]: "" }}
-        className="text-ui leading-7 text-foreground"
-      >
-        <AgentReferenceMarkdown
-          isStreaming={props.isStreaming}
+      {mainChat === null || props.startTaskBlockId === null ? (
+        <div
+          data-chat-find-unit={props.bodyFindUnitId}
+          {...{ [SPOKEN_TEXT_ATTR]: "" }}
+          className="text-ui leading-7 text-foreground"
+        >
+          <AgentReferenceMarkdown
+            isStreaming={props.isStreaming}
+            markdown={props.message}
+            proseSize="normal"
+            quotable
+            components={null}
+          />
+        </div>
+      ) : (
+        <ReplyTextSegment
+          findUnitId={props.bodyFindUnitId}
           markdown={props.message}
-          proseSize="normal"
-          quotable
-          components={null}
+          isStreaming={props.isStreaming}
+          nextStepActions={null}
+          imageContext={undefined}
+          startTaskBlockId={props.startTaskBlockId}
         />
-      </div>
+      )}
       {props.nextSteps}
       {statusLine}
       {props.deliveryNote}

@@ -144,7 +144,9 @@ import {
 import { ChatFindForceStoreProvider } from "@/stores/chats/chat-find-force-store";
 import { useSetChatFindForcedOpen } from "@/stores/chats/chat-find-force-store-context";
 import { DEFAULT_CHAT_IDLE_TTL_MS } from "@/stores/chats/session-registry";
-import type { MessageSegment } from "@/stores/composer/chat-store";
+import type { MessageSegment, ToolSegment } from "@/stores/composer/chat-store";
+import { sendTool } from "@/components/chat/__tests__/chat-messages-old-history-helpers";
+import { COURIER_PERSON_RECIPIENT } from "@traycer/protocol/host/courier/constants";
 import { useProjectsStore } from "@/stores/projects/projects-store";
 import { useStartTaskTurnsStore } from "@/stores/projects/start-task-turns-store";
 import { PARK_HIDDEN_EPIC_AFTER_MS } from "@/stores/replica-memory/retention-profile";
@@ -952,6 +954,120 @@ const APP_CLOSED =
   "Not started: Traycer Dev was closed when the main chat asked for this.";
 /** The one-block reply of `turn-1`. */
 const REQUEST_ID = "chat-a:reply:turn-1:0";
+
+/** A message to the person as the turn's row draws it in the Detailed view. */
+function sentSegmentProps(
+  overrides: Partial<ToolSegment>,
+): AssistantSegmentProps {
+  const send: ToolSegment = {
+    ...sendTool("send-1", ""),
+    agentMessageSend: {
+      receiverAgentId: COURIER_PERSON_RECIPIENT,
+      message: ONE_BLOCK,
+      responseId: null,
+      expectReply: false,
+    },
+    ...overrides,
+  };
+  return {
+    ...assistantSegmentProps(send.id, undefined),
+    id: send.id,
+    segment: send,
+  };
+}
+
+describe("a start block in a message sent to the person", () => {
+  beforeEach(() => addProject(ALPHA));
+
+  function mountSend(chat: Chat, overrides: Partial<ToolSegment>) {
+    return mountWithTranscript(
+      chat,
+      <AssistantSegment {...sentSegmentProps(overrides)} />,
+    );
+  }
+
+  it("starts the task, and its card says so", async () => {
+    mountSend(ALPHA, {});
+    const turn = turnOf(ALPHA, "turn-1", PERSON);
+    const reply: FinishedReply = {
+      ...REPLY,
+      blocks: [{ blockId: "text-1", text: "Working on it." }],
+      sends: [{ blockId: "send-1", message: ONE_BLOCK }],
+    };
+
+    runTurn(turn, reply);
+    sendFinishedSnapshot(turn, reply);
+    await settle();
+
+    expect(computer.creates).toHaveLength(1);
+    expect(card("Fix dates").textContent).not.toContain(WAITING_FOR_REPLY);
+    expect(
+      within(card("Fix dates")).getByRole("button", { name: "Open task" }),
+    ).toBeDefined();
+  });
+
+  it("opens its brief for the key chat find matches it with", () => {
+    const props = sentSegmentProps({});
+    const [row] = buildChatFindRows(
+      [{ ...makeMessage(1, "assistant"), segments: [props.segment] }],
+      TILE,
+      new Set(),
+      { ...PLAIN_FIND_RENDERING, mainChat: true },
+    );
+    const [key] = row.units[0].owningChain;
+    let force: () => void = () => {
+      throw new Error("test: no find store");
+    };
+    function Find(): null {
+      const setForcedOpen = useSetChatFindForcedOpen();
+      force = () => setForcedOpen(key, true);
+      return null;
+    }
+    mountWithTranscript(
+      ALPHA,
+      <>
+        <AssistantSegment {...props} />
+        <Find />
+      </>,
+    );
+    sendStatus(ALPHA.chatId, "open");
+    expect(screen.queryByText("Brief of Fix dates.")).toBeNull();
+
+    act(() => force());
+
+    expect(screen.getByText("Brief of Fix dates.")).toBeDefined();
+  });
+
+  it.each<{
+    readonly when: string;
+    readonly chat: Chat;
+    readonly overrides: Partial<ToolSegment>;
+  }>([
+    { when: "in a chat that is no main chat", chat: BETA, overrides: {} },
+    {
+      when: "for a send that failed",
+      chat: ALPHA,
+      overrides: { status: "errored", error: "not reachable" },
+    },
+    {
+      when: "for a refused send with no error text",
+      chat: ALPHA,
+      overrides: { status: "errored", error: null },
+    },
+    {
+      when: "for a send under a subagent",
+      chat: ALPHA,
+      overrides: { parentId: "subagent-1" },
+    },
+  ])("keeps the plain text $when", ({ chat, overrides }) => {
+    mountSend(chat, overrides);
+
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getByTestId("person-message-text").textContent).toContain(
+      "title: Fix dates",
+    );
+  });
+});
 
 function replyOf(titles: ReadonlyArray<string>): FinishedReply {
   return {
