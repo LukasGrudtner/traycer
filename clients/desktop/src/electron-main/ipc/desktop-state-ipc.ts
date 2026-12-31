@@ -108,39 +108,56 @@ const openSchema = z.strictObject({
   requestId: requestIdSchema,
   importReport: importReportSchema,
 });
-const writeSchema = z.strictObject({
-  requestId: requestIdSchema,
-  id: recordIdSchema,
-  admissionId: writeAdmissionSchema,
-  value: z.unknown().optional(),
-  clearRevision: revisionSchema.optional(),
-  edit: z
-    .strictObject({
-      version: revisionSchema,
-      initialize: z.unknown().optional(),
-      operation: z
-        .union([
-          accountPreferenceOperationSchema,
-          devicePreferenceOperationSchema,
-        ])
-        .optional(),
-      fields: z.array(
-        z.discriminatedUnion("kind", [
-          z.strictObject({
-            kind: z.literal("delete"),
-            path: z.array(z.string()).min(1).max(32),
-            draftId: z.string().min(1).max(256).optional(),
-          }),
-          z.strictObject({
-            kind: z.literal("set"),
-            path: z.array(z.string()).min(1).max(32),
-            value: z.unknown(),
-          }),
-        ]),
+/**
+ * `set-if-missing` is the main process's way to fill a value; a renderer may
+ * use it only for the side tab strip's grouping.
+ */
+const writeSchema = z
+  .strictObject({
+    requestId: requestIdSchema,
+    id: recordIdSchema,
+    admissionId: writeAdmissionSchema,
+    value: z.unknown().optional(),
+    clearRevision: revisionSchema.optional(),
+    edit: z
+      .strictObject({
+        version: revisionSchema,
+        initialize: z.unknown().optional(),
+        operation: z
+          .union([
+            accountPreferenceOperationSchema,
+            devicePreferenceOperationSchema,
+          ])
+          .optional(),
+        fields: z.array(
+          z.discriminatedUnion("kind", [
+            z.strictObject({
+              kind: z.literal("delete"),
+              path: z.array(z.string()).min(1).max(32),
+              draftId: z.string().min(1).max(256).optional(),
+            }),
+            z.strictObject({
+              kind: z.enum(["set", "set-if-missing"]),
+              path: z.array(z.string()).min(1).max(32),
+              value: z.unknown(),
+            }),
+          ]),
+        ),
+      })
+      .optional(),
+  })
+  .refine(
+    ({ id, edit }) =>
+      edit === undefined ||
+      edit.fields.every(
+        (field) =>
+          field.kind !== "set-if-missing" ||
+          (id.key === "traycer-gui-app:side-tab-strip" &&
+            field.path.length === 1 &&
+            field.path[0] === "groupBy"),
       ),
-    })
-    .optional(),
-});
+    { message: "set-if-missing is not writable over IPC here" },
+  );
 const removeSchema = z.strictObject({
   requestId: requestIdSchema,
   id: recordIdSchema,
